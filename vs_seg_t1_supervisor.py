@@ -1,0 +1,316 @@
+"""Qt-free parent-side lifecycle control for the isolated VS-Seg worker."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from vs_seg_t1_worker import StagedVSWorkerJob
+
+
+@dataclass(frozen=True)
+class VSWorkerOutcome:
+    """Process status only; successful exit is not a verified segmentation."""
+
+    job_id: str
+    status: str
+    exit_code: int | None = None
+    failure_code: str | None = None
+
+
+class VSWorkerHandle:
+    def __init__(self, supervisor, staged_job, case_token, generation):
+        self._supervisor = supervisor
+        self.staged_job = staged_job
+        self.case_token = case_token
+        self.generation = generation
+        self.job_id = staged_job.request["job_id"]
+        self._done = threading.Event()
+        self._outcome = None
+        self._process = None
+        self._thread = None
+        self._cancel_event = threading.Event()
+        self._cancel_reason = None
+        self._deadline = time.monotonic() + supervisor.timeout_seconds
+        self._terminate_grace_seconds = supervisor.terminate_grace_seconds
+
+    def cancel(self):
+        return self._supervisor.cancel(self)
+
+    def wait(self, timeout=None):
+        if not self._done.wait(timeout):
+            raise TimeoutError("VS-Seg worker has not completed")
+        with self._supervisor._lock:
+            outcome = self._outcome
+            if outcome.status == "succeeded" and not self._supervisor._is_current_locked(self):
+                return VSWorkerOutcome(self.job_id, "stale", outcome.exit_code)
+            return outcome
+
+
+class VSWorkerSupervisor:
+    """Launch one fixed-protocol worker in an explicitly selected Python env.
+
+    ``case_token`` is an opaque in-memory generation token. Callers should use
+    a random/non-PHI token and must still recheck ``is_current`` immediately
+    before passing a completed job to the protocol verifier.
+    """
+
+    def __init__(self, *, python_executable, kcl_source, weights_path,
+                 worker_script=None, working_directory=None, timeout_seconds=900.0,
+                 terminate_grace_seconds=2.0):
+        self.python_executable = self._absolute_path(python_executable, "python_executable")
+        self.worker_script = self._absolute_path(
+            worker_script or Path(__file__).with_name("vs_seg_t1_worker.py"), "worker_script")
+        self.kcl_source = self._absolute_path(kcl_source, "kcl_source")
+        self.weights_path = self._absolute_path(weights_path, "weights_path")
+        self.working_directory = self._absolute_path(
+            working_directory or Path(__file__).parent, "working_directory")
+        if not 0 < float(timeout_seconds) <= 3600:
+            raise ValueError("timeout_seconds must be in (0, 3600]")
+        if not 0 <= float(terminate_grace_seconds) <= 30:
+            raise ValueError("terminate_grace_seconds must be in [0, 30]")
+        self.timeout_seconds = float(timeout_seconds)
+        self.terminate_grace_seconds = float(terminate_grace_seconds)
+        self._lock = threading.RLock()
+        self._process_slot = threading.Lock()
+        self._generation = 0
+        self._case_token = None
+        self._active = None
+        self._closed = False
+        self._handles = set()
+
+    @staticmethod
+    def _absolute_path(value, name):
+        path = Path(value).expanduser()
+        if not path.is_absolute():
+            raise ValueError(f"{name} must be an absolute path")
+        return path.resolve()
+
+    def start(self, staged_job: StagedVSWorkerJob, *, case_token):
+        if not isinstance(staged_job, StagedVSWorkerJob):
+            raise TypeError("staged_job must be a StagedVSWorkerJob")
+        if not isinstance(case_token, str) or not case_token:
+            raise ValueError("case_token must be a non-empty opaque string")
+        process_to_stop = None
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("VS-Seg worker supervisor is shut down")
+            previous = self._active
+            if previous is not None and previous._outcome is None:
+                reason = "stale" if previous.case_token != case_token else "cancelled"
+                self._request_cancel_locked(previous, reason)
+                process_to_stop = previous._process
+            self._generation += 1
+            handle = VSWorkerHandle(self, staged_job, case_token, self._generation)
+            self._case_token = case_token
+            self._active = handle
+            self._handles.add(handle)
+            handle._thread = threading.Thread(
+                target=self._run, args=(handle,), name="vs-seg-worker", daemon=True)
+        if process_to_stop is not None:
+            self._signal_process(process_to_stop, "SIGTERM")
+        with self._lock:
+            if self._closed or self._active is not handle:
+                self._finish_locked(handle, "cancelled")
+                self._handles.discard(handle)
+            else:
+                handle._thread.start()
+            return handle
+
+    def _is_current_locked(self, handle):
+        return (self._active is handle and self._generation == handle.generation
+                and self._case_token == handle.case_token and handle._cancel_reason is None)
+
+    def is_current(self, handle):
+        with self._lock:
+            return self._is_current_locked(handle)
+
+    @staticmethod
+    def _request_cancel_locked(handle, reason):
+        if handle._outcome is not None or handle._cancel_reason is not None:
+            return False
+        handle._cancel_reason = reason
+        handle._cancel_event.set()
+        return True
+
+    @staticmethod
+    def _signal_process(process, signal_name):
+        try:
+            if os.name == "posix":
+                import signal
+                os.killpg(process.pid, getattr(signal, signal_name))
+            else:
+                if process.poll() is None:
+                    if signal_name == "SIGTERM":
+                        process.terminate()
+                    else:
+                        process.kill()
+                return
+        except (ProcessLookupError, PermissionError, OSError):
+            if process.poll() is not None:
+                return
+            try:
+                if signal_name == "SIGTERM":
+                    process.terminate()
+                else:
+                    process.kill()
+            except OSError:
+                pass
+
+    def _stop_process(self, process, grace_seconds):
+        self._signal_process(process, "SIGTERM")
+        try:
+            process.wait(timeout=grace_seconds)
+        except subprocess.TimeoutExpired:
+            pass
+        # Kill the process group even when its leader exited: grandchildren
+        # must not outlive a cancelled desktop job.
+        self._signal_process(process, "SIGKILL")
+        try:
+            process.wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            self._signal_process(process, "SIGKILL")
+            process.wait()
+
+    def cancel(self, handle=None):
+        process = None
+        with self._lock:
+            handle = self._active if handle is None else handle
+            if handle is None or handle is not self._active:
+                return False
+            if not self._request_cancel_locked(handle, "cancelled"):
+                return False
+            self._generation += 1
+            process = handle._process
+        if process is not None:
+            self._signal_process(process, "SIGTERM")
+        return True
+
+    def change_case(self, case_token):
+        if case_token is not None and (not isinstance(case_token, str) or not case_token):
+            raise ValueError("case_token must be None or a non-empty opaque string")
+        process = None
+        with self._lock:
+            if case_token == self._case_token:
+                return False
+            self._case_token = case_token
+            self._generation += 1
+            handle = self._active
+            if handle is not None and handle.case_token != case_token:
+                if self._request_cancel_locked(handle, "stale"):
+                    process = handle._process
+        if process is not None:
+            self._signal_process(process, "SIGTERM")
+        return True
+
+    def _command(self, handle):
+        return [
+            str(self.python_executable), str(self.worker_script),
+            "--job-dir", str(handle.staged_job.job_dir),
+            "--kcl-source", str(self.kcl_source),
+            "--weights", str(self.weights_path),
+        ]
+
+    def _run(self, handle):
+        process = None
+        try:
+            with self._process_slot:
+                with self._lock:
+                    if not self._is_current_locked(handle):
+                        self._finish_locked(handle, "cancelled")
+                        return
+                    if time.monotonic() >= handle._deadline:
+                        self._request_cancel_locked(handle, "timed_out")
+                        self._finish_locked(handle, "timed_out", failure_code="timeout")
+                        return
+                env = os.environ.copy()
+                env.pop("PYTHONPATH", None)
+                env.pop("PYTHONHOME", None)
+                env["PYTHONNOUSERSITE"] = "1"
+                env["PYTHONDONTWRITEBYTECODE"] = "1"
+                process = subprocess.Popen(
+                    self._command(handle), cwd=str(self.working_directory), env=env,
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, shell=False, close_fds=True,
+                    start_new_session=(os.name == "posix"))
+                with self._lock:
+                    handle._process = process
+                while True:
+                    with self._lock:
+                        stop_reason = handle._cancel_reason
+                        if stop_reason is None and not self._is_current_locked(handle):
+                            self._request_cancel_locked(handle, "stale")
+                            stop_reason = handle._cancel_reason
+                    remaining = handle._deadline - time.monotonic()
+                    if stop_reason is None and remaining <= 0:
+                        with self._lock:
+                            self._request_cancel_locked(handle, "timed_out")
+                            stop_reason = handle._cancel_reason
+                    if stop_reason is not None:
+                        self._stop_process(process, handle._terminate_grace_seconds)
+                        with self._lock:
+                            self._finish_locked(handle, stop_reason, process.poll(),
+                                                "timeout" if stop_reason == "timed_out" else None)
+                        return
+                    exit_code = process.poll()
+                    if exit_code is not None:
+                        self._finish(handle, "succeeded" if exit_code == 0 else "failed",
+                                     exit_code,
+                                     None if exit_code == 0 else "worker_exit_nonzero")
+                        return
+                    handle._cancel_event.wait(min(0.05, remaining))
+        except OSError:
+            self._finish(handle, "failed", None,
+                         "worker_launch_failed" if process is None else "supervisor_error")
+        except Exception:
+            self._finish(handle, "failed", None, "supervisor_error")
+        finally:
+            if process is not None and process.poll() is None:
+                self._stop_process(process, handle._terminate_grace_seconds)
+            with self._lock:
+                handle._process = None
+                self._handles.discard(handle)
+
+    def _finish_locked(self, handle, status, exit_code=None, failure_code=None):
+        if handle._outcome is not None:
+            return handle._outcome
+        if handle._cancel_reason is not None:
+            status = handle._cancel_reason
+            if status == "timed_out":
+                failure_code = "timeout"
+        elif not self._is_current_locked(handle):
+            status = "stale"
+        handle._outcome = VSWorkerOutcome(handle.job_id, status, exit_code, failure_code)
+        handle._done.set()
+        return handle._outcome
+
+    def _finish(self, handle, status, exit_code=None, failure_code=None):
+        with self._lock:
+            return self._finish_locked(handle, status, exit_code, failure_code)
+
+    def shutdown(self, *, wait=True):
+        process = None
+        with self._lock:
+            self._closed = True
+            handles = tuple(self._handles)
+            if self._active is not None:
+                if self._active._outcome is None:
+                    self._request_cancel_locked(self._active, "cancelled")
+                    process = self._active._process
+                self._generation += 1
+                self._active = None
+                self._case_token = None
+        if process is not None:
+            self._signal_process(process, "SIGTERM")
+        if wait:
+            for handle in handles:
+                if handle._thread is not None and handle._thread.ident is not None:
+                    remaining = max(0.0, handle._deadline - time.monotonic())
+                    handle._thread.join(remaining + handle._terminate_grace_seconds + 1)
+
+
+__all__ = ["VSWorkerOutcome", "VSWorkerHandle", "VSWorkerSupervisor"]

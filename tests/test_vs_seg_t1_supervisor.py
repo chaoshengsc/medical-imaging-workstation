@@ -1,0 +1,271 @@
+"""Process-lifecycle tests for the isolated VS-Seg desktop supervisor."""
+
+from __future__ import annotations
+
+import shlex
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from test_vs_seg_t1_adapter import _orientations, _request, _series
+
+from vs_seg_t1_adapter import prepare_vs_t1_image
+from vs_seg_t1_supervisor import VSWorkerSupervisor
+from vs_seg_t1_worker import stage_vs_t1_worker_job
+
+
+class VSWorkerSupervisorTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        self.series = _series(_orientations()["oblique"])
+        self.prepared = prepare_vs_t1_image(_request(self.series), self.series)
+        self.job = stage_vs_t1_worker_job(self.prepared, self.root / "job")
+        self.worker_script = self.root / "fake_worker.py"
+        self.worker_script.write_text("raise SystemExit(0)\n")
+        self.python_launch_marker = self.root / "python-launch-marker"
+        self.python_launcher = self.root / "python-launcher"
+        self.python_launcher.write_text(
+            "#!/bin/sh\n"
+            f"printf launched >> {shlex.quote(str(self.python_launch_marker))}\n"
+            f"exec {shlex.quote(sys.executable)} \"$@\"\n")
+        self.python_launcher.chmod(0o700)
+        self.supervisor = VSWorkerSupervisor(
+            python_executable=self.python_launcher,
+            worker_script=self.worker_script,
+            kcl_source=self.root / "kcl-source",
+            weights_path=self.root / "weights.zip",
+            timeout_seconds=2,
+            terminate_grace_seconds=0.05,
+        )
+
+    def tearDown(self):
+        self.supervisor.shutdown()
+        self.temp_dir.cleanup()
+
+    def test_successful_process_is_not_claimed_as_a_verified_candidate(self):
+        handle = self.supervisor.start(self.job, case_token="case-a")
+
+        outcome = handle.wait(timeout=3)
+
+        self.assertEqual(outcome.status, "succeeded")
+        self.assertEqual(outcome.exit_code, 0)
+        self.assertTrue(self.supervisor.is_current(handle))
+        self.assertFalse((self.job.job_dir / "mask.npy").exists())
+
+    def test_nonzero_worker_exit_is_a_failure(self):
+        self.worker_script.write_text("raise SystemExit(7)\n")
+        handle = self.supervisor.start(self.job, case_token="case-a")
+
+        outcome = handle.wait(timeout=3)
+
+        self.assertEqual(outcome.status, "failed")
+        self.assertEqual(outcome.exit_code, 7)
+        self.assertEqual(outcome.failure_code, "worker_exit_nonzero")
+
+    def test_missing_explicit_python_runtime_is_reported_without_fallback(self):
+        self.python_launcher.unlink()
+        handle = self.supervisor.start(self.job, case_token="case-a")
+
+        outcome = handle.wait(timeout=3)
+
+        self.assertEqual(outcome.status, "failed")
+        self.assertIsNone(outcome.exit_code)
+        self.assertEqual(outcome.failure_code, "worker_launch_failed")
+
+    def test_timeout_stops_a_worker_that_keeps_running(self):
+        started = self.root / "started"
+        finished = self.root / "finished"
+        self.worker_script.write_text(
+            "from pathlib import Path\n"
+            "import time\n"
+            f"Path({str(started)!r}).touch()\n"
+            "time.sleep(10)\n"
+            f"Path({str(finished)!r}).touch()\n")
+        self.supervisor.timeout_seconds = 0.5
+        handle = self.supervisor.start(self.job, case_token="case-a")
+
+        outcome = handle.wait(timeout=3)
+        time.sleep(0.1)
+
+        self.assertTrue(started.exists())
+        self.assertEqual(outcome.status, "timed_out")
+        self.assertEqual(outcome.failure_code, "timeout")
+        self.assertFalse(finished.exists())
+
+    def test_cancellation_stops_the_active_worker(self):
+        started = self.root / "cancel-started"
+        finished = self.root / "cancel-finished"
+        self.worker_script.write_text(
+            "from pathlib import Path\n"
+            "import time\n"
+            f"Path({str(started)!r}).touch()\n"
+            "time.sleep(10)\n"
+            f"Path({str(finished)!r}).touch()\n")
+        handle = self.supervisor.start(self.job, case_token="case-a")
+        deadline = time.monotonic() + 2
+        while not started.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(started.exists(), "fake worker should have started")
+
+        self.assertTrue(handle.cancel())
+        outcome = handle.wait(timeout=3)
+        time.sleep(0.1)
+
+        self.assertEqual(outcome.status, "cancelled")
+        self.assertFalse(finished.exists())
+        self.assertFalse(self.supervisor.is_current(handle))
+
+    def test_case_change_cancels_the_old_case_process(self):
+        started = self.root / "case-change-started"
+        finished = self.root / "case-change-finished"
+        self.worker_script.write_text(
+            "from pathlib import Path\n"
+            "import time\n"
+            f"Path({str(started)!r}).touch()\n"
+            "time.sleep(10)\n"
+            f"Path({str(finished)!r}).touch()\n")
+        handle = self.supervisor.start(self.job, case_token="case-a")
+        deadline = time.monotonic() + 2
+        while not started.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(started.exists(), "fake worker should have started")
+
+        self.assertTrue(self.supervisor.change_case("case-b"))
+        outcome = handle.wait(timeout=3)
+        time.sleep(0.1)
+
+        self.assertEqual(outcome.status, "stale")
+        self.assertFalse(finished.exists())
+        self.assertFalse(self.supervisor.is_current(handle))
+
+    def test_completed_result_becomes_stale_before_the_caller_takes_it(self):
+        self.worker_script.write_text("raise SystemExit(0)\n")
+        handle = self.supervisor.start(self.job, case_token="case-a")
+        self.assertEqual(handle.wait(timeout=3).status, "succeeded")
+
+        self.supervisor.change_case("case-b")
+
+        self.assertEqual(handle.wait(timeout=0).status, "stale")
+        self.assertFalse(self.supervisor.is_current(handle))
+
+    def test_starting_a_new_job_supersedes_the_previous_single_slot_job(self):
+        second_job = stage_vs_t1_worker_job(self.prepared, self.root / "job-second")
+        first_started = self.root / "first-started"
+        first_finished = self.root / "first-finished"
+        second_started = self.root / "second-started"
+        self.worker_script.write_text(
+            "from pathlib import Path\n"
+            "import sys\n"
+            "import time\n"
+            "job = Path(sys.argv[sys.argv.index('--job-dir') + 1])\n"
+            f"first_started = Path({str(first_started)!r})\n"
+            f"first_finished = Path({str(first_finished)!r})\n"
+            f"second_started = Path({str(second_started)!r})\n"
+            "if job.name == 'job':\n"
+            "    first_started.touch()\n"
+            "    time.sleep(10)\n"
+            "    first_finished.touch()\n"
+            "else:\n"
+            "    second_started.touch()\n")
+        first_handle = self.supervisor.start(self.job, case_token="case-a")
+        deadline = time.monotonic() + 2
+        while not first_started.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(first_started.exists(), "first fake worker should have started")
+        self.python_launch_marker.unlink(missing_ok=True)
+
+        second_handle = self.supervisor.start(second_job, case_token="case-a")
+
+        self.assertEqual(first_handle.wait(timeout=3).status, "cancelled")
+        self.assertEqual(second_handle.wait(timeout=3).status, "succeeded")
+        self.assertTrue(second_started.exists())
+        self.assertFalse(first_finished.exists())
+
+    def test_expired_queued_job_is_not_started_late(self):
+        second_job = stage_vs_t1_worker_job(self.prepared, self.root / "job-queued")
+        first_started = self.root / "queue-first-started"
+        second_started = self.root / "queue-second-started"
+        self.worker_script.write_text(
+            "from pathlib import Path\n"
+            "import signal\n"
+            "import sys\n"
+            "import time\n"
+            "job = Path(sys.argv[sys.argv.index('--job-dir') + 1])\n"
+            f"first_started = Path({str(first_started)!r})\n"
+            f"second_started = Path({str(second_started)!r})\n"
+            "if job.name == 'job':\n"
+            "    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            "    first_started.touch()\n"
+            "    time.sleep(10)\n"
+            "else:\n"
+            "    second_started.touch()\n")
+        self.supervisor.timeout_seconds = 1.0
+        self.supervisor.terminate_grace_seconds = 1.5
+        first_handle = self.supervisor.start(self.job, case_token="case-a")
+        deadline = time.monotonic() + 2
+        while not first_started.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(first_started.exists(), "first fake worker should have started")
+        self.python_launch_marker.unlink(missing_ok=True)
+        self.supervisor.timeout_seconds = 0.01
+
+        second_handle = self.supervisor.start(second_job, case_token="case-a")
+
+        self.assertEqual(first_handle.wait(timeout=3).status, "cancelled")
+        self.assertEqual(second_handle.wait(timeout=3).status, "timed_out")
+        self.assertFalse(second_started.exists())
+        self.assertFalse(self.python_launch_marker.exists())
+
+    def test_shutdown_invalidates_a_completed_result(self):
+        self.worker_script.write_text("raise SystemExit(0)\n")
+        handle = self.supervisor.start(self.job, case_token="case-a")
+        self.assertEqual(handle.wait(timeout=3).status, "succeeded")
+
+        self.supervisor.shutdown()
+
+        self.assertFalse(self.supervisor.is_current(handle))
+        self.assertEqual(handle.wait(timeout=0).status, "stale")
+
+    def test_cancellation_kills_worker_descendants_too(self):
+        parent_started = self.root / "tree-parent-started"
+        child_started = self.root / "tree-child-started"
+        child_finished = self.root / "tree-child-finished"
+        child_code = (
+            "from pathlib import Path\n"
+            "import signal\n"
+            "import time\n"
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            f"Path({str(child_started)!r}).touch()\n"
+            "time.sleep(0.5)\n"
+            f"Path({str(child_finished)!r}).touch()\n")
+        self.worker_script.write_text(
+            "from pathlib import Path\n"
+            "import signal\n"
+            "import subprocess\n"
+            "import sys\n"
+            "import time\n"
+            f"child_code = {child_code!r}\n"
+            "subprocess.Popen([sys.executable, '-c', child_code])\n"
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            f"Path({str(parent_started)!r}).touch()\n"
+            "time.sleep(10)\n")
+        self.supervisor.terminate_grace_seconds = 0.1
+        handle = self.supervisor.start(self.job, case_token="case-a")
+        deadline = time.monotonic() + 2
+        while (not parent_started.exists() or not child_started.exists()) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(parent_started.exists(), "fake worker parent should have started")
+        self.assertTrue(child_started.exists(), "fake worker child should have started")
+
+        self.assertTrue(handle.cancel())
+        self.assertEqual(handle.wait(timeout=3).status, "cancelled")
+        time.sleep(0.6)
+
+        self.assertFalse(child_finished.exists(), "cancelled worker descendants must not keep running")
+
+
+if __name__ == "__main__":
+    unittest.main()

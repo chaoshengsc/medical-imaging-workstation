@@ -28,7 +28,7 @@ Next safe task: <one bounded task>
 
 循环固定为：**MUI 工作**完成实现和本地提交 → 写入上述反馈包 → **MUI 审查与规划**只基于该提交复核、记录结论并写出下一项任务 → **MUI 工作**认领下一项任务。审查结论不是等待点。
 
-本文件和 Git 提交是两会话共享的可靠投递层：同一工作树中的反馈一经提交即可被审查会话读取。当前桌面环境没有向另一 Claude 会话自动输入消息或唤醒其执行的接口；因此不能把“文件已投递”表述成“审查会话已运行”。若未来有受支持的跨会话消息接口，再把最后一步替换成直接通知，不改变本记录格式。
+本文件和 Git 提交是两会话共享的可靠投递层：同一工作树中的反馈一经提交即可被审查会话读取。Codex 桌面可通过受支持的任务消息接口直接投递审查请求；投递成功只证明消息已发送，不证明审查已完成。Claude 会话没有在本流程中验证过的唤醒接口，不能把文件投递表述成 Claude 已运行。
 
 ## 已恢复的基础
 
@@ -98,9 +98,15 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: A/B/C/D 工程验收已通过；NeuroVFM 仅有检查级技术链路。KCL VS-Seg T1 输入 adapter 与隔离 worker 协议已完成合成验证；自动分割效果、逐病灶分类和产品执行仍未完成。
-Base commit: 9152502（VS-Seg T1 来源绑定图像适配器）
-Writer: Codex；本轮实现固定源码/权重校验、CPU worker CLI、官方滑窗和 source-bound NPY/JSON 协议；未做患者推理、未接入 UI。
+Milestone: A/B/C/D 工程验收已通过；NeuroVFM 仅有检查级技术链路。KCL VS-Seg T1 输入 adapter、隔离 worker 协议与桌面侧单任务 supervisor 已完成合成验证；自动分割效果、逐病灶分类和产品 UI 执行仍未完成。
+Base commit: 3846f0d（VS-Seg 隔离 worker 生命周期管理的基线）
+Writer: Codex；本轮实现显式 Python 环境启动、单进程槽、取消/超时/失败/病例切换/迟到结果处理；未做 KCL 患者推理、未接入 UI。
+
+Verified 2026-09-24:
+  - 新增 `vs_seg_t1_supervisor.py`，只管理隔离 worker 子进程生命周期；要求调用者提供绝对 Python、固定 worker、KCL 源码、权重及工作目录路径，不回退到其他 Python 环境。单槽执行支持取消、超时、非零退出、运行时缺失、病例切换、新任务取代旧任务、排队超时、关闭和 POSIX 子进程组终止。
+  - 成功退出只记录为 `succeeded`，不表示 mask 已验证或可采用；完成后若病例/任务 generation 已变化，返回 `stale`。没有 UI 运行按钮或候选结果并入人工层。
+  - `tests/test_vs_seg_t1_supervisor.py` 使用 fake child 与合成 worker job，11/11 通过；VS-Seg adapter、worker、supervisor 专项测试合计 25/25 通过。没有调用 KCL 模型前向或读取病例像素。
+  - 完整 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 回归 1496/1496 通过；Ruff、`py_compile`、`git diff --check` 通过。
 
 Verified 2026-09-23:
   - A/B/C/D 基线见上一提交 80be4cb；本轮没有修改其产品代码，未把旧 PASS 当新性能证据。
@@ -127,17 +133,17 @@ Limits:
   - 官方 StudyPreprocessor.load_study 对直接传入的 DICOM 目录逐文件枚举；本轮用已证唯一序列目录的单元素列表入口规避，产品通用输入适配尚未实现。
   - NeuroVFM 只有检查级标签，不生成 mask，也不能自动把类型绑定至某个病灶；产品未接入其权重。
   - A/B 仅有 Undo 无 Redo；C 的主观 UI 验收仍不全；D 的准入拒绝门不是模型效能证明。
-  - KCL 权重身份、安全读取与固定网络 `strict=True` 全网加载已验证；MONAI 0.4/NumPy 1.26 仍需仅限探针进程的 `np.bool = bool` 兼容垫片。全尺寸合成 patch 前向 shape 正确但采样峰值接近 12 GiB，不能证明整例 CPU 预算。产品 no-label adapter、source-bound worker IPC 与合成空间回映已实现/验证，但尚无桌面进程 supervisor 或 GUI 接线；完整 worker 病例运行、患者级效果、阴性/OOD 验证均未完成。`cpu_budget`、`task_compatibility` 仍 PENDING，患者/阴性/OOD 等准入门未通过，产品执行仍关闭。作者 test 参考 mask 与独立 VTK 物理栅格交叉核对，不等同 SlicerRT 完整 labelmap conversion 的逐体素复现；MONAI 依赖只装在一次性忽略目录环境。没有患者前向或模型 Dice/HD95。
-  - 当前非商用用途已确认；未来若分发权重或改变用途，仍核对许可、署名和分发条件。没有 push。
+  - KCL 权重身份、安全读取与固定网络 `strict=True` 全网加载已验证；MONAI 0.4/NumPy 1.26 仍需仅限探针进程的 `np.bool = bool` 兼容垫片。全尺寸合成 patch 前向 shape 正确但采样峰值接近 12 GiB，不能证明整例 CPU 预算。产品 no-label adapter、source-bound worker IPC、合成空间回映及桌面进程 supervisor 已实现/验证；仍无 Qt/UI 接线、真实 worker 病例运行、患者级效果或阴性/OOD 验证。`cpu_budget`、`task_compatibility` 仍 PENDING，患者/阴性/OOD 等准入门未通过，产品执行仍关闭。作者 test 参考 mask 与独立 VTK 物理栅格交叉核对，不等同 SlicerRT 完整 labelmap conversion 的逐体素复现；MONAI 依赖只装在一次性忽略目录环境。没有 KCL 患者前向或 Dice/HD95。
+  - 当前非商用用途已确认；未来若分发权重或改变用途，仍核对许可、署名和分发条件。
 
 Feedback for review
 Commit: 由提交后的 `git log -1 --format=%H` 确认（此记录不嵌入自引用哈希）
-Scope completed: 实现隔离 KCL VS-Seg T1 CPU worker CLI 与 source-bound NPY/JSON 输入输出协议，固定模型加载、官方滑窗和二分类 argmax 规则；通过合成协议验证将候选 mask 精确映射回来源网格。
-Files changed: `vs_seg_t1_worker.py`、`tests/test_vs_seg_t1_worker.py`、`tests/test_gui.py`、`pyproject.toml`、`docs/ARCHITECTURE.md`、`docs/annotation_tumor_plan.md`、`docs/AGENT_SYNC.md`。worker probe 和报告位于 Git 忽略目录，不入库。
-Validation: `/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_worker.py' -v`（9/9）；隔离 probe `Annotation_Projects/vs-seg-t1-20260923/cpu-strict-load-20260923/venv/bin/python Annotation_Projects/vs-seg-t1-20260923/cpu-strict-load-20260923/worker-contract-probe.py`（PASS_WORKER_STRICT_LOAD_AND_SMALL_SYNTHETIC_MONAI_WINDOW；模型 forward=0、patient input=false）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1495/1495）；Ruff、`py_compile`、`git diff --check` 均退出 0。
-Known limits / failures: 首轮完整 GUI 回归因静态依赖清单把隔离 worker 的延迟导入误判为桌面依赖而失败；增加有源码注释的窄范围例外后回归全绿。未执行模型 forward 或患者推理；没有桌面进程 supervisor/UI 接线、整例 CPU/内存预算、阴性/OOD 或分割效果验证。产品准入仍关闭。
+Scope completed: 实现桌面侧隔离 worker supervisor，固定显式 Python 环境和单任务进程槽，覆盖取消、超时、失败、病例切换、排队超时、关闭及迟到结果；通过 fake child 和合成 job 验证生命周期。
+Files changed: `vs_seg_t1_supervisor.py`、`tests/test_vs_seg_t1_supervisor.py`、`tests/test_gui.py`、`pyproject.toml`、`docs/ARCHITECTURE.md`、`docs/annotation_tumor_plan.md`、`docs/AGENT_SYNC.md`。没有把病例、模型权重或忽略实验产物加入 Git。
+Validation: `/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_*.py' -v`（25/25）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1496/1496）；Ruff、`py_compile`、`git diff --check` 均退出 0。
+Known limits / failures: 本轮没有 KCL 模型前向或患者影像读取；没有 Qt/UI 接线、候选 mask 验证或采用；整例 CPU/内存预算、患者级分割表现、阴性/OOD 与瘤种识别均未验证。产品准入仍关闭。
 Decision requested: 无。
-Next safe task: 实现桌面侧隔离 worker supervisor，以显式 Python 环境启动单任务子进程并覆盖取消、超时、失败、病例切换和迟到结果；只用 fake child 与合成 job 测试，不加 UI 运行按钮、不运行患者前向、不打开产品准入门。
+Next safe task: 独立只读审查本提交的 supervisor 进程管理边界、取消/关闭竞争、过期结果拒收和测试覆盖；若通过，再规划不打开 UI/产品准入门的下一步资源评估。
 ## 每轮交接模板
 
 ```text

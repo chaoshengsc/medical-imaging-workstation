@@ -53,6 +53,7 @@ py-modules = [
     "tumor_model_admission",
     "vs_seg_t1_adapter",
     "vs_seg_t1_worker",
+    "vs_seg_t1_supervisor",
 ]
 
 [tool.ruff]
