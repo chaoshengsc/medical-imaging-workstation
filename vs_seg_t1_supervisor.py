@@ -67,7 +67,8 @@ class VSWorkerSupervisor:
     def __init__(self, *, python_executable, kcl_source, weights_path, max_rss_bytes,
                  worker_script=None, working_directory=None, timeout_seconds=900.0,
                  terminate_grace_seconds=2.0, rss_poll_interval_seconds=0.5):
-        self.python_executable = self._absolute_path(python_executable, "python_executable")
+        self.python_executable = self._absolute_path(
+            python_executable, "python_executable", resolve_symlinks=False)
         self.worker_script = self._absolute_path(
             worker_script or Path(__file__).with_name("vs_seg_t1_worker.py"), "worker_script")
         self.kcl_source = self._absolute_path(kcl_source, "kcl_source")
@@ -97,11 +98,11 @@ class VSWorkerSupervisor:
         self._handles = set()
 
     @staticmethod
-    def _absolute_path(value, name):
+    def _absolute_path(value, name, *, resolve_symlinks=True):
         path = Path(value).expanduser()
         if not path.is_absolute():
             raise ValueError(f"{name} must be an absolute path")
-        return path.resolve()
+        return path.resolve() if resolve_symlinks else path.absolute()
 
     def start(self, staged_job: StagedVSWorkerJob, *, case_token):
         if not isinstance(staged_job, StagedVSWorkerJob):

@@ -50,6 +50,22 @@ class VSWorkerSupervisorTests(unittest.TestCase):
             terminate_grace_seconds=0.05,
         )
 
+    def test_python_executable_symlink_is_preserved(self):
+        python_symlink = self.root / "python-venv"
+        python_symlink.symlink_to(self.python_launcher)
+        supervisor = VSWorkerSupervisor(
+            python_executable=python_symlink,
+            worker_script=self.worker_script,
+            kcl_source=self.root / "kcl-source",
+            weights_path=self.root / "weights.zip",
+            max_rss_bytes=256 * 1024 * 1024,
+        )
+        try:
+            self.assertTrue(supervisor.python_executable.is_symlink())
+            self.assertEqual(supervisor.python_executable, python_symlink)
+        finally:
+            supervisor.shutdown()
+
     def tearDown(self):
         self.supervisor.shutdown()
         self.temp_dir.cleanup()
