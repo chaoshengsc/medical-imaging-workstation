@@ -98,11 +98,17 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: A/B/C/D 工程验收已通过；KCL VS-Seg T1 的一次授权 16 GiB CPU 单例推理与探索性参考比较已完成并独立审计；逐病灶分类、其余患者级效能验证和产品 UI 接线仍未完成。
-Base commit: df6364a（本轮测试修复前 HEAD）
-Writer: Codex；本轮修复离屏各向异性 GUI 测试的自动保存弹窗阻塞，核对既有授权 16 GiB 推理产物与指标；没有改模型、预处理或产品 UI。
+Milestone: A/B/C/D 工程验收已通过；作者 test split 的 KCL VS-Seg T1 固定 45 例批次因 RSS 监视器故障在第 35 例 VS-SEG-240 fail-closed 停止：34/45 有成功探索性结果，241–250 共 10 例未启动；VS-SEG-240 未读参考、未计算指标。逐病灶分类、其余患者级效能验证和产品 UI 接线仍未完成。
+Base commit: 5cfdbfa（授权批次启动时的干净 HEAD；批次没有改产品源码）
+Writer: Codex；执行授权的固定 KCL VS-Seg 45 例 CPU 批次并调查 RSS 监视器安全停止。没有改模型、预处理或产品 UI。
+Next safe task: 只读核对并修复监视器故障的可诊断性/稳定性，保持 fail-closed；通过监督器验证后，再请求对未启动的 241–250 另开新批次授权。不得恢复旧批次或重试 VS-SEG-240。
 
 Verified 2026-09-24:
+  - 经用户授权，固定 KCL VS-Seg T1 配置对作者 held-out 清单（排除 pilot 202）串行运行；范围为 CPU 单线程、16 GiB sampled process-group RSS 停止阈值、900 秒/例、0.5 秒采样，不使用 GPU/网络/新下载，不调 prompt 或后处理。证据目录 `/private/tmp/mui-vsseg-45-batch-20260924/`；作者 split SHA-256 `366b182e9cd3f842556a8abc8182da3fd7260b2b088f4d8ba0fe4a8dc1974365`。账本 SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`。
+  - 批次在 VS-SEG-240 安全停止：此前 34/45 个病例为 `succeeded_metrics_exploratory`；无超时或 `resource_limited`。VS-SEG-240 的 `failure_code=rss_monitor_failed`、退出码 -15、推理运行 264.537 秒、采样峰值 15,660,646,400 bytes（低于 17,179,869,184-byte 阈值）。参考 mask 未读取、指标未计算，候选结果未通过成功验证。其后 241–250 共 10 例仍为 queued。批次 `stopped_integrity_failure`，不是 45 例完成；34 例指标尚未汇总。
+  - VS-SEG-240 记录 SHA-256 `45654d53700602b8e47ee5f82633ca0fd8e4f736515130d39440ff60efc12020`。监视器诊断：受限命令环境直接调用 `/bin/ps -axo pgid=,rss=` 得到 `Operation not permitted`；单个虚拟 worker 在该环境映射为 `resource_monitor_failed`。在明确可读取进程表的测试环境，`test_vs_seg_t1_supervisor.py` 17/17 通过，`/bin/ps` 探测也成功。这支持进程表采样权限/上下文为主要线索，但原批次未记录底层异常类型或消息，故根因仍未完全确认。批次停止后确认没有遗留 runner 或 VS-Seg worker 进程。
+  - 本批模型输出与参考仅保存在本机临时目录；未将病例影像、参考 mask、权重或逐例结果文件加入 Git。未重试 VS-SEG-240，未启动 241–250。
+
   - 固定作者 held-out 集 46 例中按稳定排序选择的首例单线程运行：预处理成功，完整病例输入 shape 为 `[1,512,512,120]`；推理在 37.395 秒时因进程组采样 RSS 达 13,036,339,200 bytes（12.141 GiB）超过 12 GiB 停止线而被终止（exit -15）。无候选 mask，未读取参考 RTSTRUCT，Dice/HD95 未计算；当时 `cpu_budget` 仍 PENDING，后续授权 16 GiB 单例结果见下文。运行记录在 `/private/tmp/mui-vsseg-cpu-inference-uv95kzbu/run.json`。
   - 本次启动诊断确认 supervisor 原先对 venv `bin/python` 执行 `Path.resolve()`，会把解释器符号链接解析到基础 Conda Python，丢失 venv 环境并造成 MONAI 导入失败。已修复为仅保留 Python 入口路径的符号链接，其他资产路径仍 canonical resolve；新增符号链接回归。`PYTHONPATH=tests /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -v` 17/17；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 1497/1497；改动文件 Ruff、`py_compile`、`git diff --check` 通过。该提交时尚未在修复后重跑；后续授权真实推理结果见本节后续条目。
   - 经授权，同一作者 test 首例 VS-SEG-202 使用 CPU 单线程、16 GiB 采样 RSS 停止线和 900 秒超时完成一次整例推理：308.25 秒，采样峰值 14,986,215,424 bytes；恢复的候选 mask 为二值 uint8、13,000 个前景体素，source grid 为 [120,512,512]。推理成功并确认源空间后才读取配对参考 mask。探索性单例指标：参考 12,812 体素、交集 12,605、Dice 0.9766775、HD95 0.41015625 mm，预测独有 395 个体素、参考独有 207 个体素；预测/参考各 1 个 26 连通组件，预测侧未交叠组件 0、参考侧未覆盖组件 0。无类型预测；这不是 46 例汇总、临床验证或产品准入。
@@ -153,7 +159,7 @@ Files changed: `vs_seg_t1_supervisor.py`、`tests/test_vs_seg_t1_supervisor.py`�
 Validation: `PYTHONPATH=tests /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -v`（17/17）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1497/1497）；`RUFF_CACHE_DIR=/private/tmp/mui-ruff-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check vs_seg_t1_supervisor.py tests/test_vs_seg_t1_supervisor.py`；`PYTHONPYCACHEPREFIX=/private/tmp/mui-pycache /opt/miniconda3/envs/dicom_gui/bin/python -m py_compile vs_seg_t1_supervisor.py tests/test_vs_seg_t1_supervisor.py`；`git diff --check`，均通过。模型推理在修复后未复跑。
 Known limits / failures: 已批准的 12 GiB RSS 上限不足以完成本次全病例运行，峰值采样 12.141 GiB 后停止；没有预测 mask、参考比较或效果指标。采样 RSS 不是硬件内存隔离。真实分割效果、CPU 预算、产品接线、逐病灶类型识别仍未验证。独立审查请求已发送到“MUI 审查与规划”，所请求配置为 `gpt-5.6-terra/medium`；该轮已结束但无助手消息，故无独立审查结论，不记为通过。执行侧私有备份推送已确认 `private-backup/main` 位于 `a51a9b7`；未推送公开 `origin`。
 Decision requested: 已关闭；用户后来授权该单例 16 GiB 重跑，结果和复核见上方。
-Next safe task: 已被后续授权单例执行取代；当前下一步见最新 Feedback for review。
+Next safe task (historical): 已被后续授权 pilot 与 45 例批次取代；当前状态及下一步见本交接顶部。
 
 
 Feedback for review
@@ -161,9 +167,9 @@ Commit: 2251bd2 (测试修复；本记录由后续文档提交补齐)
 Scope completed: 几何显示测试关闭无关自动保存，避免离屏保存失败对话框挂起；确认此前授权的 VS-SEG-202 单例 mask、空间网格与探索性指标完整一致，并在可访问进程列表的环境中完成 GUI 全回归。
 Files changed: tests/test_gui.py（测试修复提交）；本反馈更新 docs/AGENT_SYNC.md 与 docs/annotation_tumor_plan.md。
 Validation: SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py（1497/1497）；PYTHONPATH=/Users/sc/01_Projects/MUI/tests:/Users/sc/01_Projects/MUI /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -v（17/17）；RUFF_CACHE_DIR=/private/tmp/mui-ruff-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check /Users/sc/01_Projects/MUI/tests/test_gui.py；PYTHONPATH=/Users/sc/01_Projects/MUI /opt/miniconda3/envs/dicom_gui/bin/python /private/tmp/mui-vsseg-authorized-16gib-Dgfdxv/audit_existing_run.py（10/10）；git diff --check，均通过。
-Known limits / failures: 单例 Dice/HD95 仅为一个作者 held-out 病例的探索性结果；不能证明整体分割效果、负例/OOD 能力、跨病种识别或临床效能。其余 45 例尚未运行；16 GiB / 900 秒授权只覆盖已完成的这一例。资源监控 RSS 是采样停止线，不是硬内存限制。完整 GUI 回归需要测试执行环境允许 fake worker 读取进程列表；受限沙箱会阻断 /bin/ps。
-Decision requested: 是否授权对剩余 45 个作者 test 病例执行一次固定配置的串行 CPU 评估（每例 16 GiB 采样 RSS 停止线、900 秒超时、无 GPU/下载/网络；资源超限或单例失败则记为失败并转下一例，来源/几何/完整性校验失败则停止整批；总时间最坏约 11.25 小时，另加每例启动/落盘开销）。
-Next safe task: 获得上述整批运行授权前，仅准备固定清单、批处理/失败审计和结果汇总口径；不启动新增模型前向.
+Known limits / failures: 已授权的 45 例批次在 34 例成功后因 VS-SEG-240 的 RSS 监视器故障 fail-closed 停止；其余 10 例未运行、失败例未读取参考、34 例结果未聚合。原始监视异常未记录，进程表权限差异是主要线索但尚非确定根因。采样 RSS 不是硬内存上限。没有类型识别、阴性/OOD 或临床效能结论。
+Decision requested: 该 45 例批次已获授权，但因 RSS 监视器安全故障停止；若要执行余下 10 例，需在监视器故障得到处理后另行授权新批次。
+Next safe task: 保持已停止状态；先使 RSS 监视器故障可诊断并通过隔离监督器验证。不得重试 VS-SEG-240；对 241–250 开始任何新推理前需新授权。
 
 ## 每轮交接模板
 

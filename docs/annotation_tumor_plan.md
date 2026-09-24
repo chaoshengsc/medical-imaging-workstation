@@ -1,6 +1,6 @@
 # CT / MRI 标注与肿瘤功能计划
 
-**当前状态（2026-09-24）：** 工作站工程里程碑 A/B/C/D 已通过。KCL VS-Seg T1 的 adapter、worker 与桌面 supervisor 已通过合成回归；16 GiB/900 秒授权只用于作者 test split 首例 VS-SEG-202，单线程整例 CPU 推理成功（308.25 秒、采样 RSS 峰值 14,986,215,424 bytes），候选 mask 精确恢复到 [120,512,512] 来源网格。推理成功并通过空间核对后才读配对参考，单例探索性 Dice 0.9766775、HD95 0.41015625 mm；独立审计复核 SHA、mask 值域、DICOM/参考 affine（1e-5 mm）及指标重算，10/10 通过。全套无真实数据 GUI 回归 1497/1497。此结果仅是一例，不能宣称 46 例效能、类型识别、临床验证或产品准入；模型类型输出仍 unknown，Qt/UI 执行入口未接入。46 例参考仍基于修正的 RTUtils 转换与 VTK 物理栅格交叉检查，不等同 SlicerRT 官方逐体素转换。剩余 45 例尚未运行，需单独授权整批资源上限；详细记录见下方。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
+**当前状态（2026-09-24）：** 工作站工程里程碑 A/B/C/D 已通过。KCL VS-Seg T1 的 adapter、worker 与桌面 supervisor 已通过合成回归；16 GiB/900 秒授权只用于作者 test split 首例 VS-SEG-202，单线程整例 CPU 推理成功（308.25 秒、采样 RSS 峰值 14,986,215,424 bytes），候选 mask 精确恢复到 [120,512,512] 来源网格。推理成功并通过空间核对后才读配对参考，单例探索性 Dice 0.9766775、HD95 0.41015625 mm；独立审计复核 SHA、mask 值域、DICOM/参考 affine（1e-5 mm）及指标重算，10/10 通过。全套无真实数据 GUI 回归 1497/1497。此结果仅是一例，不能宣称 46 例效能、类型识别、临床验证或产品准入；模型类型输出仍 unknown，Qt/UI 执行入口未接入。46 例参考仍基于修正的 RTUtils 转换与 VTK 物理栅格交叉检查，不等同 SlicerRT 官方逐体素转换。固定 45 例批次已获授权并启动，但在 34/45 成功后因 VS-SEG-240 的 RSS 监视器故障 fail-closed 停止；该例未读参考、未计算指标，241–250 共 10 例未启动。另起 10 例批次须先确认监视器稳定并取得新授权；详见下方记录。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
 历史记录：2026-09-09 用户要求先 git 再继续 UI 优化，既有 CT/MRI 工程基础功能已单独保存为本地 commit `fe37ed6a72bbd8e52633db1dae71a83d059e0624`，第一轮已验收 UI 为 `574e9414233d02f26b2c76658e9923b3a397aaf7`。未 push，不代表新的远端 CI 或模型研究结论。UI 记录见 [ui_review.md](ui_review.md)。
 
@@ -805,4 +805,11 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 /opt/miniconda3/envs/boa/bin/python experime
 
 **2026-09-24 授权 16 GiB 单例结果及独立审计：** 在固定 KCL 版本/checkpoint、作者官方 T1 输入流程、CPU 单线程、16 GiB 采样 RSS 停止线和 900 秒超时下，对稳定排序首例 VS-SEG-202 完成一次整例推理。输入 [1,512,512,120]，推理 308.25 秒，采样峰值 RSS 14,986,215,424 bytes；输出 13,000 个前景体素，已通过 adapter 回到原始 [120,512,512] z-y-x 网格。成功输出和源空间检查完成后才读取配对参考；metrics.json 记录参考 12,812 体素、交集 12,605、预测独有 395 体素、参考独有 207 体素、Dice 0.9766775143、物理 HD95 0.41015625 mm，两侧各一个 26 连通组件、没有组件级漏分或假阳性。它不是逐体素完美重叠，也不代表患者总体表现。单例没有类型预测（unknown）。可复核证据：/private/tmp/mui-vsseg-authorized-16gib-Dgfdxv/run.json、metrics.json、restored-candidate-mask-zyx.npy。独立复算脚本 /private/tmp/mui-vsseg-authorized-16gib-Dgfdxv/audit_existing_run.py 的 10 项完整性/几何/指标检查全部通过；脚本 SHA-256 ba1f680a18c5a7515dee93f66bbc7906d871cc96a97d7a99b0350cced45e746a，审计 JSON SHA-256 1388b5f20781566ad33e4a7e49f33dafc7d036036a5ccafa0cd932052c28a851。运行未加入 Git，也未重复前向。
 
-**下一步：** 将 VS-SEG-202 保留为探索性 pilot；剩余 45 个作者 test 病例才用于后续固定配置的串行患者级评估。正式执行前需一次性授权资源范围：CPU 单线程、每例 sampled-RSS 停止线 16 GiB、单例超时 900 秒；资源超限/个例失败记失败后转下一例，来源/空间/输入完整性校验失败则停止整批。理论计算上限为 11.25 小时，另加每例启动/落盘开销。此范围未获批前不启动更多推理；不使用 GPU、网络或新下载，不调 prompt/后处理，不接入产品 UI。汇总逐例 Dice、物理 HD95、空/失败状态、候选及参考组件交叠；单病种阳性 test 集不验证阴性/OOD 或不同瘤种识别。
+**2026-09-24 授权45例批次（安全停止，非完整结果）：** 固定 KCL VS-Seg T1 配置按作者 held-out 清单（pilot VS-SEG-202 已排除）串行运行；CPU 单线程、每例 16 GiB sampled process-group RSS 停止阈值、900 秒超时、0.5 秒采样。批次证据目录为 `/private/tmp/mui-vsseg-45-batch-20260924/`，作者 split SHA-256 `366b182e9cd3f842556a8abc8182da3fd7260b2b088f4d8ba0fe4a8dc1974365`，账本 SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`。
+
+- **进度：** 34/45 个病例完成并成功恢复到源空间，逐例状态为 `succeeded_metrics_exploratory`；没有超时或 RSS 超限事件。尚未汇总这 34 例指标，不据此宣称整体效果。
+- **停止点：** VS-SEG-240 的 RSS 监视器返回 `rss_monitor_failed`，supervisor 以 fail-closed 方式终止（exit -15）；推理运行 264.537 秒，采样峰值 15,660,646,400 bytes，低于 17,179,869,184-byte 停止阈值。此例参考 mask 未读取、指标未计算，预测没有经过成功验证。批次状态是 `stopped_integrity_failure`；241–250 共 10 例仍未启动。
+- **诊断：** 普通受限命令环境的 `/bin/ps -axo pgid=,rss=` 返回 `Operation not permitted`，虚拟 worker 测试在同环境复现 `resource_monitor_failed`。具备进程表访问的隔离环境中，监督器测试 17/17 通过，`ps` 探测成功。因此权限/执行上下文是最强线索，但原始运行没有保存具体异常，不能把它写成已确定根因。停止后确认无残留 runner/worker 进程。
+- **可复核摘要：** 批次账本 `/private/tmp/mui-vsseg-45-batch-20260924/batch.json` SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`；VS-SEG-240 记录 `cases/case_240/run.json` SHA-256 `45654d53700602b8e47ee5f82633ca0fd8e4f736515130d39440ff60efc12020`。病例图像、参考 mask、模型权重与逐例结果均未加入 Git。
+
+**下一步：** 先改进 RSS 监视器异常的可诊断性，并在隔离虚拟 worker 上验证进程表采样可持续工作，同时保留 fail-closed 语义。旧 45 例批次不恢复，VS-SEG-240 不重试。若监视器通过验证，再单独请求对未启动的 VS-SEG-241–250 开启新批次；未获新授权前不启动推理。
