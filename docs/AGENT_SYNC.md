@@ -100,7 +100,7 @@ Next safe task: <one bounded task>
 ```text
 Milestone: A/B/C/D 工程验收已通过；NeuroVFM 仅有检查级技术链路。KCL VS-Seg T1 输入 adapter、隔离 worker 协议与桌面侧单任务 supervisor 已完成合成验证；自动分割效果、逐病灶分类和产品 UI 执行仍未完成。
 Base commit: 395dadd（VS-Seg RSS 停止门与源空间指标计算器）
-Writer: Codex；本轮关闭指标复核发现的参考侧非交叠组件统计缺口，仅用 synthetic masks 验证，未做 KCL 患者推理、未接入 UI。代码修复已通过回归和独立审查，正在整理本次交接并准备本地提交及 private-backup 同步。
+Writer: Codex；本轮关闭指标复核发现的参考侧非交叠组件统计缺口，仅用 synthetic masks 验证，未做 KCL 患者推理、未接入 UI。代码修复 `0010060` 已本地提交并同步到 private-backup；最新交接回归随后复核。
 
 Verified 2026-09-24:
   - 新增 `vs_seg_t1_supervisor.py`，只管理隔离 worker 子进程生命周期；要求调用者提供绝对 Python、固定 worker、KCL 源码、权重及工作目录路径，不回退到其他 Python 环境。单槽执行支持取消、超时、非零退出、运行时缺失、病例切换、新任务取代旧任务、排队超时、关闭和 POSIX 子进程组终止。
@@ -142,7 +142,7 @@ Limits:
   - 当前非商用用途已确认；未来若分发权重或改变用途，仍核对许可、署名和分发条件。
 
 Feedback for review
-Commit: 由提交后的 `git log -1 --format=%H` 确认（此记录不嵌入自引用哈希）
+Commit: `001006045260fae4b6d4eebb948aa44f14a916ac`（本记录之后另有交接文档状态修正提交）
 Scope completed: 本轮补齐参考 mask 侧未交叠连通组件数，关闭独立复核提出的指标对称性 P2；同时记录现有 supervisor/指标实现的验证边界。
 Files changed: `experiments/vs_seg_t1_metrics.py`、`tests/test_vs_seg_t1_metrics.py`、`docs/annotation_tumor_plan.md`、`docs/AGENT_SYNC.md`。没有把病例、模型权重或忽略实验产物加入 Git。
 Validation: metric 合成测试 6/6；adapter/metric/worker/supervisor 专项 36/36；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1497/1497）；改动文件 Ruff、`py_compile`、`git diff --check` 均通过。全仓 `ruff check .` 报 12 项位于本次未改动的 NeuroVFM 文件中的 lint 问题，未修改这些文件。
