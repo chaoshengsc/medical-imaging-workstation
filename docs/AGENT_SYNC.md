@@ -148,7 +148,7 @@ Commit: `258b1668a1c3f9239e3510c57fbe2bb7b48d6fe4`
 Scope completed: 修复 VS-Seg supervisor 对 Python venv 符号链接的错误解析，并记录一次作者 held-out 单病例推理在 12 GiB RSS 停止线触发后的真实结果。
 Files changed: `vs_seg_t1_supervisor.py`、`tests/test_vs_seg_t1_supervisor.py`、`docs/AGENT_SYNC.md`、`docs/annotation_tumor_plan.md`。
 Validation: `PYTHONPATH=tests /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -v`（17/17）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1497/1497）；`RUFF_CACHE_DIR=/private/tmp/mui-ruff-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check vs_seg_t1_supervisor.py tests/test_vs_seg_t1_supervisor.py`；`PYTHONPYCACHEPREFIX=/private/tmp/mui-pycache /opt/miniconda3/envs/dicom_gui/bin/python -m py_compile vs_seg_t1_supervisor.py tests/test_vs_seg_t1_supervisor.py`；`git diff --check`，均通过。模型推理在修复后未复跑。
-Known limits / failures: 已批准的 12 GiB RSS 上限不足以完成本次全病例运行，峰值采样 12.141 GiB 后停止；没有预测 mask、参考比较或效果指标。采样 RSS 不是硬件内存隔离。真实分割效果、CPU 预算、产品接线、逐病灶类型识别仍未验证。
+Known limits / failures: 已批准的 12 GiB RSS 上限不足以完成本次全病例运行，峰值采样 12.141 GiB 后停止；没有预测 mask、参考比较或效果指标。采样 RSS 不是硬件内存隔离。真实分割效果、CPU 预算、产品接线、逐病灶类型识别仍未验证。独立审查请求已发送到“MUI 审查与规划”，所请求配置为 `gpt-5.6-terra/medium`；该轮已结束但无助手消息，故无独立审查结论，不记为通过。执行侧私有备份推送已确认 `private-backup/main` 位于 `a51a9b7`；未推送公开 `origin`。
 Decision requested: 是否允许在同一固定单病例、CPU 单线程和 900 秒超时下，将 RSS 停止线上限由 12 GiB 提高至 16 GiB，最多再运行一次。
 Next safe task: 等待该单项资源授权；未授权前不再启动模型前向。
 
