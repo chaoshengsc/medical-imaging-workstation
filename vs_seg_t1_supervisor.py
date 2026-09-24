@@ -161,17 +161,37 @@ class VSWorkerSupervisor:
             except OSError:
                 pass
 
+    @staticmethod
+    def _process_group_exists(process):
+        if os.name != "posix":
+            return process.poll() is None
+        try:
+            os.killpg(process.pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+
     def _stop_process(self, process, grace_seconds):
+        deadline = time.monotonic() + grace_seconds
         self._signal_process(process, "SIGTERM")
         try:
-            process.wait(timeout=grace_seconds)
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             pass
-        # Kill the process group even when its leader exited: grandchildren
-        # must not outlive a cancelled desktop job.
+        # The leader may already be reaped while a descendant remains in its
+        # process group. Give it the same grace interval before killing the
+        # group; waiting on the leader alone cannot detect that condition.
+        while (os.name == "posix" and self._process_group_exists(process)
+               and time.monotonic() < deadline):
+            time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+        # Also kill the process group after a successful leader exit so a
+        # worker child cannot keep mutating the job directory after success.
         self._signal_process(process, "SIGKILL")
         try:
-            process.wait(timeout=1.0)
+            if process.poll() is None:
+                process.wait(timeout=1.0)
         except subprocess.TimeoutExpired:
             self._signal_process(process, "SIGKILL")
             process.wait()
@@ -180,8 +200,16 @@ class VSWorkerSupervisor:
         process = None
         with self._lock:
             handle = self._active if handle is None else handle
-            if handle is None or handle is not self._active:
+            if (handle is None or handle is not self._active
+                    or not self._is_current_locked(handle)):
                 return False
+            if handle._outcome is not None:
+                if handle._outcome.status != "succeeded":
+                    return False
+                # A process can succeed before the caller verifies its
+                # result. Cancellation in that interval invalidates success.
+                self._generation += 1
+                return True
             if not self._request_cancel_locked(handle, "cancelled"):
                 return False
             self._generation += 1
@@ -258,18 +286,24 @@ class VSWorkerSupervisor:
                         return
                     exit_code = process.poll()
                     if exit_code is not None:
+                        self._stop_process(process, handle._terminate_grace_seconds)
                         self._finish(handle, "succeeded" if exit_code == 0 else "failed",
                                      exit_code,
                                      None if exit_code == 0 else "worker_exit_nonzero")
                         return
                     handle._cancel_event.wait(min(0.05, remaining))
         except OSError:
+            if process is not None:
+                self._stop_process(process, handle._terminate_grace_seconds)
             self._finish(handle, "failed", None,
                          "worker_launch_failed" if process is None else "supervisor_error")
         except Exception:
+            if process is not None:
+                self._stop_process(process, handle._terminate_grace_seconds)
             self._finish(handle, "failed", None, "supervisor_error")
         finally:
-            if process is not None and process.poll() is None:
+            if (process is not None and
+                    (process.poll() is None or self._process_group_exists(process))):
                 self._stop_process(process, handle._terminate_grace_seconds)
             with self._lock:
                 handle._process = None

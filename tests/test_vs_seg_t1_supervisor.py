@@ -55,6 +55,16 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         self.assertTrue(self.supervisor.is_current(handle))
         self.assertFalse((self.job.job_dir / "mask.npy").exists())
 
+    def test_cancelling_completed_success_invalidates_unverified_result(self):
+        handle = self.supervisor.start(self.job, case_token="case-a")
+        self.assertEqual(handle.wait(timeout=3).status, "succeeded")
+        self.assertTrue(self.supervisor.is_current(handle))
+
+        self.assertTrue(handle.cancel())
+
+        self.assertFalse(self.supervisor.is_current(handle))
+        self.assertEqual(handle.wait(timeout=0).status, "stale")
+
     def test_nonzero_worker_exit_is_a_failure(self):
         self.worker_script.write_text("raise SystemExit(7)\n")
         handle = self.supervisor.start(self.job, case_token="case-a")
@@ -265,6 +275,40 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         time.sleep(0.6)
 
         self.assertFalse(child_finished.exists(), "cancelled worker descendants must not keep running")
+
+    def test_successful_worker_does_not_leave_descendants_running(self):
+        child_started = self.root / "success-tree-child-started"
+        child_finished = self.root / "success-tree-child-finished"
+        child_code = (
+            "from pathlib import Path\n"
+            "import signal\n"
+            "import time\n"
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            f"Path({str(child_started)!r}).touch()\n"
+            "time.sleep(0.5)\n"
+            f"Path({str(child_finished)!r}).touch()\n")
+        self.worker_script.write_text(
+            "import subprocess\n"
+            "import sys\n"
+            "import time\n"
+            "from pathlib import Path\n"
+            f"child_code = {child_code!r}\n"
+            "subprocess.Popen([sys.executable, '-c', child_code])\n"
+            f"deadline = time.monotonic() + 1.0\n"
+            f"while not Path({str(child_started)!r}).exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n")
+        self.supervisor.terminate_grace_seconds = 0.1
+
+        handle = self.supervisor.start(self.job, case_token="case-a")
+        outcome = handle.wait(timeout=3)
+        deadline = time.monotonic() + 2
+        while not child_started.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(child_started.exists(), "fake worker descendant should have started")
+        time.sleep(0.6)
+
+        self.assertEqual(outcome.status, "succeeded")
+        self.assertFalse(child_finished.exists(), "successful worker descendants must not leak")
 
 
 if __name__ == "__main__":
