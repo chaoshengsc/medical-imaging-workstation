@@ -20,6 +20,7 @@ class VSWorkerOutcome:
     status: str
     exit_code: int | None = None
     failure_code: str | None = None
+    peak_rss_bytes: int | None = None
 
 
 class VSWorkerHandle:
@@ -35,6 +36,7 @@ class VSWorkerHandle:
         self._thread = None
         self._cancel_event = threading.Event()
         self._cancel_reason = None
+        self._peak_rss_bytes = None
         self._deadline = time.monotonic() + supervisor.timeout_seconds
         self._terminate_grace_seconds = supervisor.terminate_grace_seconds
 
@@ -47,7 +49,8 @@ class VSWorkerHandle:
         with self._supervisor._lock:
             outcome = self._outcome
             if outcome.status == "succeeded" and not self._supervisor._is_current_locked(self):
-                return VSWorkerOutcome(self.job_id, "stale", outcome.exit_code)
+                return VSWorkerOutcome(self.job_id, "stale", outcome.exit_code,
+                                       outcome.failure_code, outcome.peak_rss_bytes)
             return outcome
 
 
@@ -56,12 +59,14 @@ class VSWorkerSupervisor:
 
     ``case_token`` is an opaque in-memory generation token. Callers should use
     a random/non-PHI token and must still recheck ``is_current`` immediately
-    before passing a completed job to the protocol verifier.
+    before passing a completed job to the protocol verifier. RSS is sampled
+    for the isolated POSIX process group; it is a stop monitor, not a hard OS
+    memory limit, and can overshoot between samples.
     """
 
-    def __init__(self, *, python_executable, kcl_source, weights_path,
+    def __init__(self, *, python_executable, kcl_source, weights_path, max_rss_bytes,
                  worker_script=None, working_directory=None, timeout_seconds=900.0,
-                 terminate_grace_seconds=2.0):
+                 terminate_grace_seconds=2.0, rss_poll_interval_seconds=0.5):
         self.python_executable = self._absolute_path(python_executable, "python_executable")
         self.worker_script = self._absolute_path(
             worker_script or Path(__file__).with_name("vs_seg_t1_worker.py"), "worker_script")
@@ -73,8 +78,16 @@ class VSWorkerSupervisor:
             raise ValueError("timeout_seconds must be in (0, 3600]")
         if not 0 <= float(terminate_grace_seconds) <= 30:
             raise ValueError("terminate_grace_seconds must be in [0, 30]")
+        if isinstance(max_rss_bytes, bool) or not isinstance(max_rss_bytes, int) or max_rss_bytes <= 0:
+            raise ValueError("max_rss_bytes must be a positive integer")
+        if os.name != "posix":
+            raise RuntimeError("process-group RSS monitoring requires POSIX")
+        if not 0 < float(rss_poll_interval_seconds) <= 5:
+            raise ValueError("rss_poll_interval_seconds must be in (0, 5]")
         self.timeout_seconds = float(timeout_seconds)
         self.terminate_grace_seconds = float(terminate_grace_seconds)
+        self.max_rss_bytes = max_rss_bytes
+        self.rss_poll_interval_seconds = float(rss_poll_interval_seconds)
         self._lock = threading.RLock()
         self._process_slot = threading.Lock()
         self._generation = 0
@@ -173,6 +186,31 @@ class VSWorkerSupervisor:
         except PermissionError:
             return True
 
+    def _sample_process_group_rss_bytes(self, process) -> int | None:
+        result = subprocess.run(
+            ["/bin/ps", "-axo", "pgid=,rss="], stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, check=True, timeout=2.0)
+        total_kib = 0
+        found = False
+        for line in result.stdout.splitlines():
+            columns = line.split()
+            if len(columns) != 2:
+                raise RuntimeError("RSS monitor returned an invalid process row")
+            try:
+                process_group_id, resident_kib = map(int, columns)
+            except ValueError as exc:
+                raise RuntimeError("RSS monitor returned non-integer values") from exc
+            if resident_kib < 0:
+                raise RuntimeError("RSS monitor returned a negative size")
+            if process_group_id == process.pid:
+                found = True
+                total_kib += resident_kib
+        if not found:
+            if process.poll() is None:
+                raise RuntimeError("worker process group is missing from RSS sample")
+            return None
+        return total_kib * 1024
+
     def _stop_process(self, process, grace_seconds):
         deadline = time.monotonic() + grace_seconds
         self._signal_process(process, "SIGTERM")
@@ -267,6 +305,7 @@ class VSWorkerSupervisor:
                     start_new_session=(os.name == "posix"))
                 with self._lock:
                     handle._process = process
+                next_rss_sample = time.monotonic()
                 while True:
                     with self._lock:
                         stop_reason = handle._cancel_reason
@@ -281,9 +320,30 @@ class VSWorkerSupervisor:
                     if stop_reason is not None:
                         self._stop_process(process, handle._terminate_grace_seconds)
                         with self._lock:
-                            self._finish_locked(handle, stop_reason, process.poll(),
-                                                "timeout" if stop_reason == "timed_out" else None)
+                            self._finish_locked(handle, stop_reason, process.poll())
                         return
+                    now = time.monotonic()
+                    if now >= next_rss_sample:
+                        try:
+                            rss_bytes = self._sample_process_group_rss_bytes(process)
+                        except Exception:
+                            with self._lock:
+                                self._request_cancel_locked(handle, "resource_monitor_failed")
+                            continue
+                        if rss_bytes is not None and rss_bytes < 0:
+                            with self._lock:
+                                self._request_cancel_locked(handle, "resource_monitor_failed")
+                            continue
+                        with self._lock:
+                            if (rss_bytes is not None
+                                    and (handle._peak_rss_bytes is None
+                                         or rss_bytes > handle._peak_rss_bytes)):
+                                handle._peak_rss_bytes = rss_bytes
+                            if (rss_bytes is not None
+                                    and rss_bytes >= self.max_rss_bytes):
+                                self._request_cancel_locked(handle, "resource_limited")
+                        next_rss_sample = now + self.rss_poll_interval_seconds
+                        continue
                     exit_code = process.poll()
                     if exit_code is not None:
                         self._stop_process(process, handle._terminate_grace_seconds)
@@ -291,7 +351,8 @@ class VSWorkerSupervisor:
                                      exit_code,
                                      None if exit_code == 0 else "worker_exit_nonzero")
                         return
-                    handle._cancel_event.wait(min(0.05, remaining))
+                    until_sample = max(0.0, next_rss_sample - time.monotonic())
+                    handle._cancel_event.wait(min(0.05, remaining, until_sample))
         except OSError:
             if process is not None:
                 self._stop_process(process, handle._terminate_grace_seconds)
@@ -316,9 +377,14 @@ class VSWorkerSupervisor:
             status = handle._cancel_reason
             if status == "timed_out":
                 failure_code = "timeout"
+            elif status == "resource_limited":
+                failure_code = "rss_limit_exceeded"
+            elif status == "resource_monitor_failed":
+                failure_code = "rss_monitor_failed"
         elif not self._is_current_locked(handle):
             status = "stale"
-        handle._outcome = VSWorkerOutcome(handle.job_id, status, exit_code, failure_code)
+        handle._outcome = VSWorkerOutcome(handle.job_id, status, exit_code, failure_code,
+                                          handle._peak_rss_bytes)
         handle._done.set()
         return handle._outcome
 

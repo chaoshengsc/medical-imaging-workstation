@@ -99,16 +99,17 @@ Next safe task: <one bounded task>
 
 ```text
 Milestone: A/B/C/D 工程验收已通过；NeuroVFM 仅有检查级技术链路。KCL VS-Seg T1 输入 adapter、隔离 worker 协议与桌面侧单任务 supervisor 已完成合成验证；自动分割效果、逐病灶分类和产品 UI 执行仍未完成。
-Base commit: 4d91d1d（supervisor 生命周期缺陷修复）
-Writer: Codex；本轮修复成功结果待验证时的取消失效，以及 worker leader 成功退出后遗留子进程问题；仅用 fake child 与合成 job 验证，未做 KCL 患者推理、未接入 UI。
+Base commit: cb3d4f2（supervisor 取消/病例切换组合回归已复核）
+Writer: Codex；本轮为隔离 supervisor 增加必填进程组 RSS 上限、采样峰值回执与监测失败 fail-closed；仅用 fake child 与合成 job 验证，未做 KCL 患者推理、未接入 UI。
 
 Verified 2026-09-24:
   - 新增 `vs_seg_t1_supervisor.py`，只管理隔离 worker 子进程生命周期；要求调用者提供绝对 Python、固定 worker、KCL 源码、权重及工作目录路径，不回退到其他 Python 环境。单槽执行支持取消、超时、非零退出、运行时缺失、病例切换、新任务取代旧任务、排队超时、关闭和 POSIX 子进程组终止。
   - 成功退出只记录为 `succeeded`，不表示 mask 已验证或可采用；完成后若病例/任务 generation 已变化，返回 `stale`。没有 UI 运行按钮或候选结果并入人工层。
   - 独立只读审查发现两个生命周期缺口：成功结果仍可被取消时保持 current；worker leader 退出后可能遗留同组子进程。新增两个 fake-child 反例，修复后验证取消会使成功结果 `stale`，并在发布结果前终止残留子进程组。
   - 后续复核确认无 P0/P1 阻塞，只建议补“成功后取消→切病例→启动新任务”的组合断言；已补进取消回归测试，并验证新任务成功且旧结果始终 stale。
-  - `tests/test_vs_seg_t1_supervisor.py` 使用 fake child 与合成 worker job，13/13 通过；VS-Seg adapter、worker、supervisor 专项测试合计 27/27 通过。没有调用 KCL 模型前向或读取病例像素。
-  - 完整 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 回归 1496/1496 通过；Ruff、`py_compile`、`git diff --check` 通过。
+  - cb3d4f2 后续独立复核确认组合覆盖已关闭此前 P2，无 P0/P1/P2。
+  - supervisor 要求调用方传入正整数 `max_rss_bytes`，POSIX 下按隔离 PGID 用 `/bin/ps` 采样累计 RSS；达到阈值返回 `resource_limited`，采样失败返回 `resource_monitor_failed` 并终止 worker；没有可观察样本时保留 unknown。采样停止线不是操作系统硬内存限制。本轮此监控仍待独立审查。
+  - 更新后 `tests/test_vs_seg_t1_supervisor.py` fake-child 测试 16/16、adapter+worker+supervisor 专项 30/30 通过；完整 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 回归 1496/1496 通过；Ruff、`py_compile`、`git diff --check` 通过。没有 KCL 模型前向或病例像素读取。
 
 Verified 2026-09-23:
   - A/B/C/D 基线见上一提交 80be4cb；本轮没有修改其产品代码，未把旧 PASS 当新性能证据。
@@ -140,12 +141,12 @@ Limits:
 
 Feedback for review
 Commit: 由提交后的 `git log -1 --format=%H` 确认（此记录不嵌入自引用哈希）
-Scope completed: 修复 VS-Seg 隔离 worker supervisor 的完成后取消竞态，并确保 leader 成功退出后残留的 POSIX 同组子进程在结果可消费前被清理；新增缺陷反例及“完成后取消→切病例→启动新任务”组合回归。
+Scope completed: 完成隔离 supervisor 的取消/迟到结果和成功残留子进程修复；补充完成后取消、切病例和新任务组合回归；增加必填 POSIX 进程组 RSS 采样停止门及 fail-closed 路径。
 Files changed: `vs_seg_t1_supervisor.py`、`tests/test_vs_seg_t1_supervisor.py`、`docs/annotation_tumor_plan.md`、`docs/AGENT_SYNC.md`。没有把病例、模型权重或忽略实验产物加入 Git。
-Validation: `/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_supervisor.py' -v`（13/13）；`/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_*.py' -v`（27/27）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1496/1496）；Ruff、`py_compile`、`git diff --check` 均退出 0。
-Known limits / failures: 本轮没有 KCL 模型前向或患者影像读取；没有 Qt/UI 接线、候选 mask 验证或采用；整例 CPU/内存预算、患者级分割表现、阴性/OOD 与瘤种识别均未验证。产品准入仍关闭。
+Validation: `/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_supervisor.py' -v`（16/16）；`/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_*.py' -v`（30/30）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1496/1496）；Ruff、`py_compile`、`git diff --check` 均退出 0。
+Known limits / failures: RSS 用 `/bin/ps` 对 POSIX 进程组采样，不是硬隔离，可能在采样间超调或漏掉主动脱离进程组的后代。本轮没有 KCL 模型前向或患者影像读取；没有 Qt/UI 接线、候选 mask 验证或采用；整例 CPU/内存预算、患者级分割表现、阴性/OOD 与瘤种识别均未验证。产品准入仍关闭。
 Decision requested: 无。
-Next safe task: 独立只读复核组合回归补充；若通过，冻结执行包并规划不打开 UI/产品准入门的受限资源评估。
+Next safe task: 独立只读复核 RSS 累计口径、超限/监测故障终止与回执；若通过，整理单例 R2 CPU 试跑执行包。R2 的 15 分钟、12 GiB sampled RSS 及患者推理仍需按计划单独授权，不能因本次监控实现而视为已获准。
 ## 每轮交接模板
 
 ```text

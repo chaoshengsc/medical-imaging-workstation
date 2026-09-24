@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import shlex
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from test_vs_seg_t1_adapter import _orientations, _request, _series
 
@@ -32,11 +35,17 @@ class VSWorkerSupervisorTests(unittest.TestCase):
             f"printf launched >> {shlex.quote(str(self.python_launch_marker))}\n"
             f"exec {shlex.quote(sys.executable)} \"$@\"\n")
         self.python_launcher.chmod(0o700)
-        self.supervisor = VSWorkerSupervisor(
+        self.supervisor = self._make_supervisor()
+
+    def _make_supervisor(self, *, max_rss_bytes=256 * 1024 * 1024,
+                         rss_poll_interval_seconds=0.05):
+        return VSWorkerSupervisor(
             python_executable=self.python_launcher,
             worker_script=self.worker_script,
             kcl_source=self.root / "kcl-source",
             weights_path=self.root / "weights.zip",
+            max_rss_bytes=max_rss_bytes,
+            rss_poll_interval_seconds=rss_poll_interval_seconds,
             timeout_seconds=2,
             terminate_grace_seconds=0.05,
         )
@@ -91,6 +100,49 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         self.assertEqual(outcome.status, "failed")
         self.assertIsNone(outcome.exit_code)
         self.assertEqual(outcome.failure_code, "worker_launch_failed")
+
+    def test_process_group_rss_limit_stops_worker_before_success(self):
+        self.supervisor.shutdown()
+        self.supervisor = self._make_supervisor(
+            max_rss_bytes=24 * 1024 * 1024, rss_poll_interval_seconds=0.02)
+        finished = self.root / "rss-worker-finished"
+        self.worker_script.write_text(
+            "import time\n"
+            "from pathlib import Path\n"
+            "memory = bytearray(64 * 1024 * 1024)\n"
+            "for offset in range(0, len(memory), 4096):\n"
+            "    memory[offset] = 1\n"
+            "time.sleep(0.3)\n"
+            f"Path({str(finished)!r}).touch()\n")
+
+        outcome = self.supervisor.start(self.job, case_token="case-a").wait(timeout=3)
+
+        self.assertEqual(outcome.status, "resource_limited")
+        self.assertEqual(outcome.failure_code, "rss_limit_exceeded")
+        self.assertLess(outcome.exit_code, 0)
+        self.assertGreater(outcome.peak_rss_bytes, 24 * 1024 * 1024)
+        self.assertFalse(finished.exists(), "RSS-limited worker must not finish successfully")
+
+    def test_rss_monitor_failure_stops_worker_fail_closed(self):
+        self.worker_script.write_text("import time\ntime.sleep(5)\n")
+
+        with patch.object(self.supervisor, "_sample_process_group_rss_bytes",
+                          side_effect=RuntimeError("RSS monitor unavailable")):
+            outcome = self.supervisor.start(self.job, case_token="case-a").wait(timeout=3)
+
+        self.assertEqual(outcome.status, "resource_monitor_failed")
+        self.assertEqual(outcome.failure_code, "rss_monitor_failed")
+        self.assertLess(outcome.exit_code, 0)
+
+    def test_exited_process_group_without_sample_is_not_reported_as_zero_rss(self):
+        process = SimpleNamespace(pid=999999, poll=lambda: 0)
+        ps_result = subprocess.CompletedProcess(
+            args=["/bin/ps"], returncode=0, stdout="", stderr="")
+
+        with patch("vs_seg_t1_supervisor.subprocess.run", return_value=ps_result):
+            observed = self.supervisor._sample_process_group_rss_bytes(process)
+
+        self.assertIsNone(observed)
 
     def test_timeout_stops_a_worker_that_keeps_running(self):
         started = self.root / "started"
