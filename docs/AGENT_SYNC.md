@@ -99,8 +99,8 @@ Next safe task: <one bounded task>
 
 ```text
 Milestone: A/B/C/D 工程验收已通过；NeuroVFM 仅有检查级技术链路。KCL VS-Seg T1 输入 adapter、隔离 worker 协议与桌面侧单任务 supervisor 已完成合成验证；自动分割效果、逐病灶分类和产品 UI 执行仍未完成。
-Base commit: cb3d4f2（supervisor 取消/病例切换组合回归已复核）
-Writer: Codex；本轮为隔离 supervisor 增加必填进程组 RSS 上限、采样峰值回执与监测失败 fail-closed；仅用 fake child 与合成 job 验证，未做 KCL 患者推理、未接入 UI。
+Base commit: 71012b7（VS-Seg supervisor RSS 监控与停止门已复核）
+Writer: Codex；本轮增加 VS-Seg 源空间指标计算器并接入合成回归门，同时记录上一提交的 RSS 监控独立复核；仅用 synthetic masks/fake child 验证，未做 KCL 患者推理、未接入 UI。
 
 Verified 2026-09-24:
   - 新增 `vs_seg_t1_supervisor.py`，只管理隔离 worker 子进程生命周期；要求调用者提供绝对 Python、固定 worker、KCL 源码、权重及工作目录路径，不回退到其他 Python 环境。单槽执行支持取消、超时、非零退出、运行时缺失、病例切换、新任务取代旧任务、排队超时、关闭和 POSIX 子进程组终止。
@@ -108,8 +108,9 @@ Verified 2026-09-24:
   - 独立只读审查发现两个生命周期缺口：成功结果仍可被取消时保持 current；worker leader 退出后可能遗留同组子进程。新增两个 fake-child 反例，修复后验证取消会使成功结果 `stale`，并在发布结果前终止残留子进程组。
   - 后续复核确认无 P0/P1 阻塞，只建议补“成功后取消→切病例→启动新任务”的组合断言；已补进取消回归测试，并验证新任务成功且旧结果始终 stale。
   - cb3d4f2 后续独立复核确认组合覆盖已关闭此前 P2，无 P0/P1/P2。
-  - supervisor 要求调用方传入正整数 `max_rss_bytes`，POSIX 下按隔离 PGID 用 `/bin/ps` 采样累计 RSS；达到阈值返回 `resource_limited`，采样失败返回 `resource_monitor_failed` 并终止 worker；没有可观察样本时保留 unknown。采样停止线不是操作系统硬内存限制。本轮此监控仍待独立审查。
-  - 更新后 `tests/test_vs_seg_t1_supervisor.py` fake-child 测试 16/16、adapter+worker+supervisor 专项 30/30 通过；完整 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 回归 1496/1496 通过；Ruff、`py_compile`、`git diff --check` 通过。没有 KCL 模型前向或病例像素读取。
+  - supervisor 要求调用方传入正整数 `max_rss_bytes`，POSIX 下按隔离 PGID 用 `/bin/ps` 采样 RSS 总和；达到阈值返回 `resource_limited`，采样失败返回 `resource_monitor_failed` 并终止 worker；没有可观察样本时保留 unknown。独立复核 71012b7 未发现 P0/P1/P2，并复跑 fake-child 专项 16/16。macOS `ps` 的 RSS 单位为 1024-byte，按同 PGID 求和后换算成 bytes。它是各进程 RSS 的简单求和，可能重复计入共享页；采样停止线不是操作系统硬内存限制，采样间可能超调或漏掉主动脱离进程组的后代。
+  - 新增 `experiments/vs_seg_t1_metrics.py` 源空间二值指标：要求预测/参考同 shape 和 affine 在 1e-5 mm 内一致，不重采样；Dice 逐体素计算；HD95 是 6 邻域离散表面体素中心经 LPS affine 映射到 mm 后双向最近邻距离的 pooled 95th percentile；空 mask 有明确状态；26-connectivity 连通域统计只作描述，不冒充病灶级检测。6 个纯合成测试覆盖米制轴顺序、已知间距、几何拒绝、空 mask 与假阳性连通域。
+  - 最新 VS-Seg adapter/metric/worker/supervisor 专项 36/36 通过；完整 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 回归 1497/1497 通过；Ruff、`py_compile`、`git diff --check` 通过。没有 KCL 模型前向或病例像素读取。
 
 Verified 2026-09-23:
   - A/B/C/D 基线见上一提交 80be4cb；本轮没有修改其产品代码，未把旧 PASS 当新性能证据。
@@ -141,12 +142,12 @@ Limits:
 
 Feedback for review
 Commit: 由提交后的 `git log -1 --format=%H` 确认（此记录不嵌入自引用哈希）
-Scope completed: 完成隔离 supervisor 的取消/迟到结果和成功残留子进程修复；补充完成后取消、切病例和新任务组合回归；增加必填 POSIX 进程组 RSS 采样停止门及 fail-closed 路径。
-Files changed: `vs_seg_t1_supervisor.py`、`tests/test_vs_seg_t1_supervisor.py`、`docs/annotation_tumor_plan.md`、`docs/AGENT_SYNC.md`。没有把病例、模型权重或忽略实验产物加入 Git。
-Validation: `/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_supervisor.py' -v`（16/16）；`/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_*.py' -v`（30/30）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1496/1496）；Ruff、`py_compile`、`git diff --check` 均退出 0。
+Scope completed: 完成隔离 supervisor 生命周期/资源停止门，并新增基于原始患者空间的二值 Dice、HD95 和 26-connectivity 组件描述计算器及合成测试。
+Files changed: `vs_seg_t1_supervisor.py`、`tests/test_vs_seg_t1_supervisor.py`、`experiments/vs_seg_t1_metrics.py`、`tests/test_vs_seg_t1_metrics.py`、`tests/test_gui.py`、`docs/annotation_tumor_plan.md`、`docs/AGENT_SYNC.md`。没有把病例、模型权重或忽略实验产物加入 Git。
+Validation: `/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_*.py' -v`（36/36）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1497/1497）；Ruff、`py_compile`、`git diff --check` 均退出 0。
 Known limits / failures: RSS 用 `/bin/ps` 对 POSIX 进程组采样，不是硬隔离，可能在采样间超调或漏掉主动脱离进程组的后代。本轮没有 KCL 模型前向或患者影像读取；没有 Qt/UI 接线、候选 mask 验证或采用；整例 CPU/内存预算、患者级分割表现、阴性/OOD 与瘤种识别均未验证。产品准入仍关闭。
 Decision requested: 无。
-Next safe task: 独立只读复核 RSS 累计口径、超限/监测故障终止与回执；若通过，整理单例 R2 CPU 试跑执行包。R2 的 15 分钟、12 GiB sampled RSS 及患者推理仍需按计划单独授权，不能因本次监控实现而视为已获准。
+Next safe task: 独立只读复核新增 source-grid Dice/HD95 实现的 affine/zyx→xyz 映射、离散表面定义、空 mask 与连通域语义；若通过，向用户请求执行已冻结的单例 R2 CPU run。运行边界：从 46 个作者 held-out 病例中按稳定匿名 case key 顺序选第一例，不按参考 mask/预期效果挑例且不调参；单病例、1 CPU thread，worker 启动后最多 900 秒（含环境启动、checkpoint 加载及完整序列滑窗推理，parent 侧 preflight/适配另记时），同 PGID 0.5 秒采样 RSS 总和达 12 GiB 即停止、采样故障 fail-closed、不重试、不新增下载/GPU/网络。参考 RTSTRUCT 只在推理完成后离线比较；失败/超限不报效果指标，结果只留忽略目录。此 VS 专病分割不证明自主发现或识别瘤种，执行包并非授权。
 ## 每轮交接模板
 
 ```text

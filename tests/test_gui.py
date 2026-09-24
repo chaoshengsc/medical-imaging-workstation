@@ -6545,6 +6545,28 @@ def test_vs_seg_t1_supervisor_lifecycle():
             sys.path.pop(0)
 
 
+def test_vs_seg_t1_metric_contract():
+    """Metric definitions are exercised only on synthetic source-grid masks."""
+    import importlib
+    import io
+    import unittest
+
+    print("[VS-Seg T1 fixed source-grid metrics / synthetic masks]")
+    tests_directory = os.path.join(_ROOT, "tests")
+    sys.path.insert(0, tests_directory)
+    try:
+        module = importlib.import_module("test_vs_seg_t1_metrics")
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(module.VSSegT1MetricsTests)
+        output = io.StringIO()
+        result = unittest.TextTestRunner(stream=output, verbosity=2).run(suite)
+        print(output.getvalue().rstrip())
+        check(result.wasSuccessful(),
+              f"合成 source-grid metric 测试全部通过（{result.testsRun} 项）")
+    finally:
+        if sys.path and sys.path[0] == tests_directory:
+            sys.path.pop(0)
+
+
 def test_model_card():
     """模型说明卡：数字必须来自实验产物、局限段必须在场、双语都不夹带对方语言。
 
@@ -10816,6 +10838,7 @@ def main_run():
     test_vs_seg_t1_adapter_contract()
     test_vs_seg_t1_worker_protocol_contract()
     test_vs_seg_t1_supervisor_lifecycle()
+    test_vs_seg_t1_metric_contract()
     test_runner_catches_qt_slot_exceptions()
     test_raw_display_window_limits()
     test_ct_preview_rescale_contract()
