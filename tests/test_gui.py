@@ -4511,7 +4511,10 @@ def test_anisotropic_pixel_spacing(app):
             ds = pydicom.dcmread(os.path.join(d, fn))
             ds.PixelSpacing = [0.5, 1.5]; ds.SliceThickness = 2.0
             ds.save_as(os.path.join(d, fn))
-        v = _m.MedicalViewer(data_dir=d)
+        # This test covers rendering geometry only; project persistence has dedicated tests.
+        # Keep autosave disabled so a headless close cannot block on an interactive
+        # save-failure dialog when the test environment cannot write project paths.
+        v = _m.MedicalViewer(data_dir=d, autosave=False)
         app.processEvents()
         if v.ai_thread:
             v.ai_thread.cancel()
