@@ -99,13 +99,14 @@ Next safe task: <one bounded task>
 
 ```text
 Milestone: A/B/C/D 工程验收已通过；NeuroVFM 仅有检查级技术链路。KCL VS-Seg T1 输入 adapter、隔离 worker 协议与桌面侧单任务 supervisor 已完成合成验证；自动分割效果、逐病灶分类和产品 UI 执行仍未完成。
-Base commit: 63a47af（初版 VS-Seg 隔离 worker supervisor）
+Base commit: 4d91d1d（supervisor 生命周期缺陷修复）
 Writer: Codex；本轮修复成功结果待验证时的取消失效，以及 worker leader 成功退出后遗留子进程问题；仅用 fake child 与合成 job 验证，未做 KCL 患者推理、未接入 UI。
 
 Verified 2026-09-24:
   - 新增 `vs_seg_t1_supervisor.py`，只管理隔离 worker 子进程生命周期；要求调用者提供绝对 Python、固定 worker、KCL 源码、权重及工作目录路径，不回退到其他 Python 环境。单槽执行支持取消、超时、非零退出、运行时缺失、病例切换、新任务取代旧任务、排队超时、关闭和 POSIX 子进程组终止。
   - 成功退出只记录为 `succeeded`，不表示 mask 已验证或可采用；完成后若病例/任务 generation 已变化，返回 `stale`。没有 UI 运行按钮或候选结果并入人工层。
   - 独立只读审查发现两个生命周期缺口：成功结果仍可被取消时保持 current；worker leader 退出后可能遗留同组子进程。新增两个 fake-child 反例，修复后验证取消会使成功结果 `stale`，并在发布结果前终止残留子进程组。
+  - 后续复核确认无 P0/P1 阻塞，只建议补“成功后取消→切病例→启动新任务”的组合断言；已补进取消回归测试，并验证新任务成功且旧结果始终 stale。
   - `tests/test_vs_seg_t1_supervisor.py` 使用 fake child 与合成 worker job，13/13 通过；VS-Seg adapter、worker、supervisor 专项测试合计 27/27 通过。没有调用 KCL 模型前向或读取病例像素。
   - 完整 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 回归 1496/1496 通过；Ruff、`py_compile`、`git diff --check` 通过。
 
@@ -139,12 +140,12 @@ Limits:
 
 Feedback for review
 Commit: 由提交后的 `git log -1 --format=%H` 确认（此记录不嵌入自引用哈希）
-Scope completed: 修复 VS-Seg 隔离 worker supervisor 的完成后取消竞态，并确保 leader 成功退出后残留的 POSIX 同组子进程在结果可消费前被清理；新增两个回归测试。
+Scope completed: 修复 VS-Seg 隔离 worker supervisor 的完成后取消竞态，并确保 leader 成功退出后残留的 POSIX 同组子进程在结果可消费前被清理；新增缺陷反例及“完成后取消→切病例→启动新任务”组合回归。
 Files changed: `vs_seg_t1_supervisor.py`、`tests/test_vs_seg_t1_supervisor.py`、`docs/annotation_tumor_plan.md`、`docs/AGENT_SYNC.md`。没有把病例、模型权重或忽略实验产物加入 Git。
 Validation: `/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_supervisor.py' -v`（13/13）；`/opt/miniconda3/envs/boa/bin/python -m unittest discover -s tests -p 'test_vs_seg_t1_*.py' -v`（27/27）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1496/1496）；Ruff、`py_compile`、`git diff --check` 均退出 0。
 Known limits / failures: 本轮没有 KCL 模型前向或患者影像读取；没有 Qt/UI 接线、候选 mask 验证或采用；整例 CPU/内存预算、患者级分割表现、阴性/OOD 与瘤种识别均未验证。产品准入仍关闭。
 Decision requested: 无。
-Next safe task: 独立只读复核本次两个竞态修复及新增反例；若通过，再规划不打开 UI/产品准入门的下一步资源评估。
+Next safe task: 独立只读复核组合回归补充；若通过，冻结执行包并规划不打开 UI/产品准入门的受限资源评估。
 ## 每轮交接模板
 
 ```text

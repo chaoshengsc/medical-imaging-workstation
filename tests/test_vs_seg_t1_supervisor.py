@@ -65,6 +65,13 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         self.assertFalse(self.supervisor.is_current(handle))
         self.assertEqual(handle.wait(timeout=0).status, "stale")
 
+        self.supervisor.change_case("case-b")
+        next_handle = self.supervisor.start(self.job, case_token="case-b")
+        self.assertEqual(next_handle.wait(timeout=3).status, "succeeded")
+        self.assertTrue(self.supervisor.is_current(next_handle))
+        self.assertFalse(self.supervisor.is_current(handle))
+        self.assertEqual(handle.wait(timeout=0).status, "stale")
+
     def test_nonzero_worker_exit_is_a_failure(self):
         self.worker_script.write_text("raise SystemExit(7)\n")
         handle = self.supervisor.start(self.job, case_token="case-a")
