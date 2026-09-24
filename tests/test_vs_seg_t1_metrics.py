@@ -77,6 +77,10 @@ class VSSegT1MetricsTests(unittest.TestCase):
         self.assertEqual(one_empty["dice"], 0.0)
         self.assertIsNone(one_empty["hd95_mm"])
         self.assertEqual(one_empty["distance_status"], "one_empty")
+        self.assertEqual(one_empty["reference_components_26"], 1)
+        self.assertEqual(one_empty["reference_components_overlapping_prediction_26"], 0)
+        self.assertEqual(
+            one_empty["reference_components_not_overlapping_prediction_26"], 1)
 
     def test_mismatched_grid_geometry_is_rejected_without_resampling(self):
         mask = np.zeros((3, 3, 3), dtype=np.uint8)

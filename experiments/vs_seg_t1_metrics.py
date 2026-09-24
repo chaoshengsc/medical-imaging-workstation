@@ -126,6 +126,8 @@ def compute_binary_segmentation_metrics(
         "reference_components_26": reference_components,
         "reference_components_overlapping_prediction_26": int(
             overlapping_reference_ids.size),
+        "reference_components_not_overlapping_prediction_26": int(
+            reference_components - overlapping_reference_ids.size),
     }
 
 
