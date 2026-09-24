@@ -98,13 +98,16 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: A/B/C/D 工程验收已通过；NeuroVFM 仅有检查级技术链路。KCL VS-Seg T1 输入 adapter、隔离 worker 协议与桌面侧单任务 supervisor 已完成合成验证。一次固定作者 held-out 单病例 CPU 推理已启动，但触发 12 GiB RSS 停止线而中止；无预测 mask、无效果指标，自动分割效果、逐病灶分类和产品 UI 执行仍未完成。
-Base commit: 9f7d7ca（本轮改动前 HEAD）
-Writer: Codex；本轮修复 supervisor 对 Python venv 符号链接的错误解析，补充回归并记录 held-out CPU 运行因 12 GiB 上限中止；未接入 UI，未得到分割结果。此前的指标修复 `0010060` 已本地提交并同步到 private-backup。
+Milestone: A/B/C/D 工程验收已通过；KCL VS-Seg T1 的一次授权 16 GiB CPU 单例推理与探索性参考比较已完成并独立审计；逐病灶分类、其余患者级效能验证和产品 UI 接线仍未完成。
+Base commit: df6364a（本轮测试修复前 HEAD）
+Writer: Codex；本轮修复离屏各向异性 GUI 测试的自动保存弹窗阻塞，核对既有授权 16 GiB 推理产物与指标；没有改模型、预处理或产品 UI。
 
 Verified 2026-09-24:
-  - 固定作者 held-out 集 46 例中按稳定排序选择的首例单线程运行：预处理成功，完整病例输入 shape 为 `[1,512,512,120]`；推理在 37.395 秒时因进程组采样 RSS 达 13,036,339,200 bytes（12.141 GiB）超过 12 GiB 停止线而被终止（exit -15）。无候选 mask，未读取参考 RTSTRUCT，Dice/HD95 未计算；`cpu_budget` 仍 PENDING。运行记录在 `/private/tmp/mui-vsseg-cpu-inference-uv95kzbu/run.json`。
-  - 本次启动诊断确认 supervisor 原先对 venv `bin/python` 执行 `Path.resolve()`，会把解释器符号链接解析到基础 Conda Python，丢失 venv 环境并造成 MONAI 导入失败。已修复为仅保留 Python 入口路径的符号链接，其他资产路径仍 canonical resolve；新增符号链接回归。`PYTHONPATH=tests /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -v` 17/17；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 1497/1497；改动文件 Ruff、`py_compile`、`git diff --check` 通过。尚未在修复后重跑真实病例推理。
+  - 固定作者 held-out 集 46 例中按稳定排序选择的首例单线程运行：预处理成功，完整病例输入 shape 为 `[1,512,512,120]`；推理在 37.395 秒时因进程组采样 RSS 达 13,036,339,200 bytes（12.141 GiB）超过 12 GiB 停止线而被终止（exit -15）。无候选 mask，未读取参考 RTSTRUCT，Dice/HD95 未计算；当时 `cpu_budget` 仍 PENDING，后续授权 16 GiB 单例结果见下文。运行记录在 `/private/tmp/mui-vsseg-cpu-inference-uv95kzbu/run.json`。
+  - 本次启动诊断确认 supervisor 原先对 venv `bin/python` 执行 `Path.resolve()`，会把解释器符号链接解析到基础 Conda Python，丢失 venv 环境并造成 MONAI 导入失败。已修复为仅保留 Python 入口路径的符号链接，其他资产路径仍 canonical resolve；新增符号链接回归。`PYTHONPATH=tests /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -v` 17/17；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 1497/1497；改动文件 Ruff、`py_compile`、`git diff --check` 通过。该提交时尚未在修复后重跑；后续授权真实推理结果见本节后续条目。
+  - 经授权，同一作者 test 首例 VS-SEG-202 使用 CPU 单线程、16 GiB 采样 RSS 停止线和 900 秒超时完成一次整例推理：308.25 秒，采样峰值 14,986,215,424 bytes；恢复的候选 mask 为二值 uint8、13,000 个前景体素，source grid 为 [120,512,512]。推理成功并确认源空间后才读取配对参考 mask。探索性单例指标：参考 12,812 体素、交集 12,605、Dice 0.9766775、HD95 0.41015625 mm，预测独有 395 个体素、参考独有 207 个体素；预测/参考各 1 个 26 连通组件，预测侧未交叠组件 0、参考侧未覆盖组件 0。无类型预测；这不是 46 例汇总、临床验证或产品准入。
+  - 对既有运行产物做了不调用模型的 10 项独立审计：worker 输入/输出 SHA、预测值域和形状、重载 DICOM source 与 RTUtils 参考 affine 在 1e-5 mm 内一致、指标重算与 run.json/metrics.json 一致，全部通过。脚本及 JSON 仅在 /private/tmp/mui-vsseg-authorized-16gib-Dgfdxv/，输入/权重/mask 未加入 Git。
+  - 修复 GUI 测试环境后，以可访问进程表的本机测试权限运行完整 SKIP_REAL_DATA=1 离屏 GUI 回归，CHECKS total=1497 passed=1497 failed=0；fake-child supervisor 专项 17/17。该回归不读取病例、不运行模型。
   - 新增 `vs_seg_t1_supervisor.py`，只管理隔离 worker 子进程生命周期；要求调用者提供绝对 Python、固定 worker、KCL 源码、权重及工作目录路径，不回退到其他 Python 环境。单槽执行支持取消、超时、非零退出、运行时缺失、病例切换、新任务取代旧任务、排队超时、关闭和 POSIX 子进程组终止。
   - 成功退出只记录为 `succeeded`，不表示 mask 已验证或可采用；完成后若病例/任务 generation 已变化，返回 `stale`。没有 UI 运行按钮或候选结果并入人工层。
   - 独立只读审查发现两个生命周期缺口：成功结果仍可被取消时保持 current；worker leader 退出后可能遗留同组子进程。新增两个 fake-child 反例，修复后验证取消会使成功结果 `stale`，并在发布结果前终止残留子进程组。
@@ -113,7 +116,7 @@ Verified 2026-09-24:
   - supervisor 要求调用方传入正整数 `max_rss_bytes`，POSIX 下按隔离 PGID 用 `/bin/ps` 采样 RSS 总和；达到阈值返回 `resource_limited`，采样失败返回 `resource_monitor_failed` 并终止 worker；没有可观察样本时保留 unknown。独立复核 71012b7 未发现 P0/P1/P2，并复跑 fake-child 专项 16/16。macOS `ps` 的 RSS 单位为 1024-byte，按同 PGID 求和后换算成 bytes。它是各进程 RSS 的简单求和，可能重复计入共享页；采样停止线不是操作系统硬内存限制，采样间可能超调或漏掉主动脱离进程组的后代。
   - 新增 `experiments/vs_seg_t1_metrics.py` 源空间二值指标：要求预测/参考同 shape 和 affine 在 1e-5 mm 内一致，不重采样；Dice 逐体素计算；HD95 是 6 邻域离散表面体素中心经 LPS affine 映射到 mm 后双向最近邻距离的 pooled 95th percentile；空 mask 有明确状态；26-connectivity 连通域统计只作描述，不冒充病灶级检测。统计同时报告预测侧和参考侧交叠/非交叠组件数。
   - 指标独立复核最初发现参考侧缺少未交叠组件计数（P2）；已新增 `reference_components_not_overlapping_prediction_26` 及空预测/单参考组件反例断言。独立只读复核确认该缺口关闭，无新发现；未读取病例或运行模型。
-  - 修复后指标合成测试 6/6、VS-Seg adapter/metric/worker/supervisor 专项 36/36 通过；完整 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` 回归 1497/1497 通过；Ruff、`py_compile`、`git diff --check` 通过。没有 KCL 模型前向或病例像素读取。
+  - 前一代码提交 258b1668 阶段的指标合成测试 6/6、adapter/metric/worker/supervisor 专项 36/36、GUI 回归 1497/1497、Ruff、py_compile 与 git diff --check 均通过；该提交当时没有 KCL 前向或病例像素读取。后续单例前向与参考比较单独记录如下。
 
 Verified 2026-09-23:
   - A/B/C/D 基线见上一提交 80be4cb；本轮没有修改其产品代码，未把旧 PASS 当新性能证据。
@@ -143,14 +146,24 @@ Limits:
   - KCL 权重身份、安全读取与固定网络 `strict=True` 全网加载已验证；MONAI 0.4/NumPy 1.26 仍需仅限探针进程的 `np.bool = bool` 兼容垫片。一次完整病例 CPU 前向在 12 GiB RSS 停止线前未完成，未生成 mask 或 Dice/HD95；`cpu_budget`、`task_compatibility` 仍 PENDING。产品 no-label adapter、source-bound worker IPC、合成空间回映及桌面进程 supervisor 已实现/验证；仍无 Qt/UI 接线、患者级效果或阴性/OOD 验证，产品执行仍关闭。作者 test 参考 mask 与独立 VTK 物理栅格交叉核对，不等同 SlicerRT 完整 labelmap conversion 的逐体素复现；MONAI 依赖只装在一次性忽略目录环境。
   - 当前非商用用途已确认；未来若分发权重或改变用途，仍核对许可、署名和分发条件。
 
-Feedback for review
+Feedback for review (历史轮次：12 GiB 运行中止；后续 16 GiB 单例已授权执行并完成)
 Commit: `258b1668a1c3f9239e3510c57fbe2bb7b48d6fe4`
 Scope completed: 修复 VS-Seg supervisor 对 Python venv 符号链接的错误解析，并记录一次作者 held-out 单病例推理在 12 GiB RSS 停止线触发后的真实结果。
 Files changed: `vs_seg_t1_supervisor.py`、`tests/test_vs_seg_t1_supervisor.py`、`docs/AGENT_SYNC.md`、`docs/annotation_tumor_plan.md`。
 Validation: `PYTHONPATH=tests /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -v`（17/17）；`SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`（1497/1497）；`RUFF_CACHE_DIR=/private/tmp/mui-ruff-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check vs_seg_t1_supervisor.py tests/test_vs_seg_t1_supervisor.py`；`PYTHONPYCACHEPREFIX=/private/tmp/mui-pycache /opt/miniconda3/envs/dicom_gui/bin/python -m py_compile vs_seg_t1_supervisor.py tests/test_vs_seg_t1_supervisor.py`；`git diff --check`，均通过。模型推理在修复后未复跑。
 Known limits / failures: 已批准的 12 GiB RSS 上限不足以完成本次全病例运行，峰值采样 12.141 GiB 后停止；没有预测 mask、参考比较或效果指标。采样 RSS 不是硬件内存隔离。真实分割效果、CPU 预算、产品接线、逐病灶类型识别仍未验证。独立审查请求已发送到“MUI 审查与规划”，所请求配置为 `gpt-5.6-terra/medium`；该轮已结束但无助手消息，故无独立审查结论，不记为通过。执行侧私有备份推送已确认 `private-backup/main` 位于 `a51a9b7`；未推送公开 `origin`。
-Decision requested: 是否允许在同一固定单病例、CPU 单线程和 900 秒超时下，将 RSS 停止线上限由 12 GiB 提高至 16 GiB，最多再运行一次。
-Next safe task: 等待该单项资源授权；未授权前不再启动模型前向。
+Decision requested: 已关闭；用户后来授权该单例 16 GiB 重跑，结果和复核见上方。
+Next safe task: 已被后续授权单例执行取代；当前下一步见最新 Feedback for review。
+
+
+Feedback for review
+Commit: 2251bd2 (测试修复；本记录由后续文档提交补齐)
+Scope completed: 几何显示测试关闭无关自动保存，避免离屏保存失败对话框挂起；确认此前授权的 VS-SEG-202 单例 mask、空间网格与探索性指标完整一致，并在可访问进程列表的环境中完成 GUI 全回归。
+Files changed: tests/test_gui.py（测试修复提交）；本反馈更新 docs/AGENT_SYNC.md 与 docs/annotation_tumor_plan.md。
+Validation: SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py（1497/1497）；PYTHONPATH=/Users/sc/01_Projects/MUI/tests:/Users/sc/01_Projects/MUI /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -v（17/17）；RUFF_CACHE_DIR=/private/tmp/mui-ruff-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check /Users/sc/01_Projects/MUI/tests/test_gui.py；PYTHONPATH=/Users/sc/01_Projects/MUI /opt/miniconda3/envs/dicom_gui/bin/python /private/tmp/mui-vsseg-authorized-16gib-Dgfdxv/audit_existing_run.py（10/10）；git diff --check，均通过。
+Known limits / failures: 单例 Dice/HD95 仅为一个作者 held-out 病例的探索性结果；不能证明整体分割效果、负例/OOD 能力、跨病种识别或临床效能。其余 45 例尚未运行；16 GiB / 900 秒授权只覆盖已完成的这一例。资源监控 RSS 是采样停止线，不是硬内存限制。完整 GUI 回归需要测试执行环境允许 fake worker 读取进程列表；受限沙箱会阻断 /bin/ps。
+Decision requested: 是否授权对剩余 45 个作者 test 病例执行一次固定配置的串行 CPU 评估（每例 16 GiB 采样 RSS 停止线、900 秒超时、无 GPU/下载/网络；资源超限或单例失败则记为失败并转下一例，来源/几何/完整性校验失败则停止整批；总时间最坏约 11.25 小时，另加每例启动/落盘开销）。
+Next safe task: 获得上述整批运行授权前，仅准备固定清单、批处理/失败审计和结果汇总口径；不启动新增模型前向.
 
 ## 每轮交接模板
 
