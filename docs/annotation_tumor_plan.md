@@ -807,9 +807,9 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 /opt/miniconda3/envs/boa/bin/python experime
 
 **2026-09-24 授权45例批次（安全停止，非完整结果）：** 固定 KCL VS-Seg T1 配置按作者 held-out 清单（pilot VS-SEG-202 已排除）串行运行；CPU 单线程、每例 16 GiB sampled process-group RSS 停止阈值、900 秒超时、0.5 秒采样。批次证据目录为 `/private/tmp/mui-vsseg-45-batch-20260924/`，作者 split SHA-256 `366b182e9cd3f842556a8abc8182da3fd7260b2b088f4d8ba0fe4a8dc1974365`，账本 SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`。
 
-- **进度：** 34/45 个病例完成并成功恢复到源空间，逐例状态为 `succeeded_metrics_exploratory`；没有超时或 RSS 超限事件。尚未汇总这 34 例指标，不据此宣称整体效果。
+- **进度：** 34/45 个病例完成并成功恢复到源空间，逐例状态为 `succeeded_metrics_exploratory`；没有超时或 RSS 超限事件。只从这 34 个既有 `metrics.json` 汇总探索性指标（未重跑模型或重新读取影像/参考）：Dice 均值 0.9409、中位数 0.9446、范围 0.8775–0.9751；HD95 均值 0.8780 mm、中位数 0.8203 mm、范围 0.4102–1.5551 mm。批次不完整，不能据此宣称完整 45 例效能、病灶类型识别、临床验证或产品准入。
 - **停止点：** VS-SEG-240 的 RSS 监视器返回 `rss_monitor_failed`，supervisor 以 fail-closed 方式终止（exit -15）；推理运行 264.537 秒，采样峰值 15,660,646,400 bytes，低于 17,179,869,184-byte 停止阈值。此例参考 mask 未读取、指标未计算，预测没有经过成功验证。批次状态是 `stopped_integrity_failure`；241–250 共 10 例仍未启动。
-- **诊断：** 普通受限命令环境的 `/bin/ps -axo pgid=,rss=` 返回 `Operation not permitted`，虚拟 worker 测试在同环境复现 `resource_monitor_failed`。具备进程表访问的隔离环境中，监督器测试 17/17 通过，`ps` 探测成功。因此权限/执行上下文是最强线索，但原始运行没有保存具体异常，不能把它写成已确定根因。停止后确认无残留 runner/worker 进程。
+- **诊断与回归：** 普通受限命令环境的 `/bin/ps -axo pgid=,rss=` 返回 `Operation not permitted`，虚拟 worker 测试在同环境复现 `resource_monitor_failed`。具备进程表访问的隔离环境中，监督器测试 17/17 通过，`ps` 探测成功；2026-09-24 离屏 `SKIP_REAL_DATA=1` 全 GUI 回归再次通过（1497/1497）。因此权限/执行上下文是最强线索，但原始运行没有保存具体异常，不能把它写成已确定根因。GUI 回归不读真实病例、不运行模型。停止后确认无残留 runner/worker 进程。
 - **可复核摘要：** 批次账本 `/private/tmp/mui-vsseg-45-batch-20260924/batch.json` SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`；VS-SEG-240 记录 `cases/case_240/run.json` SHA-256 `45654d53700602b8e47ee5f82633ca0fd8e4f736515130d39440ff60efc12020`。病例图像、参考 mask、模型权重与逐例结果均未加入 Git。
 
 **下一步：** 先改进 RSS 监视器异常的可诊断性，并在隔离虚拟 worker 上验证进程表采样可持续工作，同时保留 fail-closed 语义。旧 45 例批次不恢复，VS-SEG-240 不重试。若监视器通过验证，再单独请求对未启动的 VS-SEG-241–250 开启新批次；未获新授权前不启动推理。
