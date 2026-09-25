@@ -10,19 +10,19 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-from pathlib import Path
 import resource
 import signal
 import sys
 import tempfile
 import time
+from pathlib import Path
 from types import ModuleType
 from zipfile import ZipFile
 
-from neurovfm_static_audit import audit
 from neurovfm_cpu_encoder_probe import _build_cpu_class
 from neurovfm_cpu_head_probe import _load_official_head
 from neurovfm_dicom_input_preflight import preflight
+from neurovfm_static_audit import audit
 
 
 def _load_official_preprocessor(source_root: Path):

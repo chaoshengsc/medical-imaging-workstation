@@ -1,8 +1,8 @@
 """Model input must reject ambiguous DICOM series before pixel/model work."""
 
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 
 from pydicom.dataset import Dataset
 from pydicom.uid import MRImageStorage

@@ -8,13 +8,12 @@ payloads. A structural match does not establish numerical or clinical validity.
 from __future__ import annotations
 
 import argparse
-from collections import OrderedDict
 import hashlib
 import json
-from pathlib import Path
 import pickletools
 import zipfile
-
+from collections import OrderedDict
+from pathlib import Path
 
 _MARK = object()
 _GLOBALS = {
@@ -115,7 +114,7 @@ def parse_tensor_metadata(data: bytes) -> dict[str, dict]:
                     raise ValueError("unexpected tensor rebuild flags")
                 if len(shape) != len(stride):
                     raise ValueError("shape/stride rank mismatch")
-                last_index = offset + sum((dim - 1) * step for dim, step in zip(shape, stride))
+                last_index = offset + sum((dim - 1) * step for dim, step in zip(shape, stride, strict=True))
                 if offset < 0 or last_index >= storage["length"]:
                     raise ValueError("tensor view exceeds storage")
                 stack.append({**storage, "offset": offset, "shape": list(shape), "stride": list(stride)})
@@ -132,7 +131,7 @@ def parse_tensor_metadata(data: bytes) -> dict[str, dict]:
             mapping = stack[-1]
             if not isinstance(mapping, dict) or len(items) % 2:
                 raise ValueError("invalid pickle SETITEMS")
-            for key, value in zip(items[::2], items[1::2]):
+            for key, value in zip(items[::2], items[1::2], strict=True):
                 if key in mapping:
                     raise ValueError("repeated checkpoint key")
                 mapping[key] = value
@@ -239,7 +238,7 @@ def audit(encoder: Path, diagnostic: Path, source_root: Path) -> dict:
         "norm_mlp.weight": [dim], "norm_mlp.bias": [dim],
     }
     mlp_dimensions = [dim, *mlp_hidden, classes]
-    for layer, (input_dim, output_dim) in enumerate(zip(mlp_dimensions[:-1], mlp_dimensions[1:])):
+    for layer, (input_dim, output_dim) in enumerate(zip(mlp_dimensions[:-1], mlp_dimensions[1:], strict=True)):
         module_index = layer * 2
         diagnostic_expected[f"mlp.mlp.{module_index}.weight"] = [output_dim, input_dim]
         diagnostic_expected[f"mlp.mlp.{module_index}.bias"] = [output_dim]

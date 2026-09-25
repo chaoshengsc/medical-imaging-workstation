@@ -10,8 +10,8 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 from neurovfm_static_audit import audit
@@ -25,9 +25,9 @@ def segment_csr(src, indptr, reduce):
         raise ValueError("unsupported segment request")
     boundaries = indptr.tolist()
     if (not boundaries or boundaries[0] != 0 or boundaries[-1] != len(src)
-            or any(left >= right for left, right in zip(boundaries, boundaries[1:]))):
+            or any(left >= right for left, right in zip(boundaries, boundaries[1:], strict=False))):
         raise ValueError("expected nonempty contiguous segments")
-    parts = [src[left:right] for left, right in zip(boundaries, boundaries[1:])]
+    parts = [src[left:right] for left, right in zip(boundaries, boundaries[1:], strict=False)]
     return torch.stack([part.max() if reduce == "max" else part.sum() for part in parts])
 
 

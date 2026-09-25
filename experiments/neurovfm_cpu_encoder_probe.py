@@ -10,18 +10,17 @@ from __future__ import annotations
 
 import argparse
 import ast
-from functools import partial
 import hashlib
 import json
 import math
-from pathlib import Path
 import signal
 import sys
 import warnings
+from functools import partial
+from pathlib import Path
 
-from neurovfm_static_audit import audit
 from neurovfm_cpu_head_probe import _load_official_head
-
+from neurovfm_static_audit import audit
 
 _POSITION_WHEEL_SHA256 = "714135704d54f42adc77585d54747e9d42580e03746ca90441e869ba7b3fc324"
 
