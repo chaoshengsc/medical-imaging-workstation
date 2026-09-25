@@ -98,22 +98,16 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: D 候选 mask 的证据口径按用户决定只接受 VERIFIED；该规则早在 262a2b4 实现，当前 HEAD 仍保持。VS-Seg 241–250 的本地元数据/统计复核通过，但本轮全仓库 Ruff 失败，故不能交接为“完整回归全绿”。
-Review base commit: 57ef7f1（反馈包指向 9337b6b；本轮只读审查起点，未修改产品代码）。
-Review evidence: candidate_mask_admission 对 weights/code/license/input_contract/task_compatibility 均要求 EvidenceState.VERIFIED；逐项 HISTORICAL 反例 5/5 拒绝，两个真实候选仍被拒绝。独立复跑 A/B/C/D 专项分别 38/38、76/76、44/44、12/12、36/36、14/14、20/20，tumor_model_admission 6/6，SKIP_REAL_DATA=1 离屏 GUI 1497/1497；准入相关文件 Ruff 通过。`python Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/audit_evidence.py` 通过，核对留存哈希与记录字段并重算 10/44 例探索性统计；VS-SEG-240 仍排除。`RUFF_CACHE_DIR=/private/tmp/mui-ruff-review-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check . --output-format concise` 退出 1：7 个文件共 12 处 I001/B905（详情可由同命令复现）。
-Review limits: 证据审计读取的是 `source_grid_restore_verified` 记录标志，不重新读取未留存的预测/参考 mask 或独立重放源空间几何；44/45 不等于完整队列、病灶级瘤种验证、临床效果或产品准入。未重试 VS-SEG-240、未启动模型推理。Ruff 错误早于本轮文档反馈提交，但当前仓库确实不满足全仓库 lint 验收。
-Next safe task (唯一修复任务，MUI 工作直接认领): 以 57ef7f1 为审查基线，在当前交接提交之后，仅修复 `ruff check .` 报出的 12 处 I001/B905；允许修改 `experiments/neurovfm_checkpoint_load_probe.py`、`experiments/neurovfm_cpu_encoder_probe.py`、`experiments/neurovfm_cpu_head_probe.py`、`experiments/neurovfm_dicom_input_preflight.py`、`experiments/neurovfm_real_input_technical_probe.py`、`experiments/neurovfm_static_audit.py`、`tests/test_neurovfm_dicom_input_preflight.py`，以及本文件“当前交接”反馈包。保持检查、异常语义和 tumor_model_admission.py 的 VERIFIED-only 门槛不变；不得运行模型、下载、训练、用 GPU 或推送远端。
-Acceptance commands: `RUFF_CACHE_DIR=/private/tmp/mui-ruff-review-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check .`；`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_milestone_d_candidate_mask_admission.py`；`PYTHONDONTWRITEBYTECODE=1 SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`；`git diff --check`，均需退出 0，并在反馈包写明结果与改动文件。
-Stop condition: 若修复需改变 NeuroVFM 探针的输入/输出或异常行为、触碰上述范围外文件、放宽模型/医学边界，或任一验收失败，则停止并只提交可复现证据；不要以删除检查、扩大忽略规则或跳过测试换取通过。
-
-Feedback for review
-Commit: 9337b6b (VS-Seg 241–250 结果与计划文档)
-Scope completed: 完成另行授权的 VS-SEG-241–250 串行推理，10/10 成功；总计 44/45 个 held-out 目标病例有探索性分割指标。
-Files changed: docs/AGENT_SYNC.md; docs/annotation_tumor_plan.md；忽略的本机证据目录 Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/。
-Validation: `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -u /private/tmp/mui-vsseg-10-batch-20260925/run_10_cases.py > /private/tmp/mui-vsseg-10-batch-20260925/run.log 2>&1` 完成；`python Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/audit_evidence.py` 通过；`git diff --check` 通过。
-Known limits / failures: VS-SEG-240 仍被排除；指标仅为固定 VS-Seg 模型的探索性分割比较，不是瘤种分类、临床验证或产品准入；效果有病例差异。
-Decision requested: none
-Next safe task: 独立复核本轮记录和统计，再给出病灶级类型识别路线；无新授权不运行更多模型。
+Milestone: D 的候选 mask 仍严格要求 VERIFIED；本轮完成审查指出的全仓库 lint 收尾。
+Base commit: c3ae715
+Writer: Codex
+Completed: 修复 NeuroVFM 探针与测试中的 7 处导入排序和 5 处 zip 长度规则提示；未改变输入、输出、异常处理或模型准入行为。
+Commits: d6ac524（代码）；本反馈包由紧随其后的 AGENT_SYNC 文档提交更新。
+Files changed: experiments/neurovfm_checkpoint_load_probe.py; experiments/neurovfm_cpu_encoder_probe.py; experiments/neurovfm_cpu_head_probe.py; experiments/neurovfm_dicom_input_preflight.py; experiments/neurovfm_real_input_technical_probe.py; experiments/neurovfm_static_audit.py; tests/test_neurovfm_dicom_input_preflight.py; docs/AGENT_SYNC.md。
+Validation: `RUFF_CACHE_DIR=/private/tmp/mui-ruff-current /opt/miniconda3/envs/dicom_gui/bin/ruff check .` → All checks passed；`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_milestone_d_candidate_mask_admission.py` → 36/36；`PYTHONDONTWRITEBYTECODE=1 SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` → CHECKS total=1497 passed=1497 failed=0；`git diff --check` → 通过。
+Known limits: 这些是代码格式/参数显式化修复，不增加模型能力证据。VS-Seg 的 44/45 仍是探索性分割数据；VS-SEG-240 仍排除；未运行模型、未下载、未训练、未使用 GPU。独立复核结果尚未收到。
+Decision requested: none.
+Next safe task: MUI 审查与规划会话只读复核 d6ac524 与本反馈包，确认其仅包含导入排序和显式 zip 长度语义；然后依据当前不超过 12 项的既有候选池，形成符合 MUI 工作流的模型用途/路由表（DICOM 输入、自动预处理与回映、分割或检查级分类、病灶类型绑定、未知/不支持行为、许可与 CPU 限制）。不新增候选、不下载、不推理、不训练；不能把检查级分数贴到病灶。审查结束后立即给 MUI 工作派出下一项有界任务。
 
 Verified 2026-09-24:
   - 经用户授权，固定 KCL VS-Seg T1 配置对作者 held-out 清单（排除 pilot 202）串行运行；范围为 CPU 单线程、16 GiB sampled process-group RSS 停止阈值、900 秒/例、0.5 秒采样，不使用 GPU/网络/新下载，不调 prompt 或后处理。证据目录 `/private/tmp/mui-vsseg-45-batch-20260924/`；作者 split SHA-256 `366b182e9cd3f842556a8abc8182da3fd7260b2b088f4d8ba0fe4a8dc1974365`。账本 SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`。
