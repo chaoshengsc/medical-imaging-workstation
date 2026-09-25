@@ -98,16 +98,16 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: D 的模型输出准入与职责路由澄清；没有开放新的模型产品路由。
-Base commit: a57ff56
+Milestone: D 模型职责路由与 G4 数据准入；没有开放新的模型产品路由。
+Base commit: 62e7f09
 Writer: Codex
-Completed: 按现有候选与既有 Prima/NeuroVFM 证据编制模型职责矩阵、输出单位和 fail-closed 自动路由合同；明确检查级分类不绑定病灶；旧 Prima+BiomedParse 组合仅保留为历史假设，当前不作为产品建议。未新增候选、改产品代码、下载、推理、训练或运行 GPU。
-Commits: 6f83417（模型职责矩阵与首版交接）；当前行由后续交接修订更新。
+Completed: 写入模型输出/自动路由矩阵；清点 Annotation_Projects 本地标签；补充审计 ReMIND、Brain-Mets-Lung-MRI-Path-Segs、ACNS0332；完成 ReMIND NBIA v4 MR/SEG 元数据预算预检。结果：369 个 Preop MR series/114 例/10,232,166,774 bytes，294 个 Preop SEG series/113 例/672,554,222 bytes；总计 10,904,720,996 bytes。再加 Brain-Mets 页面约 622 MB MRI/mask，初步约 11.53 GB。该元数据算术低于 20 GB 总上限；当前累计剩余额度未核；逐例 WHO 类型、所需序列覆盖、SEG 引用 UID/几何和训练来源重叠仍未验证；少数类各 11 例，且无真正阴性。全程未下载影像/掩码/临床表/权重、未解码像素、未运行模型或训练。
+Commits: 6f83417（模型职责矩阵）；本轮本地清点、公开来源与元数据预检随本交接同一提交。
 Files changed: docs/annotation_tumor_plan.md; docs/AGENT_SYNC.md。
-Validation: 文档差异检查 `git diff --check`；已对照 `tumor_model_admission.py` 的 product/lesion gates 与两张现有候选卡。模型实验未运行。
-Known limits / failures: 当前无同时满足自动分割、源空间回映、病灶级类型绑定、阳性/阴性/OOD患者级验证及桌面部署要求的产品路由。VS-Seg 的 44/45 是固定集合的探索性结果，类型 unknown，产品准入关闭。请求的独立审查任务已结束但没有返回正文，不记作通过。
+Validation: 官方 NBIA v4 `getSeries` 只读查询 MR/SEG 元数据；`StudyDesc=Preop` 数量与论文 369 个术前 MR series 一致。文件大小单位按官方 REST API 文档解释为 bytes。独立 critical reviewer 复核聚合计算、预算边界和不可下结论项；`git diff --check` 通过。无影像/临床文件下载、像素读取或模型运行。
+Known limits / failures: ReMIND 的逐例 WHO 类别、必需序列与 tumor SEG 的内部 ReferencedSeriesUID/FrameOfReference/几何、影像来源站点分布及模型训练重叠未核；少数类各 11 例。全量 Preop MR+SEG 元数据为 10,904,720,996 bytes，但并非逐文件下载清单或实际占用核算。旧版公开 `getSeries?Collection=ReMIND&format=json` 在同一配置下两次超时；官方 v4 `getSeries` MR/SEG 筛选成功。
 Decision requested: none.
-Next safe task: 只读盘点本项目现有病例与标注的患者级类型覆盖、必需序列、空间参考和来源，确定是否有足够数据支持开发方制作一次性冻结模型；不运行模型、不下载新数据、不训练、不上传。
+Next safe task: 继续只读、无需访问令牌的逐例映射：用公开元数据/论文线索核实 Preop 所需 MRI 序列、WHO 病理类型、全肿瘤 `tumor seg` 与 MR 引用 Series UID/FrameOfReference；将 `tumor_target` 单独保留。若公开接口不提供逐例标签或内部引用字段，就标记缺口，不读取凭据、不尝试受限访问，也不下载临床表/像素。形成实际拟选文件清单后，再按 20 GB 累计账本核算；同时单独寻找真正的无瘤/健康脑 MRI，对 Brain-Mets 完成 accession→mask/病理绑定及训练来源重叠前不称独立测试，ACNS0332 不当作无瘤对照。
 
 Verified 2026-09-24:
   - 经用户授权，固定 KCL VS-Seg T1 配置对作者 held-out 清单（排除 pilot 202）串行运行；范围为 CPU 单线程、16 GiB sampled process-group RSS 停止阈值、900 秒/例、0.5 秒采样，不使用 GPU/网络/新下载，不调 prompt 或后处理。证据目录 `/private/tmp/mui-vsseg-45-batch-20260924/`；作者 split SHA-256 `366b182e9cd3f842556a8abc8182da3fd7260b2b088f4d8ba0fe4a8dc1974365`。账本 SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`。

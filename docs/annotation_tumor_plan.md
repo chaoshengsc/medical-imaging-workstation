@@ -1,6 +1,6 @@
 # CT / MRI 标注与肿瘤功能计划
 
-**当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。当前候选职责及自动路由边界见下方“当前模型职责与自动路由边界”；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
+**当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。本次清点的 `Annotation_Projects` manifests 与计划记录只确认 VS 单类别标注，没有多瘤种、阴性或 OOD 标签队列；公开数据源审计仍无已核准组合，但已筛出 ReMIND 作为多病理 DICOM 核心候选；集合级术前 MR/SEG 元数据大小预筛已完成；逐例病理标签、必需序列、SEG 引用与几何映射尚未闭合。数据审计的范围、逐源限制和下一步见下方专题；未盘点项目目录外的全部本机位置。当前模型职责/自动路由边界见下方专题；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
 历史记录：2026-09-09 用户要求先 git 再继续 UI 优化，既有 CT/MRI 工程基础功能已单独保存为本地 commit `fe37ed6a72bbd8e52633db1dae71a83d059e0624`，第一轮已验收 UI 为 `574e9414233d02f26b2c76658e9923b3a397aaf7`。未 push，不代表新的远端 CI 或模型研究结论。UI 记录见 [ui_review.md](ui_review.md)。
 
@@ -23,7 +23,7 @@
 
 | 既有模型线 | 已有证据支持的输出单位 | 在本软件中可承担的角色 | 当前自动路由状态 |
 |---|---|---|---|
-| KCL VS-Seg T1 | 经确认的增强 T1 MRI → VS 目标候选 mask；输出没有类型头。44/45 个固定作者 held-out 病例有探索性空间指标，VS-SEG-240 保持排除。 | 仅是目标专用分割候选；结果必须保留模型版本、来源序列和源网格，并标“待复核／类型未知”。 | 研究路径可复用；产品执行仍关闭：准入卡的 `cpu_budget`、`task_compatibility`、患者级/阴性/OOD验证、病灶类型绑定未全部 VERIFIED，且无 Qt 执行入口。44/45 不是产品或临床效能准入。 |
+| KCL VS-Seg T1 | 经确认的增强 T1 MRI → VS 目标候选 mask；输出没有类型头。44/45 个固定作者 held-out 病例有探索性空间指标，VS-SEG-240 保持排除。 | 仅是目标专用分割候选；结果必须保留模型版本、来源序列和源网格，并标“待复核／类型未知”。 | 产品自动分割执行门仍关闭：准入卡的 `cpu_budget`、`task_compatibility`、患者级/阴性/OOD验证和自动/产品执行标记未通过，且无 Qt 执行入口。任何病灶类型输出还需独立通过 `lesion_type_admission`，其中 `type_region_binding` 目前也未 VERIFIED。44/45 不是产品或临床效能准入。 |
 | BiomedParse v2 | 由调用方提供目标文本后生成对应 mask / existence 输出；类别来自查询文本。 | 受控查询的候选分割组件。查询词可以描述目标，但不能作为模型自主识别的类型结论。 | 不自动路由；自动生成查询、多类分数可比性、未知类别拒绝和病灶对应尚未验证；权重/许可与资源证据不完整。 |
 | Raidionics、MONAI BraTS MRI | 选择特定任务或提供规定 MRI 序列后产生任务专用 mask / 肿瘤子区。 | 已知任务范围内的专用分割组件；肿瘤子区标签不等于病理类型分类。 | 不作为未知瘤种的自动分类器；未证明可在不先验指定任务时可靠选择目标类型。 |
 | LesionLocator | 需要点或 3D 框提示后分割/追踪区域。 | 已有定位器给定 ROI 后的分割组件。 | 单独不满足自动找瘤；缺自动检测器及端到端验证时不路由。 |
@@ -38,10 +38,10 @@
 1. **先检查检查和序列，不先猜瘤种。** 路由输入限于读取到的模态、Study/Series 身份、序列证据、矩阵/方向/spacing/rescale 及模型明确需要的解剖覆盖。文件名、目录名、历史诊断文本和参考标签不得充当模型选择答案。序列类型或空间合同无法确认时，返回“需要补充/确认序列”或“不支持”，不静默猜测。
 2. **每个固定模型包声明能力和反向变换。** 至少记录代码/权重 revision 与摘要、许可/分发条件、支持模态/部位、必需序列、强度和几何预处理、坐标变换及逆变换、输出单位/类别本体、CPU 时间与内存证据、患者级正例/阴性/OOD 验证，以及模型准入状态。模型只处理满足其固定合同的序列；不得用另一套模型预处理兜底。
 3. **准入是路由的硬条件。** 只有对应固定任务的 `product_execution_admission` 通过，模型才可自动运行。多个候选都匹配时，只有已预先验证的组合/优先顺序才能选择；否则报告歧义，不并行试跑全部模型。没有合格模型时统一返回“当前输入没有已准入的自动模型”，并指出缺少序列或未通过的门槛，不创建空 mask，也不做隐式 fallback。
-4. **三种结果身份严格分开：** `study_signal` 是检查级诊断线索；`lesion_candidate_mask` 是带来源网格、逆变换、模型摘要及复核状态的空间候选；`lesion_type_prediction` 必须绑定具体 `lesion_id` 与对应 mask/version，并通过病灶级参考验证。检查级标签、prompt 名称和分割模型训练目标均不能升级为第三种结果。
+4. **分割与类型使用两道独立准入门，三种结果身份严格分开：** `product_execution_admission` 通过后，模型才可按固定任务自动运行；它只允许生成已准入范围内的结果。`lesion_type_prediction` 还必须另行通过 `lesion_type_admission`，并绑定具体 `lesion_id` 与对应 mask/version 及病灶级参考。`study_signal` 是检查级诊断线索；`lesion_candidate_mask` 是带来源网格、逆变换、模型摘要及复核状态的空间候选。检查级标签、prompt 名称和分割模型训练目标均不能升级为第三种结果。
 5. **“未知”是合法结果。** 没有绑定到具体病灶且通过阳性、阴性和 OOD 验证的分类输出时，该病灶类型必须保持 `unknown / type not established`。模型未覆盖的模态、序列、部位或类型返回明确不支持状态，不允许用最高分强行选一种肿瘤。
 
-**当前自动路由结论：** 没有可开放的端到端产品路由。VS-Seg 是最具体的源空间分割实验路径，但它不分类且产品准入尚未通过；NeuroVFM/Prima 只提供整例信号；其余候选各自缺自动定位、类型/区域绑定或产品准入证据。下一步先只读盘点本项目已有病例和标注的患者级类型覆盖、序列、空间标签与来源，判断开发方训练固定模型是否有可用数据基础；之后再决定是继续寻找已发布的病灶级模型，还是制定一次固定模型训练方案。用户最终使用者不需要训练；任何训练作业仍需单独通过数据、许可、计算资源与授权门槛。
+**当前自动路由结论：** 没有可开放的端到端产品路由。VS-Seg 是最具体的源空间分割实验路径，但它不分类且产品准入尚未通过；NeuroVFM/Prima 只提供整例信号；其余候选各自缺自动定位、类型/区域绑定或产品准入证据。本机 Annotation_Projects 标签覆盖清点和 G4 有界公开来源筛查均已完成，逐源结果与限制见下方 2026-09-25 记录。下一步完成 ReMIND 逐例元数据交叉表，核对病理标签、必需序列、tumor SEG 的引用及模型训练重叠；之后再判断 Brain-Mets 是否有资格作为外部转移瘤候选。集合级预算预筛结果与限制见下方 2026-09-25 记录。真正无瘤阴性仍需单独寻找；ACNS0332 的“未见进展”不是无瘤标签。VS-MC-RC 仅适用于日后明确选择 VS 单病种路线。用户最终使用者不需要训练；任何训练作业仍需单独通过数据、许可、计算资源与授权门槛。
 
 ## 1. 需求与默认边界
 
@@ -603,9 +603,48 @@ HF 的许可声明是发布方元数据，不替代训练数据授权链审查�
 
 **G4 结论：协议已形成，参考数据与现成分类模型的来源隔离仍不满足正式运行条件。** 阈值是预先提出的开发目标，不是已获临床或统计充分性证明；首批支持范围与数据落实后冻结正式协议，不能看测试结果再降低门槛。
 
+#### 本机肿瘤标签与验证数据清点（2026-09-25）
+
+只读检查 `Annotation_Projects` 内两个病例数据 manifest、既有数据记录和文件类型统计；没有解码影像像素、运行模型或复制数据。项目目录外的本机位置不在此次清点范围内。
+
+| 本地数据 | 数量与标签 | 可支持的结论 |
+|---|---|---|
+| 恢复的训练分区工程样例 | 2 例 VS-SEG-002/003；各有 T1 DICOM，来自 VS-Seg 作者 training split。 | 仅用于输入/工程联调；已列入训练重叠隔离，不作为独立性能验证。 |
+| VS-Seg 作者 test 队列 | manifest 记录 46 例、138 个 series 下载无失败；每例有一套 T1 MRI，且有按 DICOM 引用配对的参考 RTSTRUCT。目标 ROI 名为 TV（39 例）或 AN（7 例）；这些是结构名称，不是不同组织学类型。 | 可用于 VS 目标分割研究；当前固定 VS-Seg 探索性指标为 44/45，VS-SEG-240 仍排除。不能用于多瘤种类型区分、无瘤检测或 OOD 验证。 |
+| 本地推理/参考派生文件 | 包括方向修正后的参考 mask、被标记无效的旧转换、运行 JSON 和模型探针资产；文件数不是独立患者数。 | 不计作新增队列或新增标签；保留当前 manifest 和哈希，不用派生文件虚增训练样本量。 |
+
+**数据可行性判断：** 在本次已核验的 `Annotation_Projects` 资产与相关记录中，只确认 VS 单类别空间标注，没有足以训练或验证多类型病灶分类的本地标签覆盖；项目目录外的本机数据仍未知。公开来源补充筛查发现 ReMIND 是多病理、术前多序列 DICOM 与人工肿瘤轮廓相结合的优先核心候选。只读 NBIA v4 元数据给出术前 MR 369 个 series/114 例/10,232,166,774 bytes、术前 SEG 294 个 series/113 例/672,554,222 bytes；两者相加 10,904,720,996 bytes。再加 Brain-Mets 页面约 622 MB MRI/mask，初步约 11.53 GB；若另取 ReMIND 约 208 MB NRRD 则约 11.73 GB。该估算低于 20 GB，但不是实测下载/落盘量或当前剩余额度；ReMIND 少数类仅 11 例，且无瘤患者。Brain-Mets 可补外部转移瘤分割/病理样本，但提供的是颅脑去除后的 NIfTI，不是 MUI 原始 DICOM；ACNS0332 的阴性影像评估是“未见进展或新转移”，不等于无瘤健康对照。逐例病理、序列、SEG 引用与模型训练重叠尚未闭合，所以目前没有可训练或正式验证的无泄漏组合。
+
+
+**本项审计已完成：** G4 原列来源及 ReMIND、Brain-Mets、ACNS0332 三个补充候选已按“患者级诊断标签、体积/序列、空间标注、许可/访问、数据量、患者重叠和阴性/OOD”进行公开页面/论文只读核对；见下方“G4 公开数据源准入审计”。本阶段未下载影像、掩码、临床表或权重，未申请受限访问、未解码像素、未运行模型或训练。
+
+**NBIA 元数据预检（2026-09-25）：** 官方 v4 `getSeries` 的只读 GET 查询（Collection=ReMIND、Modality=MR/SEG、format=json）成功；返回的 `FileSize` 字段按官方 Search REST API 文档以 bytes 定义。MR 查询共 670 个 series/114 例/19,752,316,414 bytes，按 `StudyDesc=Preop` 筛得 369 个 series/114 例/10,232,166,774 bytes；SEG 共 356 个 series/114 例/673,592,710 bytes，Preop 为 294 个 series/113 例/672,554,222 bytes。Preop SEG 中 `tumor seg` 127 个 series/113 例/4,118,314 bytes，`tumor_target seg` 3 个 series/3 例/91,748 bytes；二者是 Preop SEG 子集，不在总量之外重复相加。MR+全部 Preop SEG 为 10,904,720,996 bytes。再加 Brain-Mets 页面约 622 MB MRI/mask，估算约 11.53 GB；若另计 ReMIND 独立 NRRD 约 208 MB，则约 11.73 GB。此为 API/网页元数据预算，不是下载传输量、压缩包或落盘实测；不含后续可能选用的额外文件。SeriesDescription 的 `MR ref:` 仅是文字线索，未核实 SEG 内部引用 UID、FrameOfReference 或几何，也未读取病理表。旧版 `services.cancerimagingarchive.net/services/TCIA/TCIA/query/getSeries?Collection=ReMIND&format=json` 同一请求连续两次超时；官方 v4 精确查询成功后不再重试旧入口。全程没有下载实例、像素、掩码或临床文件。
+
+
+#### G4 公开数据源准入审计（2026-09-25）
+
+范围包括 G4 已列的 Figshare、MENINGIOMA-SEG-CLASS、UCSF-PDGM、本地已使用的 VS-Seg、VS-MC-RC，以及补充筛查的 ReMIND、Brain-Mets-Lung-MRI-Path-Segs、ACNS0332-Tumor-Annotations；这是有界来源筛查，不是对全球数据集的穷尽搜索。按患者/病理来源评价类别证据，按完整体积、参考标注与原始 DICOM 空间评价 MUI 产品适配性。TCIA/作者页面与论文只读核验；本机数据没有新增读取。
+
+
+| 来源 | 数据与标签证据 | 许可、体积与访问 | 对 MUI 的适配结论与未闭合项 |
+|---|---|---|---|
+| [Figshare Cheng brain tumor v8](https://figshare.com/articles/dataset/brain_tumor_dataset/1512427) | 3064 张 T1-CE 二维切片，来自 233 名患者，包含胶质瘤、脑膜瘤、垂体瘤及手工肿瘤边界/掩码；原论文说明数据是因层厚/层间隙而采用的二维切片流程，并按患者做五折交叉验证。[作者论文](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0140381) | 当前 Figshare v8 页面列 838.77 MB、CC BY 4.0。[数据页](https://figshare.com/articles/dataset/brain_tumor_dataset/1512427) | 是目前核实到的唯一轻量多瘤种开发线索，可用于患者级二维 ROI 分类/切片分割方法研究；不是完整连续 MRI/DICOM 体积，缺正常/无瘤患者和系统 OOD，不能验收整卷自动发现、3D 分割或软件源空间回映。数据文件中的 PID/掩码字段在本轮未重新下载核验。 |
+| [MENINGIOMA-SEG-CLASS](https://www.cancerimagingarchive.net/collection/meningioma-seg-class/) | 96 名术前患者，DICOM MRI 与 RTSTRUCT；T1、T1-CE、T2-FLAIR；病理确认 WHO I/II 级脑膜瘤，标签在 T1-CE/T2-FLAIR 上由人工勾画并经 CNS 放射肿瘤专家复核。 | 影像 9.39 GB，但影像列为 NIH Controlled Data Policy；页面列 CC BY 4.0 的是临床 XLSX，不是 MRI。当前受限数据转由 dbGaP/NCI CRDC 管理；申请人需符合 NIH 资质，且 NIH 对列明关注国家/地区的研究者和机构设有访问限制。[TCIA 政策](https://www.cancerimagingarchive.net/nih-controlled-data-access-policy/) | 格式与空间参考最贴近工作站，但只含脑膜瘤且没有阴性/OOD；20 GB 体积额度本身不提供访问权限。精确 PHS accession、机构资格和本项目能否获批未核实，未申请。 |
+| [UCSF-PDGM](https://www.cancerimagingarchive.net/collection/ucsf-pdgm/) | 495 名病理确证弥漫性胶质瘤患者、501 次检查（含随访）、12,030 张影像；含肿瘤分区参考和多序列 MRI。 | 全量 142 GB，超过当前数据额度；CC BY 4.0。文件为预处理 NIfTI/BVEC，发布方明确不提供原始 DICOM。 | 可支持胶质瘤专用的预处理 NIfTI 研究，但无法单独验收 MUI 原始 DICOM 导入/回映；没有其他瘤种或正常/阴性/OOD 队列。501 次检查须按 495 名患者分组；小于 20 GB 的有效子集大小和具体逐例 mask/序列映射未核实。 |
+| [Vestibular-Schwannoma-SEG](https://www.cancerimagingarchive.net/collection/vestibular-schwannoma-seg/) | 242 名 VS 患者；T1-CE、HR-T2 及 DICOM RTSTRUCT 等空间标注。 | 整集影像 28.19 GB，CC BY 4.0；超过 20 GB。 | 只覆盖 VS。该集合的本地作者测试队列已用于固定模型探索性评估（46 例清单中 44 例有指标，VS-SEG-240 未重试），不能再次充当独立外部测试；本地两例作者训练样本也已作训练重叠隔离。 |
+| [Vestibular-Schwannoma-MC-RC v2](https://www.cancerimagingarchive.net/collection/vestibular-schwannoma-mc-rc/) | 多中心常规 MRI，来自英国 10 个医疗点；v2 数据表列 160 名患者、427 个时间点、487 个三维影像，包含 T1-CE 和/或 T2，并提供 VS 二值 NIfTI 分割。作者论文描述 160 名患者；TCIA 页面摘要仍显示旧版 124，正式使用前必须用 v2 manifest 复核病例数。 | v2 DICOM 影像 14.25 GB，影像、分割和跨集合映射 CSV 均列 CC BY 4.0。 | 可作为 VS 单病种多中心分割稳健性候选，不能验证瘤种分类或阴性/OOD。58 名患者与 VS-SEG 重叠，且 8 条 series 完全重复；若评估在 VS-SEG 上训练的模型，应排除全部 58 名重叠患者。v2 已释放 133 条、126 个此前用于挑战验证/测试的时间点，不可再称对应挑战模型的盲测。数据页没有证实 NIfTI mask 与具体 DICOM Series UID/affine 一一对应，必须在下载后先核验患者—时间点—序列关系和空间几何；该核验本轮未做。[作者论文](https://pmc.ncbi.nlm.nih.gov/articles/PMC11111906/)
+| [ReMIND](https://www.cancerimagingarchive.net/collection/remind/) | 114 名手术病例，论文分类为 92 gliomas、11 metastases、11 non-glioma pathologies；含术前 T1、ceT1、T2、FLAIR，113 例有人工术前全肿瘤分割。TCIA/NBIA v4 `getSeries` 元数据查询（Collection=ReMIND，Modality=MR/SEG）返回 670 个 MR series/114 例/19,752,316,414 bytes，其中 `StudyDesc=Preop` 为 369 个 series/114 例/10,232,166,774 bytes；SEG 共 356 个 series/114 例/673,592,710 bytes，其中 Preop 为 294 个 series/113 例/672,554,222 bytes。Preop 描述中 127 个 `tumor seg` series 覆盖 113 例；3 个 `tumor_target seg` series 覆盖 3 例，均已包含在 Preop SEG 总量中。SeriesDescription 带 `MR ref:` 文字线索，但不是逐例 ReferencedSeriesUID/FrameOfReference 或几何验证。369 与论文计数一致；类别逐例映射及 WHO 标签仍须核对。[作者论文](https://pmc.ncbi.nlm.nih.gov/articles/PMC11093985/) | TCIA 页面列 DICOM 图像与分割约 43.53 GB、独立 NRRD mask 约 208 MB、临床表约 115 KB；CC BY 4.0。官方 API 将 FileSize 定义为 bytes。术前 MR + 全部术前 SEG 元数据总量 10,904,720,996 bytes；加 Brain-Mets 约 622 MB MRI/mask 为约 11.53 GB，若也加 NRRD 则约 11.73 GB，均为初步预算而非实测落盘量。[NBIA Search REST API Guide](https://wiki.cancerimagingarchive.net/display/Public/NBIA+Search+REST+API+Guide) | **当前最强的多病理核心候选：元数据算术预筛低于 20 GB 总上限，但当前剩余额度与下载准入未确认**：少数类别各 11 例，只适合有边界的可行性/开发评估；所有人均为手术肿瘤病例，无真正无瘤患者。须逐例核对术前必要序列、WHO 标签、tumor SEG 的目标 Series UID/FrameOfReference/几何、重复与模型训练重叠；不能把 DICOM SEG 与 NRRD 表示重复计作新增病例或标签。 |
+| [Brain-Mets-Lung-MRI-Path-Segs](https://www.cancerimagingarchive.net/collection/brain-mets-lung-mri-path-segs/) | 103 名患者对应 111 个独立 accession 的组织学—影像病例；提供术前 T1CE/FLAIR、核心增强/全高信号病灶掩码及病理资料。107 例有 T1CE 核心分割、104 例有 FLAIR 全瘤分割；每个脑组织样本按 EMR 确认位置并由神经放射科医师勾画。病例按 accession 与 patient_id 分层；逐例病灶—病理绑定仍需检查临床表/文件名。[TCIA 数据页](https://www.cancerimagingarchive.net/collection/brain-mets-lung-mri-path-segs/) | 总量 19.21 GB，其中 SVS 组织切片 18.6 GB，MRI 与分割 NIfTI 约 622 MB，另有小型临床表；CC BY 4.0。 | 可作为肺癌脑转移这一单类的外部 mask/病理一致性候选，MRI 已 skull-strip 且只给 NIfTI，不可验证 MUI DICOM 导入和原 DICOM 回映；队列没有阴性/无瘤患者。只取 MRI/掩码会显著低于 20 GB，但不能把全 19.21 GB 组织切片一并下载后再称作轻量候选。只有核实 accession→mask/病理绑定、与 ReMIND 及候选模型训练来源无患者重叠后，才能将其作为独立外部测试。 |
+| [ACNS0332-Tumor-Annotations](https://www.cancerimagingarchive.net/analysis-result/acns0332-tumor-annotations/) | 85 名儿科高风险 medulloblastoma/PNET 临床试验患者，覆盖术前、术后、放疗/化疗后及复发；含肿瘤三维 SEG、RTSTRUCT seed、纵向 tracking UID 与阴性评估。官方说明阴性文件代表复核未发现进展或新转移，并不表示脑内无肿瘤。[官方说明](https://wiki.cancerimagingarchive.net/pages/viewpage.action?pageId=119703167) | 标注包约 0.2 GB、CC BY 4.0；对应正例图像约 12.1 GB、阴性评估图像约 9.4 GB，图像包按 NCTN/NCORP Data Archive License（Without Collaborative Agreement）发布；若合并约 21.7 GB。 | 可考虑作为儿科不同病种/治疗时点 OOD 或“未见进展”的纵向状态测试，不能作为正常/无瘤阴性。是多时间点队列，必须患者级分组；图像许可条件、序列选择、与支持类的跨站验证意义、实际访问成功均未在本轮验证。 |
+
+**G4 数据结论：ReMIND 的术前 MR + SEG 元数据量在 20 GB 内，Brain-Mets 轻量 MRI/mask 加入后的页面估算仍低于 20 GB 总上限；当前累计剩余额度未核；这只通过了大小初筛，没有形成可训练或可独立验证的组合。** TCIA 页面和论文支持 ReMIND 的总体病理类别、369 个术前 MR series 与 113 例人工术前肿瘤分割；本机只读 NBIA v4 series 元数据与这些集合级数字相符。仍缺逐例 WHO 类型映射、所需 MRI 序列覆盖、SEG 的真实参考 Series UID/空间几何、影像站点与类别混杂、模型训练重叠；Brain-Mets 也缺 accession→病灶 mask/病理逐例绑定和重叠排除。ReMIND 少数类各 11 例，且无瘤患者；真正无瘤/健康脑 MRI 队列仍缺。20 GB 按整个拟下载组合及已用额度累计；页面约数和 API FileSize 不是实测传输/落盘量。不要把 ReMIND NRRD 与 DICOM SEG 当作新增标注，或把 ACNS0332“无进展”称为“无肿瘤”。跨来源分类还必须排除来源域与病理标签混杂。
+
+**下一步：** 保持不下载像素，先完成 ReMIND 逐例元数据交叉表：确认术前每例的目标 MRI 序列、WHO 病理类别、全肿瘤 `tumor seg` 与 MR 引用 Series UID/FrameOfReference，区分 `tumor_target`。检查重复、缺失和类别/站点混杂，并核实候选模型训练来源重叠。只使用公开、无需访问令牌的元数据；如果公开接口不提供逐例标签或内部引用字段，就标记缺口，不读取凭据、不尝试受限访问，也不下载临床表。交叉表通过后，按拟选文件清单和既有累计账本核算实际授权空间，再决定是否进入数据下载阶段；不把约 8.27 GB 的算术差额当成已经可用的实际余量。之后单独筛查真正的无瘤/健康脑 MRI，对 Brain-Mets 完成 accession→mask/病理绑定及训练来源重叠前不称独立测试，ACNS0332“无进展”不能替代。
+
+
 #### G5：去留决定与开发方训练成本备选
 
-**本轮决定：暂停完整自动瘤种功能接入，不启动另一次现成分类器推理；优先保留已有模型资产，下一步如继续开发，先做患者级数据可用性清点，再决定开发方训练。** 用户不承担训练。若以后获得可核实训练来源/类别映射的现成权重，可重开相应候选；不需要推翻软件架构或按每个部位从零开发软件。
+**2026-09-08 当时决定（历史记录）：** 暂停完整自动瘤种功能接入，不启动另一次现成分类器推理；当时把患者级数据可用性清点列为下一步。该清点及 G4 公开数据源审计已于 2026-09-25 完成，现行数据结论与下一步见上方对应记录。用户不承担训练。若以后获得可核实训练来源/类别映射的现成权重，可重开相应候选；不需要推翻软件架构或按每个部位从零开发软件。
 
 备选不是“训练一个JPEG分类器即可完成需求”：由开发方训练固定的病灶级分类器，复用分割器并对整卷域和病灶输入单独验证；若目标定位/分割本身未过门，不能仅补分类头。Figshare 可做小型方法原型，进入整卷产品验证前仍需同域连续MRI与每病灶标签。
 
