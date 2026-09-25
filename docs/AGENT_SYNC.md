@@ -98,16 +98,16 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: D 的候选 mask 仍严格要求 VERIFIED；本轮完成审查指出的全仓库 lint 收尾。
-Base commit: c3ae715
+Milestone: D 的模型输出准入与职责路由澄清；没有开放新的模型产品路由。
+Base commit: a57ff56
 Writer: Codex
-Completed: 修复 NeuroVFM 探针与测试中的 7 处导入排序和 5 处 zip 长度规则提示；未改变输入、输出、异常处理或模型准入行为。
-Commits: d6ac524（代码）；本反馈包由紧随其后的 AGENT_SYNC 文档提交更新。
-Files changed: experiments/neurovfm_checkpoint_load_probe.py; experiments/neurovfm_cpu_encoder_probe.py; experiments/neurovfm_cpu_head_probe.py; experiments/neurovfm_dicom_input_preflight.py; experiments/neurovfm_real_input_technical_probe.py; experiments/neurovfm_static_audit.py; tests/test_neurovfm_dicom_input_preflight.py; docs/AGENT_SYNC.md。
-Validation: `RUFF_CACHE_DIR=/private/tmp/mui-ruff-current /opt/miniconda3/envs/dicom_gui/bin/ruff check .` → All checks passed；`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_milestone_d_candidate_mask_admission.py` → 36/36；`PYTHONDONTWRITEBYTECODE=1 SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py` → CHECKS total=1497 passed=1497 failed=0；`git diff --check` → 通过。
-Known limits: 这些是代码格式/参数显式化修复，不增加模型能力证据。VS-Seg 的 44/45 仍是探索性分割数据；VS-SEG-240 仍排除；未运行模型、未下载、未训练、未使用 GPU。独立复核结果尚未收到。
+Completed: 按现有候选与既有 Prima/NeuroVFM 证据编制模型职责矩阵、输出单位和 fail-closed 自动路由合同；明确检查级分类不绑定病灶；旧 Prima+BiomedParse 组合仅保留为历史假设，当前不作为产品建议。未新增候选、改产品代码、下载、推理、训练或运行 GPU。
+Commits: 本轮模型职责矩阵与交接包将随本次文档提交；基线为 a57ff56。
+Files changed: docs/annotation_tumor_plan.md; docs/AGENT_SYNC.md。
+Validation: 文档差异检查 `git diff --check`；已对照 `tumor_model_admission.py` 的 product/lesion gates 与两张现有候选卡。模型实验未运行。
+Known limits / failures: 当前无同时满足自动分割、源空间回映、病灶级类型绑定、阳性/阴性/OOD患者级验证及桌面部署要求的产品路由。VS-Seg 的 44/45 是固定集合的探索性结果，类型 unknown，产品准入关闭。请求的独立审查任务已结束但没有返回正文，不记作通过。
 Decision requested: none.
-Next safe task: MUI 审查与规划会话只读复核 d6ac524 与本反馈包，确认其仅包含导入排序和显式 zip 长度语义；然后依据当前不超过 12 项的既有候选池，形成符合 MUI 工作流的模型用途/路由表（DICOM 输入、自动预处理与回映、分割或检查级分类、病灶类型绑定、未知/不支持行为、许可与 CPU 限制）。不新增候选、不下载、不推理、不训练；不能把检查级分数贴到病灶。审查结束后立即给 MUI 工作派出下一项有界任务。
+Next safe task: 只读盘点本项目现有病例与标注的患者级类型覆盖、必需序列、空间参考和来源，确定是否有足够数据支持开发方制作一次性冻结模型；不运行模型、不下载新数据、不训练、不上传。
 
 Verified 2026-09-24:
   - 经用户授权，固定 KCL VS-Seg T1 配置对作者 held-out 清单（排除 pilot 202）串行运行；范围为 CPU 单线程、16 GiB sampled process-group RSS 停止阈值、900 秒/例、0.5 秒采样，不使用 GPU/网络/新下载，不调 prompt 或后处理。证据目录 `/private/tmp/mui-vsseg-45-batch-20260924/`；作者 split SHA-256 `366b182e9cd3f842556a8abc8182da3fd7260b2b088f4d8ba0fe4a8dc1974365`。账本 SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`。
