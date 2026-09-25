@@ -98,10 +98,19 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: A/B/C/D 工程验收已通过；作者 test split 的 KCL VS-Seg T1 固定 45 例批次因 RSS 监视器故障在第 35 例 VS-SEG-240 fail-closed 停止：34/45 有成功探索性结果，241–250 共 10 例未启动；VS-SEG-240 未读参考、未计算指标。逐病灶分类、其余患者级效能验证和产品 UI 接线仍未完成。
-Base commit: 5cfdbfa（授权批次启动时的干净 HEAD；批次没有改产品源码）
-Writer: Codex；执行授权的固定 KCL VS-Seg 45 例 CPU 批次并调查 RSS 监视器安全停止。没有改模型、预处理或产品 UI。
-Next safe task: 只读核对并修复监视器故障的可诊断性/稳定性，保持 fail-closed；通过监督器验证后，再请求对未启动的 241–250 另开新批次授权。不得恢复旧批次或重试 VS-SEG-240。
+Milestone: A/B/C/D 工程验收已通过。旧 45 例 KCL VS-Seg T1 批次在 VS-SEG-240 fail-closed 停止；另经用户授权的新批次已完成 VS-SEG-241–250 共 10/10。合并后 44/45 个目标病例有源空间核验后的探索性指标；VS-SEG-240 仍无有效结果、未读参考、未计算指标且未重试。逐病灶瘤种识别、临床验证及产品 UI 接线尚未完成。
+Base commit: 9a198e9ded7b0a61aa99bd7398613343d373582f（本轮证据记录开始前的 HEAD）
+Writer: Codex；执行用户授权的 VS-SEG-241–250 固定 KCL VS-Seg T1 CPU 单线程批次；未改模型、预处理、prompt、后处理或产品 UI。只把限定 JSON 和日志留在本机 Git 忽略目录。
+Next safe task: 由“MUI 审查与规划”独立复核本轮运行账本、证据清单和 44/45 汇总；复核后再制定病灶级类型识别的证据路线。不要重试 VS-SEG-240，也不要在没有新授权时继续模型推理。
+
+Feedback for review
+Commit: PENDING
+Scope completed: 完成另行授权的 VS-SEG-241–250 串行推理，10/10 成功；总计 44/45 个 held-out 目标病例有探索性分割指标。
+Files changed: docs/AGENT_SYNC.md; docs/annotation_tumor_plan.md；忽略的本机证据目录 Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/。
+Validation: `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -u /private/tmp/mui-vsseg-10-batch-20260925/run_10_cases.py > /private/tmp/mui-vsseg-10-batch-20260925/run.log 2>&1` 完成；`python Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/audit_evidence.py` 通过；`git diff --check` 通过。
+Known limits / failures: VS-SEG-240 仍被排除；指标仅为固定 VS-Seg 模型的探索性分割比较，不是瘤种分类、临床验证或产品准入；效果有病例差异。
+Decision requested: none
+Next safe task: 独立复核本轮记录和统计，再给出病灶级类型识别路线；无新授权不运行更多模型。
 
 Verified 2026-09-24:
   - 经用户授权，固定 KCL VS-Seg T1 配置对作者 held-out 清单（排除 pilot 202）串行运行；范围为 CPU 单线程、16 GiB sampled process-group RSS 停止阈值、900 秒/例、0.5 秒采样，不使用 GPU/网络/新下载，不调 prompt 或后处理。证据目录 `/private/tmp/mui-vsseg-45-batch-20260924/`；作者 split SHA-256 `366b182e9cd3f842556a8abc8182da3fd7260b2b088f4d8ba0fe4a8dc1974365`。账本 SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`。
@@ -196,4 +205,12 @@ Validation: <exact commands and pass/fail>
 Known limits / failures: <facts only>
 Decision requested: <none, or one concrete question>
 Next safe task: <one bounded task>
-```
+
+
+Verified 2026-09-25:
+  - 经用户授权，仅对旧批次未启动的 VS-SEG-241–250 开启独立新批次；不恢复旧批次、不重试 VS-SEG-240。固定 KCL 源码 `33410a2d44e3f57b4df1c3ed005e6d40c0824aa6` 与权重、作者 test T1 输入流程和查询保持不变；CPU 单线程、16 GiB sampled process-group RSS 停止阈值（不是硬内存上限）、900 秒/例、0.5 秒采样；不使用 GPU、网络、新下载或调参。命令：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -u /private/tmp/mui-vsseg-10-batch-20260925/run_10_cases.py`。输入头信息预检 10/10 通过且未读取参考 mask 内容；RSS monitor preflight 在实际推理前通过。
+  - 新批次账本 `/private/tmp/mui-vsseg-10-batch-20260925/batch.json` SHA-256 `a03f7e4efad8dc90bdf752feb0e94a42eaa09194e8a51ecd2e5cf4c512057a85`；状态 `completed`，10/10 为 `succeeded_metrics_exploratory`，无失败、超时、RSS 停止、stale 或未启动项。每例均核验 source-grid 恢复；只在推理成功并恢复源空间后读取对应参考。所有结果均无类型预测（`unknown`）。
+  - 新 10 例探索性指标：Dice 均值 0.9338、中位数 0.9447、范围 0.8850–0.9745；HD95 均值 0.9922 mm、中位数 0.8687 mm、范围 0.4102–2.3695 mm。单例推理用时 261.837–302.207 秒；最大采样 RSS 16,213,852,160 bytes（约 15.1 GiB，低于 16 GiB 停止阈值）。较弱单例仍保留在统计中，未删病例、改查询或后处理。
+  - 从旧批次已有 34 份和新批次 10 份 metrics JSON 只做统计汇总，不重新推理：44/45 个目标病例有有效探索性指标，VS-SEG-240 缺失并维持无效；44 例 Dice 均值 0.9392、中位数 0.9446、范围 0.8775–0.9751；HD95 均值 0.9040 mm、中位数 0.8203 mm、范围 0.4102–2.3695 mm。不能表述为完整 45 例结果、临床效能、瘤种分类或产品准入。
+  - 新运行证据仅复制到 Git 忽略的本机 `Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/`：batch/preflight/monitor JSON、10 份 `run.json`、10 份 `metrics.json` 与日志，共 25 个文件、49,936 bytes；manifest SHA-256 `f54d9315f194ce5f9547887a48eda331be8dd36d661823123bb017c5318df1a1`。`python Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/audit_evidence.py` 验证哈希、10 例状态/几何/时限/内存/类型字段，并复算新批次与 44 例统计，通过。未复制 DICOM/影像、参考 mask、候选 mask、权重或 worker 数组；该目录未入 Git、未推送。
+  - 本轮仅更新进度文档；未更改产品代码或准入状态。立即下一步是让审查会话独立复核新批次审计脚本与 44 例汇总；之后再决定病灶级瘤种分类路线。```

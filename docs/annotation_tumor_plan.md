@@ -813,3 +813,12 @@ OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 /opt/miniconda3/envs/boa/bin/python experime
 - **可复核摘要：** 原批次账本 `/private/tmp/mui-vsseg-45-batch-20260924/batch.json` SHA-256 `487aed399ead70705c49cbc52578310302bdaf4cd1139bc324d834afe994a6b0`；VS-SEG-240 记录 `cases/case_240/run.json` SHA-256 `45654d53700602b8e47ee5f82633ca0fd8e4f736515130d39440ff60efc12020`。为避免临时目录清理导致审计证据丢失，70 个账本/运行/指标 JSON 的本地副本保存在 Git 忽略目录 `Annotation_Projects/vs-seg-t1-45-batch-20260924-evidence/`，逐文件 SHA-256 与源文件一致；`manifest.json` SHA-256 `ca623ece05213132a39227f2f4a0f23c53b893d6df8dacc929acbfa11d5c8e2b`。没有复制病例图像、参考 mask、候选 mask 或权重；这些数据及忽略目录均未加入 Git/私有备份。
 
 **下一步：** 先改进 RSS 监视器异常的可诊断性，并在隔离虚拟 worker 上验证进程表采样可持续工作，同时保留 fail-closed 语义。旧 45 例批次不恢复，VS-SEG-240 不重试。若监视器通过验证，再单独请求对未启动的 VS-SEG-241–250 开启新批次；未获新授权前不启动推理。
+
+**2026-09-25 VS-Seg 作者 held-out 续跑（241–250）：** 经单独授权，只对旧 45 例批次在 VS-SEG-240 停止后仍未启动的 VS-SEG-241–250 建立新批次；旧批次没有恢复，VS-SEG-240 没有重试。固定 KCL 代码/权重、官方 T1 流程、CPU 单线程、每例 16 GiB sampled process-group RSS 停止线、900 秒超时、0.5 秒采样；无 GPU、网络、新下载、prompt 或后处理调整。执行命令为 `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -u /private/tmp/mui-vsseg-10-batch-20260925/run_10_cases.py`。
+
+- **结果：** 10/10 个病例成功运行并还原到原始源空间；无失败、超时、RSS 停止或 stale。每例均先成功推理并核验源网格，再读取配对参考 mask。类型输出保持 none/unknown，不表示模型能识别瘤种。单例运行 261.837–302.207 秒，最大采样进程组 RSS 16,213,852,160 bytes（约 15.1 GiB；16 GiB 是采样停止线，不是硬内存上限）。
+- **续跑10例探索性分割指标：** Dice 均值 0.9338、中位数 0.9447、范围 0.8850–0.9745；HD95 均值 0.9922 mm、中位数 0.8687 mm、范围 0.4102–2.3695 mm。保留全部预先确定病例和较弱结果，不做查询/后处理调参。
+- **45例目标集合当前可用结果：** 旧批次的 34 份既有有效指标加新批次 10 份，共 44/45；VS-SEG-240 因旧运行中 RSS 监视器故障 fail-closed，参考未读、无指标，仍排除且未重试。44 例 Dice 均值 0.9392、中位数 0.9446、范围 0.8775–0.9751；HD95 均值 0.9040 mm、中位数 0.8203 mm、范围 0.4102–2.3695 mm。该汇总是探索性固定模型结果，不是完整 45 例、临床效能或模型产品准入。
+- **证据留存：** 临时批次账本 SHA-256 `a03f7e4efad8dc90bdf752feb0e94a42eaa09194e8a51ecd2e5cf4c512057a85`。允许清单中的 25 个 JSON/日志文件（49,936 bytes）复制到 Git 忽略的本机目录 `Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/`，逐文件哈希记在其 manifest；manifest SHA-256 `f54d9315f194ce5f9547887a48eda331be8dd36d661823123bb017c5318df1a1`。审计命令 `python Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/audit_evidence.py` 通过，并复算新批次与 44 例指标。未复制病例影像、参考 mask、候选 mask、模型权重或 worker 数组；未将忽略目录加入 Git/私有备份。
+
+**下一步：** 由审查会话独立复核续跑清单、空间核验记录和 44 例统计；再制定病灶级肿瘤类型分类的可验证路线。VS-Seg 只提供本模型目标的候选分割，不产生瘤种预测。VS-SEG-240 保持排除；没有新授权不追加模型运行。
