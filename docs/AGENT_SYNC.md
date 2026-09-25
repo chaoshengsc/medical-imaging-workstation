@@ -104,7 +104,7 @@ Writer: Codex；执行用户授权的 VS-SEG-241–250 固定 KCL VS-Seg T1 CPU 
 Next safe task: 由“MUI 审查与规划”独立复核本轮运行账本、证据清单和 44/45 汇总；复核后再制定病灶级类型识别的证据路线。不要重试 VS-SEG-240，也不要在没有新授权时继续模型推理。
 
 Feedback for review
-Commit: PENDING
+Commit: 9337b6b (VS-Seg 241–250 结果与计划文档)
 Scope completed: 完成另行授权的 VS-SEG-241–250 串行推理，10/10 成功；总计 44/45 个 held-out 目标病例有探索性分割指标。
 Files changed: docs/AGENT_SYNC.md; docs/annotation_tumor_plan.md；忽略的本机证据目录 Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/。
 Validation: `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -u /private/tmp/mui-vsseg-10-batch-20260925/run_10_cases.py > /private/tmp/mui-vsseg-10-batch-20260925/run.log 2>&1` 完成；`python Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/audit_evidence.py` 通过；`git diff --check` 通过。
