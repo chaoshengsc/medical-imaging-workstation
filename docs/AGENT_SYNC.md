@@ -102,7 +102,7 @@ Milestone: D 的模型输出准入与职责路由澄清；没有开放新的模�
 Base commit: a57ff56
 Writer: Codex
 Completed: 按现有候选与既有 Prima/NeuroVFM 证据编制模型职责矩阵、输出单位和 fail-closed 自动路由合同；明确检查级分类不绑定病灶；旧 Prima+BiomedParse 组合仅保留为历史假设，当前不作为产品建议。未新增候选、改产品代码、下载、推理、训练或运行 GPU。
-Commits: 本轮模型职责矩阵与交接包将随本次文档提交；基线为 a57ff56。
+Commits: 6f83417（模型职责矩阵与首版交接）；当前行由后续交接修订更新。
 Files changed: docs/annotation_tumor_plan.md; docs/AGENT_SYNC.md。
 Validation: 文档差异检查 `git diff --check`；已对照 `tumor_model_admission.py` 的 product/lesion gates 与两张现有候选卡。模型实验未运行。
 Known limits / failures: 当前无同时满足自动分割、源空间回映、病灶级类型绑定、阳性/阴性/OOD患者级验证及桌面部署要求的产品路由。VS-Seg 的 44/45 是固定集合的探索性结果，类型 unknown，产品准入关闭。请求的独立审查任务已结束但没有返回正文，不记作通过。
