@@ -98,10 +98,13 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: A/B/C/D 工程验收已通过。旧 45 例 KCL VS-Seg T1 批次在 VS-SEG-240 fail-closed 停止；另经用户授权的新批次已完成 VS-SEG-241–250 共 10/10。合并后 44/45 个目标病例有源空间核验后的探索性指标；VS-SEG-240 仍无有效结果、未读参考、未计算指标且未重试。逐病灶瘤种识别、临床验证及产品 UI 接线尚未完成。
-Base commit: 9a198e9ded7b0a61aa99bd7398613343d373582f（本轮证据记录开始前的 HEAD）
-Writer: Codex；执行用户授权的 VS-SEG-241–250 固定 KCL VS-Seg T1 CPU 单线程批次；未改模型、预处理、prompt、后处理或产品 UI。只把限定 JSON 和日志留在本机 Git 忽略目录。
-Next safe task: 由“MUI 审查与规划”独立复核本轮运行账本、证据清单和 44/45 汇总；复核后再制定病灶级类型识别的证据路线。不要重试 VS-SEG-240，也不要在没有新授权时继续模型推理。
+Milestone: D 候选 mask 的证据口径按用户决定只接受 VERIFIED；该规则早在 262a2b4 实现，当前 HEAD 仍保持。VS-Seg 241–250 的本地元数据/统计复核通过，但本轮全仓库 Ruff 失败，故不能交接为“完整回归全绿”。
+Review base commit: 57ef7f1（反馈包指向 9337b6b；本轮只读审查起点，未修改产品代码）。
+Review evidence: candidate_mask_admission 对 weights/code/license/input_contract/task_compatibility 均要求 EvidenceState.VERIFIED；逐项 HISTORICAL 反例 5/5 拒绝，两个真实候选仍被拒绝。独立复跑 A/B/C/D 专项分别 38/38、76/76、44/44、12/12、36/36、14/14、20/20，tumor_model_admission 6/6，SKIP_REAL_DATA=1 离屏 GUI 1497/1497；准入相关文件 Ruff 通过。`python Annotation_Projects/vs-seg-t1-10-batch-20260925-evidence/audit_evidence.py` 通过，核对留存哈希与记录字段并重算 10/44 例探索性统计；VS-SEG-240 仍排除。`RUFF_CACHE_DIR=/private/tmp/mui-ruff-review-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check . --output-format concise` 退出 1：7 个文件共 12 处 I001/B905（详情可由同命令复现）。
+Review limits: 证据审计读取的是 `source_grid_restore_verified` 记录标志，不重新读取未留存的预测/参考 mask 或独立重放源空间几何；44/45 不等于完整队列、病灶级瘤种验证、临床效果或产品准入。未重试 VS-SEG-240、未启动模型推理。Ruff 错误早于本轮文档反馈提交，但当前仓库确实不满足全仓库 lint 验收。
+Next safe task (唯一修复任务，MUI 工作直接认领): 以 57ef7f1 为审查基线，在当前交接提交之后，仅修复 `ruff check .` 报出的 12 处 I001/B905；允许修改 `experiments/neurovfm_checkpoint_load_probe.py`、`experiments/neurovfm_cpu_encoder_probe.py`、`experiments/neurovfm_cpu_head_probe.py`、`experiments/neurovfm_dicom_input_preflight.py`、`experiments/neurovfm_real_input_technical_probe.py`、`experiments/neurovfm_static_audit.py`、`tests/test_neurovfm_dicom_input_preflight.py`，以及本文件“当前交接”反馈包。保持检查、异常语义和 tumor_model_admission.py 的 VERIFIED-only 门槛不变；不得运行模型、下载、训练、用 GPU 或推送远端。
+Acceptance commands: `RUFF_CACHE_DIR=/private/tmp/mui-ruff-review-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check .`；`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_milestone_d_candidate_mask_admission.py`；`PYTHONDONTWRITEBYTECODE=1 SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py`；`git diff --check`，均需退出 0，并在反馈包写明结果与改动文件。
+Stop condition: 若修复需改变 NeuroVFM 探针的输入/输出或异常行为、触碰上述范围外文件、放宽模型/医学边界，或任一验收失败，则停止并只提交可复现证据；不要以删除检查、扩大忽略规则或跳过测试换取通过。
 
 Feedback for review
 Commit: 9337b6b (VS-Seg 241–250 结果与计划文档)
