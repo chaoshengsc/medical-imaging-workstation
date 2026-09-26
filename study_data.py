@@ -26,7 +26,7 @@ from annotation_state import (
     mask_command,
     replace_mask_command,
 )
-from dicom_geometry import SeriesGeometry, analyze_series, series_fingerprint
+from dicom_geometry import SeriesGeometry, analyze_series, bounded_mr_grid_fit, series_fingerprint
 from series_registration import result_matrix, validate_registration_state
 
 
@@ -106,6 +106,7 @@ class SeriesVolume:
     source_binding: dict | None
     affine: np.ndarray | None
     intensity_unit: str
+    bounded_geometry_proof_json: str | None = None
 
     @property
     def study_uid(self):
@@ -123,22 +124,45 @@ class SeriesVolume:
     def geometry_binding(self):
         if self.affine is None:
             return None
-        return {'schema': 'dicom-space-v1', 'affine_lps': self.affine.tolist(),
-                'fingerprint': series_fingerprint(self.datasets, self.volume.shape)}
+        binding = {'schema': ('dicom-space-bounded-mr-v1' if self.bounded_geometry_proof_json
+                              else 'dicom-space-v1'),
+                   'affine_lps': self.affine.tolist(),
+                   'fingerprint': series_fingerprint(self.datasets, self.volume.shape)}
+        if self.bounded_geometry_proof_json:
+            binding['fit_proof'] = json.loads(self.bounded_geometry_proof_json)
+        return binding
 
     @classmethod
-    def from_datasets(cls, datasets):
+    def from_datasets(cls, datasets, *, allow_bounded_mr_grid=False):
         datasets = tuple(datasets)
+        if type(allow_bounded_mr_grid) is not bool:
+            raise ValueError('Bounded MR grid opt-in must be an explicit boolean')
         if not datasets or not all(is_supported_classic_image(ds) for ds in datasets):
             raise ValueError('Only Classic single-frame CT/MR images are supported')
         if len({str(ds.Modality).upper() for ds in datasets}) != 1:
             raise ValueError('A series cannot mix CT and MR')
         geometry = analyze_series(datasets)
+        modality = str(datasets[0].Modality).upper()
+        if allow_bounded_mr_grid and modality != 'MR':
+            raise ValueError('Bounded source-grid fitting is research-only and MR-only')
+        if allow_bounded_mr_grid and geometry.sort_indices is None:
+            raise ValueError('Bounded MR grid requires complete source positions and orientation')
         order = (geometry.sort_indices if geometry.sort_indices is not None else
                  sorted(range(len(datasets)),
                         key=lambda i: (_int_tag(datasets[i], 'InstanceNumber'),
                                        _uid(datasets[i], 'SOPInstanceUID'))))
         datasets = tuple(datasets[i] for i in order)
+        bounded_affine = None
+        geometry_proof = None
+        if allow_bounded_mr_grid:
+            declared_shapes = {(int(getattr(ds, 'Rows', 0)), int(getattr(ds, 'Columns', 0)))
+                               for ds in datasets}
+            if len(declared_shapes) != 1 or min(next(iter(declared_shapes))) <= 0:
+                raise ValueError('Bounded MR grid requires one consistent image matrix')
+            rows, columns = next(iter(declared_shapes))
+            legacy_affine = _source_affine(datasets, geometry)
+            bounded_affine, geometry_proof = bounded_mr_grid_fit(
+                datasets, (len(datasets), rows, columns), legacy_affine=legacy_affine)
         frames = [np.asarray(ds.pixel_array) for ds in datasets]
         if any(raw.ndim != 2 or raw.shape != frames[0].shape for raw in frames):
             raise ValueError('A source grid requires consistent single-frame matrices')
@@ -155,8 +179,17 @@ class SeriesVolume:
         if not np.all(np.isfinite(volume)):
             raise ValueError('Decoded intensities must be finite')
         volume.flags.writeable = False
+        if allow_bounded_mr_grid:
+            if geometry_proof is None:
+                affine = legacy_affine
+            else:
+                affine = bounded_affine
+        else:
+            affine = _source_affine(datasets, geometry)
+        proof_json = (json.dumps(geometry_proof, sort_keys=True, separators=(',', ':'), allow_nan=False)
+                      if geometry_proof is not None else None)
         return cls(datasets, volume, geometry, binding,
-                   _source_affine(datasets, geometry), unit)
+                   affine, unit, proof_json)
 
 
 @dataclass(frozen=True)

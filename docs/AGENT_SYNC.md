@@ -98,40 +98,19 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: D — 源准备/处理/校验三阶段监护及显式CPU入口准备完成；78/78定向回归。真实ReMIND文件头已核，现有几何门仍拒绝，未做真实整例或效果评分。
-Base commit: 3b2fbf2eb075e651e1a102299a6b72879344f3ad
-Writer: Codex parent；senior builder已释放runner/tests写入权，critical reviewer与deep planner只读。
-Authorization: 用户继续工程准备与公开数据核查；沿用20GB内数据下载授权，仅匿名取得ReMIND-017选定Preop MR及tumor SEG，患者文件只读头。合成/模拟测试与真实ps进程监护获狭窄命令提权；无患者像素解码、真实ORT/session/forward、安装/GPU、账户登录或协议接受。私有Git备份按AGENTS.md既有授权，原始数据/研究缓存不入Git。
-Completed: SourceIntent冻结完整文件清单/大小/hash/SOP与独立外部角色记录。prepare→compute→verify共用900秒/16GiB采样预算，均经READY/新鲜RSS/nonce GO；源枚举、同句柄hash→解析→二次hash及源体积重建均在受监护子进程。缺片/重复/额外文件/变更/混矩阵拒绝；verify再次读取原文件和角色。显式real模式固定资产、ORT版本/CPU provider/单线程/单session，不重试；mock资格和producer计数独立，verify自身session保持0。真实路径只是实现与mock验证，不是实跑证明。
-Review fixes: 完整crop/resample/clip/normalize资格检查移到资产staging/ORT创建之前，拒绝crop后常量及越界；防止普通API误用把FakeSession包装成非测试real结果。nonce/hash/private标记是过程一致性控制，不是OS隔离或执行认证。
-Intensity correction: 依据Classic MR规范增加stored_values_no_encoded_transform，原文件两rescale均缺失时保存null和分支，不补造[1,0]；保留explicit_identity旧路径。partial/空值/nonfinite/nonidentity/LUT/RWVM及系列混分支仍拒绝。只在研究runner实现，未改变产品几何门。Builder以生成缺标签DICOM核对固定官方convert/load定义，保留原int16值；不是患者或完整官方入口验证。
-Validation command: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_case_runner tests.test_raidionics_volume_worker_probe tests.test_raidionics_dicom_io_probe tests.test_raidionics_pipeline_probe tests.test_raidionics_geometry_probe tests.test_raidionics_cpu_patch_probe -v
-Validation result: Parent78/78，30.446秒，exit0；13当前runner项+65既有。Ruff两文件及git diff --check通过；非法DS='nan'和非法hidden-job反例预期告警/拒绝。新测试的进程正例使用显式注入analytic函数/采样/清理；真实ps/固定源码的补充证据如下，不能混称全部真实运行。
-Monitored result: 生成5×7×9缺rescale Classic MR，默认real_ps_group_rss三阶段均exit0/GO/进程组消失/leader回收；8次160³ FakeSession，1.7283217089716345秒，accepted_general_fake_case_only。prepare/compute/verify采样次数2/3/2，峰值22331392/381894656/23068672bytes。峰值为采样观测，不是硬上限或真实模型性能。
-Evidence: source-intent-probe/parent-real-monitor-1/run/supervisor.json SHA25609ed4b3a4bc5eb2d46fb95640922383b00e202b7ec8fe06ca078ead2cbb02bbf；package/request.json e0f7f2a5c9b9df3475ba3354526e68654ae1f0963ff1eaf5d23042fcb48de1cd；output/receipt.json d55f47e3aa4b049f6f4b29fba299483a692a3f34e5c2b0a0f3bd052adf5de3ab。相对根目录为Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129。runner=2e4be5d43f10ade1e0264672f3ecf8a0c455f82e73d0ee086fd67b14d1531bf1；tests=4ae25cd63c551fe5ca1c98a207a64bc7ea3d59ec27deed4898e40a1c1522783a。
-Independent review: /root/raidionics_pipeline_review在最终hash无剩余实质代码阻塞，独立纯内存反例覆盖假session冒充real、无GO工厂早拒绝、退化预处理、非法强度、错runtime/布尔count/producer与verify计数混淆。随后fresh核对三阶段artifact、完整合成原源/包/候选，5帧原源公式逐体素一致、rescale均null、8次fake调用、三阶段真实session/forward均0及清理完整。完整定向套件由parent运行；reviewer不重复写入型测试、不创建真实session。
-Data access: TCIA Browse Collections明确ReMIND Access=Public；匿名实际下载成功。MR archive7305834bytes/SHAea8a73455db89c3ff7b5367e9fa923d5a0d1079a1dfc903f963d78899de772d9，176文件20575854bytes；SEG archive2087bytes/SHA4081e7c1cc439f518c722920fbc26b3c83fbcc428a1364a252b9b3c21b142e7c，单文件5196bytes/SHA0eed7bcb87b7bf16b1e00fdd20286f0b95de4be8ea2eee79e83bf206e88c8d0d。CRC/发布MD5/数量/SeriesUID核对通过。NRRD Aspera官方入口实测重定向登录页；未登录，不再要求NRRD作为唯一出路。
-Data evidence: 同artifactroot/remind017-header-evidence，188文件复制hash逐项核对，index SHA943d71ab0d5d6d5378690f62e62657a13b35ede2a4836f577ed91245c389e8a4；保存在本机忽略目录。已知历史archive回执+本轮两个archive合计2023412847bytes，不是完整历史下载账本或精确剩余20GB。metadata-extract wrapper成功；series-preflight wrapper exit0但原样verdict=fail（RPI不匹配该技能固定CT LPS门），paired verifiers本机不可用；绝不称技能可信门已过或数据已脱敏。
-Spatial findings: 176/176头同矩阵/IOP/间距/Study/Series/FoR及唯一SOP，无rescale/LUT/RWVM。MR与SEG同Preop Study/FoR；该Study内ref_scan名称唯一，跨术前/术中同名共2，不能只按名称匹配。810个SEG像素中心的header空间均落MR内，整数索引最大偏差0.0003922396voxel。SEG无派生源SOP引用，但规范允许有完整FoR/几何的SEG省略它；限定共同空间参考可继续核，不能声称派生SOP链或内容已证。病理来自临床表，模板Glioma仍不作为瘤种。
-Observed blocker: 当前dicom_geometry.analyze_series(176头)返回uniform_z_geometry_valid=False，最大相邻面内残差0.00103409883mm略高于POSITION_ATOL_MM=0.001。没有改阈值或绕过affine=None。头坐标舍入是有支持的解释，尚非证明；全序列固定法向拟合最大原点残差约0.000689034mm，而现有首帧+中位层距累计误差约0.001763943mm，所以不能只放松相邻门。
-Known limits: 本轮无真实患者像素/候选mask/模型效果或类型结果。源准备监护已补齐，但现实病例仍未过产品几何门；完整官方调度/官方writer未运行。RSS采样不是硬限制，supervisor崩溃无外部watchdog。没有GUI按钮或产品准入变更；缺标签官方loader单张合成对照也不证明患者输入等价。
-Next safe task: 用通用合成数据实现/审查有界规则格点拟合及全卷四角误差证据，保留原IPP/IOP、固定方向，不用自由斜率吸收真实漂移，不扩大现有空间预算。正例包括精确斜向与舍入；反例包括累计漂移、异常帧/漏层/重复层/方向变更/低精度超预算。若不能保存和消费近似网格证据，继续拒绝；不为这一例调参。随后才准备具体单例CPU实跑清单、输入合同、900秒/16GiB/一次无重试授权，不用旧单patch授权追加forward。
-Routing: policy1.4.1；configured/requested senior_builder/deep_planner/critical_reviewer=gpt-6-sol/high，scout=gpt-6-luna/max；runtime model/effort unknown；transient retries=0。保留父会话设置，无新增侧边栏任务。
-```
-
-默认系统监护的本轮精确命令（目录已存在，再执行会拒绝覆盖）：
-
-```sh
-PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python - <<'PY'
-from experiments import raidionics_case_runner as runner
-from tests.test_raidionics_case_runner import source_intent
-root = runner.control.ARTIFACT_ROOT / 'source-intent-probe' / 'parent-real-monitor-1'
-root.mkdir(parents=True, exist_ok=False)
-intent = source_intent(root / 'dicom', missing_rescale=True)
-runner.write_json(root / 'intent.json', intent.payload)
-result = runner.supervise_source_intent(intent, root / 'run')
-raise SystemExit(0 if result['overall_accepted'] else 2)
-PY
+Milestone: D — 显式 MR 研究路径的有界规则格点拟合完成；不是产品几何门变更、真实模型执行或效果验证。
+Base commit: 3c040dde220a296f9a60ef05e22bf083ce7c9ddc
+Writer: Codex parent；raidionics_pipeline_review 已完成只读 critical review，当前无写入者。
+Authorization: 用户继续既有工程恢复与验证。仅读取 176 个 ReMIND-017 DICOM 头；没有解码该例像素、创建模型 session、执行 forward、安装、下载或 GPU。使用之前已授权的沙箱外 GUI 回归命令复核 /bin/ps 监护门，未修改系统设置。私有Git备份按根 AGENTS.md 既有授权；不得上传研究数据/权重/缓存/凭据。
+Completed: 新增 dicom_geometry.bounded_mr_grid_fit，仅显式 allow_bounded_mr_grid=True 且仅 MR 可进入。保持首帧 IOP 固定法向，只拟合共同原点和标量层距；逐帧方向值必须精确相同；验证全栈全部 IPP 和四角像素中心，误差仍不得超过 POSITION_ATOL_MM=0.001 mm。几何近似绑定使用单独 schema 和可复算 proof，源 DICOM IPP/IOP/pixel indices 不改写。默认 SeriesVolume/产品入口原有严格门和 affine 运算不变；project_store 仍拒绝 bounded schema。精确两层沿用原 affine，近似两层拒绝；非法 float/bool shape 拒绝。
+Source evidence: 本地 176 个头，strict uniform_z_geometry_valid=False；研究拟合层距0.999999966445944 mm，最大全栈原点误差0.0007058668355213983 mm、角点误差0.0007058668355430906 mm。只证明几何近似通过既有误差预算，不证明像素内容、肿瘤分割或模型效果。
+Files changed: dicom_geometry.py; study_data.py; experiments/raidionics_case_runner.py; tests/test_dicom_geometry_rounding.py; docs/AGENT_SYNC.md。
+Validation: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_dicom_geometry_rounding tests.test_raidionics_case_runner -v → 22/22通过。/opt/miniconda3/envs/dicom_gui/bin/ruff check dicom_geometry.py study_data.py experiments/raidionics_case_runner.py tests/test_dicom_geometry_rounding.py →通过。SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py →沙箱内1496/1497；唯一失败来自沙箱禁止 /bin/ps（PermissionError）。按既有授权同命令在沙箱外重跑→1497/1497通过，未改系统设置。git diff --check →通过。
+Independent review: raidionics_pipeline_review 对最终代码只读复核；小矩阵中1e-5与1e-12 rad方向变化均拒绝，精确两层 opt-in affine与默认逐元素相同，0.0001 mm近似两层拒绝，float/Python bool/NumPy bool shape拒绝。独立复算96帧384角点最大误差0.0006986096013 mm，与 proof 一致；确认产品默认路径不变，proof篡改和产品存档边界仍拒绝。无剩余P1/P2。审查未执行患者文件磁盘fresh-read或模型；相应source intent磁盘重建由parent 22项测试验证。
+Known limits: 新 fit 明确拒绝任何帧间 IOP 数值差异，即使落在误差预算内；均匀缺层只有在 SpacingBetweenSlices 等证据存在时可检出。完整 GUI 测试依赖沙箱外 /bin/ps，在受限沙箱中不能独立全绿。没有患者像素、真实模型 session/forward、临床效果、病灶类型准确性或产品持久化/恢复对 bounded schema 的支持。
+Decision requested: none for this bounded geometry engineering stage.
+Next safe task: 为固定的 ReMIND-017 先整理一次、受监护 CPU 单例实跑的具体清单与几何/输出审计，再等待该次执行所需的明确授权；不能把旧的单 patch/fake 运行授权解释为真实整例授权。真实运行前不得解码患者像素或创建真实模型 session。
+Routing: policy 1.4.1；critical reviewer configured/requested gpt-6-sol/high read-only；runtime model/effort unknown；retries 0。父会话设置未改。
 ```
 
 ### 前一阶段记录：通用来源绑定执行包与公开元数据（2026-09-26）

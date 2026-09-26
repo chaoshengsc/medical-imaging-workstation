@@ -18,6 +18,7 @@ CANONICAL_ORIENTATION_ATOL = 1e-4
 SPACING_RTOL = 1e-3
 SPACING_ATOL_MM = 1e-4
 POSITION_ATOL_MM = 1e-3
+BOUNDED_MR_GRID_SCHEMA = "fixed-normal-ls-v1"
 CANONICAL_AXIAL_IOP = np.array((1.0, 0.0, 0.0, 0.0, 1.0, 0.0))
 
 
@@ -302,3 +303,170 @@ def analyze_series(datasets) -> SeriesGeometry:
         projected_positions_mm=projected,
         slice_spacing_mm=spacing,
     )
+
+
+def bounded_mr_grid_fit(datasets, shape_zyx, *, legacy_affine=None):
+    """Fit an explicitly opted-in MR research grid with a fixed slice normal.
+
+    The fit can adjust only the scalar slice spacing and a constant origin.
+    It cannot absorb in-plane drift into an oblique slice-step vector. Every
+    source IPP and all four outer pixel-center corners are checked against the
+    fitted grid using the existing product position-error budget. The source
+    DICOM coordinates are never rewritten.
+
+    Returns ``(affine_lps, proof)``. ``proof`` is ``None`` only when the
+    existing affine exactly represents the source grid within floating-point
+    arithmetic noise; all other accepted approximations carry a reproducible
+    proof. Invalid or under-specified stacks raise ``ValueError``.
+    """
+    if (not datasets or not isinstance(shape_zyx, (tuple, list))
+            or len(shape_zyx) != 3
+            or any(isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer))
+                   for value in shape_zyx)):
+        raise ValueError("bounded MR grid requires a nonempty 3-D source shape")
+    count, rows, columns = (int(value) for value in shape_zyx)
+    if min(count, rows, columns) <= 0 or count != len(datasets) or count < 2:
+        raise ValueError("bounded MR grid requires at least two complete slices")
+    if any(str(getattr(ds, "Modality", "")).upper() != "MR" for ds in datasets):
+        raise ValueError("bounded grid fitting is restricted to MR")
+
+    studies = {str(getattr(ds, "StudyInstanceUID", "") or "") for ds in datasets}
+    series = {str(getattr(ds, "SeriesInstanceUID", "") or "") for ds in datasets}
+    sops = [str(getattr(ds, "SOPInstanceUID", "") or "") for ds in datasets]
+    if (len(studies) != 1 or not next(iter(studies)) or len(series) != 1 or not next(iter(series))
+            or not all(sops) or len(set(sops)) != count):
+        raise ValueError("bounded MR grid requires one complete, unique source series")
+
+    analysis = analyze_series(datasets)
+    if (analysis.sort_indices != tuple(range(count)) or not analysis.inplane_spacing_valid
+            or analysis.projected_positions_mm is None):
+        raise ValueError("bounded MR grid requires sorted, consistent orientations and pixel spacing")
+    if any((int(getattr(ds, "Rows", 0)), int(getattr(ds, "Columns", 0))) != (rows, columns)
+           for ds in datasets):
+        raise ValueError("bounded MR grid requires one consistent image matrix")
+
+    orientations = [_finite_vector(ds, "ImageOrientationPatient", 6) for ds in datasets]
+    positions = [_finite_vector(ds, "ImagePositionPatient", 3) for ds in datasets]
+    pixel_spacings = [_finite_vector(ds, "PixelSpacing", 2) for ds in datasets]
+    if any(value is None for value in (*orientations, *positions, *pixel_spacings)):
+        raise ValueError("bounded MR grid requires finite source orientation and positions")
+    if not all(_is_orthonormal_iop(value) for value in orientations):
+        raise ValueError("bounded MR grid requires orthonormal direction cosines")
+
+    reference_iop = orientations[0]
+    reference_spacing = pixel_spacings[0]
+    if any(not np.array_equal(value, reference_iop) for value in orientations[1:]):
+        raise ValueError("bounded MR grid rejects per-slice orientation changes")
+    if any(not np.allclose(value, reference_spacing, rtol=SPACING_RTOL, atol=SPACING_ATOL_MM)
+           for value in pixel_spacings[1:]):
+        raise ValueError("bounded MR grid rejects per-slice pixel-spacing changes")
+
+    raw_normal = np.cross(reference_iop[:3], reference_iop[3:])
+    normal_length = float(np.linalg.norm(raw_normal))
+    if not np.isfinite(normal_length) or normal_length <= 0:
+        raise ValueError("bounded MR grid has no valid fixed slice normal")
+    normal = raw_normal / normal_length
+    positions_array = np.asarray(positions, dtype=float)
+    projected = positions_array @ normal
+    gaps = np.diff(projected)
+    if not np.all(gaps > SPACING_ATOL_MM):
+        raise ValueError("bounded MR grid rejects duplicate or reversed slice positions")
+    observed_spacing = float(np.median(gaps))
+    if not np.allclose(gaps, observed_spacing, rtol=SPACING_RTOL, atol=SPACING_ATOL_MM):
+        raise ValueError("bounded MR grid rejects irregular or missing slice intervals")
+
+    # SpacingBetweenSlices is center-to-center evidence when present. SliceThickness
+    # is deliberately not substituted for it because thickness need not equal pitch.
+    has_spacing = [hasattr(ds, "SpacingBetweenSlices") for ds in datasets]
+    if any(has_spacing) and not all(has_spacing):
+        raise ValueError("bounded MR grid rejects partial SpacingBetweenSlices metadata")
+    if all(has_spacing):
+        try:
+            declared = np.asarray([abs(float(ds.SpacingBetweenSlices)) for ds in datasets])
+        except (TypeError, ValueError, OverflowError) as error:
+            raise ValueError("bounded MR grid has invalid SpacingBetweenSlices metadata") from error
+        if (not np.isfinite(declared).all() or np.any(declared <= SPACING_ATOL_MM)
+                or not np.allclose(declared, observed_spacing, rtol=SPACING_RTOL, atol=SPACING_ATOL_MM)):
+            raise ValueError("bounded MR grid spacing disagrees with declared slice spacing")
+
+    # Exact grids retain the legacy affine, including two-slice research inputs.
+    # An approximate two-slice stack cannot independently establish a stable
+    # full-volume pitch and is therefore rejected rather than fitted.
+    same_plane_terms = (all(np.array_equal(value, reference_iop) for value in orientations[1:])
+                        and all(np.array_equal(value, reference_spacing) for value in pixel_spacings[1:]))
+    if legacy_affine is not None and same_plane_terms:
+        legacy_affine = np.asarray(legacy_affine, dtype=float)
+        if legacy_affine.shape == (4, 4) and np.isfinite(legacy_affine).all():
+            legacy_origins = np.asarray([
+                legacy_affine[:3, 3] + legacy_affine[:3, 2] * z for z in range(count)
+            ])
+            if np.all(np.linalg.norm(positions_array - legacy_origins, axis=1) <= 1e-10):
+                return legacy_affine, None
+    if count < 3:
+        raise ValueError("bounded MR approximation requires at least three complete slices")
+
+    # Regress only the scalar coordinate along the fixed normal. The orthogonal
+    # source-origin component is one shared intercept, never a per-slice vector.
+    indices = np.arange(count, dtype=float)
+    centered_indices = indices - float(indices.mean())
+    if float(np.dot(centered_indices, centered_indices)) <= 0:
+        raise ValueError("bounded MR grid cannot fit a slice interval")
+    projected_mean = float(projected.mean())
+    slice_spacing = float(np.dot(centered_indices, projected - projected_mean)
+                          / np.dot(centered_indices, centered_indices))
+    if not np.isfinite(slice_spacing) or slice_spacing <= SPACING_ATOL_MM:
+        raise ValueError("bounded MR grid fit has invalid slice spacing")
+    projected_origin = projected_mean - slice_spacing * float(indices.mean())
+    inplane_origin = (positions_array - projected[:, None] * normal[None, :]).mean(axis=0)
+    origin = inplane_origin + projected_origin * normal
+
+    affine = np.eye(4, dtype=float)
+    affine[:3, 0] = reference_iop[:3] * reference_spacing[1]
+    affine[:3, 1] = reference_iop[3:] * reference_spacing[0]
+    affine[:3, 2] = normal * slice_spacing
+    affine[:3, 3] = origin
+
+    max_origin_error = 0.0
+    max_corner_error = 0.0
+    worst_error = 0.0
+    worst_sop = ""
+    corner_indices = ((0, 0), (0, columns - 1), (rows - 1, 0), (rows - 1, columns - 1))
+    for z, (ipp, iop, spacing) in enumerate(zip(positions, orientations, pixel_spacings, strict=True)):
+        fitted_ipp = origin + affine[:3, 2] * z
+        origin_error = float(np.linalg.norm(ipp - fitted_ipp))
+        max_origin_error = max(max_origin_error, origin_error)
+        if origin_error > worst_error:
+            worst_error, worst_sop = origin_error, sops[z]
+        for row, column in corner_indices:
+            actual = patient_coordinate(ipp, iop, spacing, row, column)
+            fitted = fitted_ipp + column * affine[:3, 0] + row * affine[:3, 1]
+            corner_error = float(np.linalg.norm(actual - fitted))
+            max_corner_error = max(max_corner_error, corner_error)
+            if corner_error > worst_error:
+                worst_error, worst_sop = corner_error, sops[z]
+
+    if not np.isfinite((max_origin_error, max_corner_error)).all():
+        raise ValueError("bounded MR grid produced nonfinite physical error")
+    if worst_error > POSITION_ATOL_MM:
+        raise ValueError("bounded MR grid full-volume physical error exceeds 0.001 mm")
+
+    from_fingerprint = series_fingerprint(datasets, shape_zyx)
+    if not from_fingerprint:
+        raise ValueError("bounded MR grid cannot fingerprint the original ordered geometry")
+    proof = {
+        "algorithm": BOUNDED_MR_GRID_SCHEMA,
+        "budget_mm": POSITION_ATOL_MM,
+        "slice_count": count,
+        "rows": rows,
+        "columns": columns,
+        "fixed_normal_lps": [float(value) for value in normal],
+        "fitted_origin_lps": [float(value) for value in origin],
+        "slice_spacing_mm": slice_spacing,
+        "max_origin_error_mm": max_origin_error,
+        "max_corner_error_mm": max_corner_error,
+        "max_full_grid_error_mm": worst_error,
+        "worst_sop_instance_uid": worst_sop,
+        "source_geometry_fingerprint": from_fingerprint,
+    }
+    affine.flags.writeable = False
+    return affine, proof

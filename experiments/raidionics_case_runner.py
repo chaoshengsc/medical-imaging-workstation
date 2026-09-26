@@ -250,8 +250,10 @@ def read_intent_source(intent):
                 raise ValueError("decoded source shape/dtype mismatch")
             return dataset
         datasets.append(read_claim(root / item["path"], item, decode))
-    source = SeriesVolume.from_datasets(datasets)
-    rebuilt, key, _ = source_key(source)
+    # This is the explicitly bounded research path. Product callers retain the
+    # default strict grid gate and never inherit this approximation.
+    source = SeriesVolume.from_datasets(datasets, allow_bounded_mr_grid=True)
+    rebuilt, key, _ = source_key(source, allow_bounded_mr_grid=True)
     if len(rebuilt.datasets) != len(value["files"]) or set(str(ds.SOPInstanceUID) for ds in rebuilt.datasets) != {i["sop"] for i in value["files"]}:
         raise ValueError("full source SOP set changed")
     evidence = MRISequenceEvidence(SequenceEvidenceState.CONFIRMED, role["sequence"], role["basis"],
@@ -362,7 +364,7 @@ def mr_transform(dataset):
     return "explicit_identity", pair
 
 
-def source_key(series):
+def source_key(series, *, allow_bounded_mr_grid=False):
     """Unsupervised source rebuild, without routing through another model's gates."""
     import numpy as np
 
@@ -370,7 +372,8 @@ def source_key(series):
     from tumor_model_admission import SourceBinding
     if not isinstance(series, SeriesVolume):
         raise ValueError("SeriesVolume required")
-    rebuilt = SeriesVolume.from_datasets(series.datasets)
+    rebuilt = SeriesVolume.from_datasets(
+        series.datasets, allow_bounded_mr_grid=allow_bounded_mr_grid)
     if (rebuilt.modality != "MR" or rebuilt.affine is None or rebuilt.source_binding is None
             or rebuilt.geometry_binding is None or rebuilt.intensity_unit != "stored"
             or not np.array_equal(rebuilt.volume, series.volume) or not np.array_equal(rebuilt.affine, series.affine)
@@ -402,7 +405,7 @@ def prepare_package(series, evidence, directory, *, intent=None):
     import numpy as np
 
     from tumor_model_admission import qualify_contrast_enhanced_t1
-    source, key, pairs = source_key(series)
+    source, key, pairs = source_key(series, allow_bounded_mr_grid=intent is not None)
     qualification = qualify_contrast_enhanced_t1(evidence, key)
     if not qualification.qualified:
         raise ValueError("T1-CE evidence rejected: " + ",".join(qualification.failed_gates))
@@ -428,6 +431,71 @@ def prepare_package(series, evidence, directory, *, intent=None):
     frozen = FrozenRequest(json_bytes(request))
     write_json(directory / "request.json", request)
     return frozen
+
+
+def _validate_request_geometry(request, source):
+    import numpy as np
+
+    from dicom_geometry import BOUNDED_MR_GRID_SCHEMA, POSITION_ATOL_MM
+
+    geometry = request.get("geometry_binding")
+    if not isinstance(geometry, dict):
+        raise ValueError("frozen patient-space geometry binding is missing")
+    schema = geometry.get("schema")
+    if schema == "dicom-space-v1":
+        if set(geometry) != {"schema", "affine_lps", "fingerprint"}:
+            raise ValueError("legacy geometry binding contains unexpected approximation evidence")
+        fingerprint = geometry.get("fingerprint")
+        if not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None:
+            raise ValueError("legacy geometry fingerprint is invalid")
+        affine = np.asarray(geometry.get("affine_lps"), dtype=float)
+        if (affine.shape != (4, 4) or not np.isfinite(affine).all()
+                or not np.allclose(affine[3], [0, 0, 0, 1], rtol=0.0, atol=1e-12)
+                or abs(float(np.linalg.det(affine[:3, :3]))) < 1e-12):
+            raise ValueError("legacy patient-space affine is invalid")
+        return
+    if schema != "dicom-space-bounded-mr-v1":
+        raise ValueError("unsupported patient-space geometry schema")
+
+    proof = geometry.get("fit_proof")
+    proof_keys = {"algorithm", "budget_mm", "slice_count", "rows", "columns", "fixed_normal_lps",
+                  "fitted_origin_lps", "slice_spacing_mm", "max_origin_error_mm", "max_corner_error_mm",
+                  "max_full_grid_error_mm", "worst_sop_instance_uid", "source_geometry_fingerprint"}
+    shape = request.get("shape_zyx")
+    if ("source_intent" not in request or source.get("modality") != "MR"
+            or not isinstance(proof, dict) or set(proof) != proof_keys
+            or proof.get("algorithm") != BOUNDED_MR_GRID_SCHEMA
+            or proof.get("budget_mm") != POSITION_ATOL_MM
+            or proof.get("slice_count") != shape[0]
+            or proof.get("rows") != shape[1] or proof.get("columns") != shape[2]
+            or proof.get("source_geometry_fingerprint") != geometry.get("fingerprint")
+            or proof.get("worst_sop_instance_uid") not in {frame["sop"] for frame in source["frames"]}):
+        raise ValueError("bounded MR geometry proof/source contract mismatch")
+    errors = []
+    for name in ("max_origin_error_mm", "max_corner_error_mm", "max_full_grid_error_mm"):
+        value = proof.get(name)
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0 or value > POSITION_ATOL_MM:
+            raise ValueError("bounded MR geometry proof exceeds the 0.001 mm budget")
+        errors.append(float(value))
+    if not math.isclose(errors[2], max(errors[:2]), rel_tol=0.0, abs_tol=1e-12):
+        raise ValueError("bounded MR geometry proof error summary is inconsistent")
+    try:
+        normal = np.asarray(proof.get("fixed_normal_lps"), dtype=float)
+        origin = np.asarray(proof.get("fitted_origin_lps"), dtype=float)
+        spacing = proof.get("slice_spacing_mm")
+        affine = np.asarray(geometry.get("affine_lps"), dtype=float)
+    except (TypeError, ValueError) as error:
+        raise ValueError("bounded MR geometry affine/proof is malformed") from error
+    if (normal.shape != (3,) or origin.shape != (3,) or not np.isfinite(normal).all()
+            or not np.isfinite(origin).all()
+            or not math.isclose(float(np.linalg.norm(normal)), 1.0, rel_tol=0.0, abs_tol=1e-10)
+            or type(spacing) not in (int, float) or not math.isfinite(spacing) or spacing <= 0
+            or affine.shape != (4, 4) or not np.isfinite(affine).all()
+            or not np.allclose(affine[3], [0, 0, 0, 1], rtol=0.0, atol=1e-12)
+            or not np.allclose(affine[:3, 2], normal * spacing, rtol=0.0, atol=1e-12)
+            or not np.allclose(affine[:3, 3], origin, rtol=0.0, atol=1e-12)
+            or abs(float(np.linalg.det(affine[:3, :3]))) < 1e-12):
+        raise ValueError("bounded MR geometry affine/proof mismatch")
 
 
 def validate_request(request):
@@ -467,6 +535,7 @@ def validate_request(request):
     payload = {k: v for k, v in source.items() if k != "digest"}
     if digest(payload) != source.get("digest") or source["digest"] != key.source_digest:
         raise ValueError("frozen source binding digest mismatch")
+    _validate_request_geometry(request, source)
     if (source["study_uid"] != key.study_instance_uid or source["series_uid"] != key.series_instance_uid
             or source["shape"] != request["shape_zyx"] or len(source["frames"]) != request["shape_zyx"][0]
             or digest(request["geometry_binding"]) != key.geometry_digest
