@@ -1,9 +1,10 @@
-"""Prepared general Raidionics case contract, FakeSession execution only.
+"""Source-intent Raidionics execution preparation with explicit fake/real modes.
 
 prepare_package is an UNSUPERVISED helper for an already supplied SeriesVolume.
 The supervised path consumes its independently frozen metadata and bounds all
 large input, source parsing, compute, reload and validation work in children.
-No ORT import, weights read, real session factory or real execution CLI exists.
+Real capability requires a complete explicit source intent and mode; this is not
+authorization. Initial prepare_package remains an unsupervised compatibility helper.
 """
 from __future__ import annotations
 
@@ -11,9 +12,11 @@ import argparse
 import ast
 import copy
 import hashlib
+import importlib
 import json
 import math
 import os
+import platform
 import re
 import resource
 import subprocess
@@ -26,7 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).absolute().parents[1]))
 from experiments import raidionics_cpu_patch_probe as control
 
-VERSION = "raidionics-general-case-fake-v1"
+VERSION = "raidionics-general-case-fake-v1"  # Preserved artifact schema; execution/intent fields now select the explicit mode.
 SOURCE_SHA = "18670d7909898b78879e31cd75c963bf5dd879e3"
 SOURCE_ROOT = control.ARTIFACT_ROOT / ("backend-source-" + SOURCE_SHA)
 MAX_VOXELS = 64 * 1024**2
@@ -114,6 +117,251 @@ class FrozenRequest:
         return hashlib.sha256(self.canonical_json).hexdigest()
 
 
+INTENT_VERSION = "raidionics-source-intent-v1"
+REAL_EXECUTION = "explicit-source-intent-real-cpu"
+
+
+def safe_path(path):
+    path = Path(path)
+    if not path.is_absolute() or path.is_symlink() or any(p.is_symlink() for p in path.parents):
+        raise ValueError("absolute nonsymlink path required")
+    return path
+
+
+@dataclass(frozen=True)
+class SourceIntent(FrozenRequest):
+    """Bounded explicit local intent, not patient access or inference authorization.
+
+    Construction checks metadata only. Directory/record/DICOM contents are read
+    exclusively by the monitored prepare/verify stages after GO.
+    """
+    def __post_init__(self):
+        super().__post_init__()
+        value = self.payload
+        if (set(value) != {"version", "root", "files", "study_uid", "series_uid", "role_record", "mode"}
+                or value["version"] != INTENT_VERSION or value["mode"] not in ("fake", "real")
+                or type(value["root"]) is not str or not Path(value["root"]).is_absolute()
+                or any(type(value[k]) is not str or not value[k] for k in ("study_uid", "series_uid"))):
+            raise ValueError("complete explicit source intent required")
+        files = value["files"]
+        if not isinstance(files, list) or not 2 <= len(files) <= 1024:
+            raise ValueError("bounded full inventory required")
+        for item in files:
+            if (not isinstance(item, dict) or set(item) != {"path", "bytes", "sha256", "sop"}
+                    or type(item["path"]) is not str or Path(item["path"]).is_absolute()
+                    or not Path(item["path"]).parts or any(part in (".", "..") for part in item["path"].split("/"))
+                    or type(item["sop"]) is not str or not item["sop"]):
+                raise ValueError("relative inventory path/SOP required")
+            check_file_claim(item, MAX_IMAGE_BYTES)
+        if (len({i["path"] for i in files}) != len(files) or len({i["sop"] for i in files}) != len(files)
+                or sum(i["bytes"] for i in files) > MAX_IMAGE_BYTES):
+            raise ValueError("duplicate or oversized inventory")
+        record = value["role_record"]
+        if not isinstance(record, dict) or set(record) != {"path", "bytes", "sha256"} or not Path(record["path"]).is_absolute():
+            raise ValueError("external role record claim required")
+        check_file_claim(record, MAX_JSON_BYTES)
+        if Path(record["path"]).is_relative_to(Path(value["root"])):
+            raise ValueError("role record must be external to image inventory")
+
+
+def check_file_claim(claim, cap):
+    if (type(claim.get("bytes")) is not int or not 0 < claim["bytes"] <= cap
+            or type(claim.get("sha256")) is not str or re.fullmatch("[0-9a-f]{64}", claim["sha256"]) is None):
+        raise ValueError("bounded byte size and SHA256 claim required")
+
+
+def read_claim(path, claim, decode):
+    """Hash→seek→decode same handle, then hash/fstat/path-change rejection."""
+    path = safe_path(path)
+    with path.open("rb") as stream:
+        before = os.fstat(stream.fileno())
+        if before.st_size != claim["bytes"] or not path.is_file():
+            raise ValueError("source file size mismatch")
+        def measured_hash():
+            result = hashlib.sha256()
+            while block := stream.read(1024**2):
+                result.update(block)
+            return result.hexdigest()
+        if measured_hash() != claim["sha256"]:
+            raise ValueError("source bytes hash mismatch")
+        stream.seek(0)
+        result = decode(stream)
+        stream.seek(0)
+        after_hash = measured_hash()
+        after = os.fstat(stream.fileno())
+        current = safe_path(path).stat()
+        stamp = lambda stat: (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+        if after_hash != claim["sha256"] or stamp(before) != stamp(after) or stamp(current) != stamp(after):
+            raise ValueError("source changed during same-handle read")
+        return result
+
+
+def read_intent_source(intent):
+    """Heavy, strict, sequential source read; call only inside monitored stages."""
+    import pydicom
+
+    from study_data import SeriesVolume, is_supported_classic_image
+    from tumor_model_admission import MRISequenceEvidence, SequenceEvidenceState
+    value = intent.payload
+    root = safe_path(value["root"])
+    actual = set()
+    for directory, dirs, files in os.walk(root, followlinks=False):
+        for name in dirs + files:
+            safe_path(Path(directory) / name)
+        actual.update(str((Path(directory) / name).relative_to(root)) for name in files)
+    if not root.is_dir() or actual != {i["path"] for i in value["files"]}:
+        raise ValueError("full source inventory extra/missing files")
+    role = read_claim(value["role_record"]["path"], value["role_record"], lambda stream: json.load(stream))
+    expected_role = {"state": "confirmed", "sequence": "contrast-enhanced-t1-weighted",
+                     "study_uid": value["study_uid"], "series_uid": value["series_uid"],
+                     "sops": sorted(i["sop"] for i in value["files"]), "inventory_digest": digest(value["files"])}
+    if (not isinstance(role, dict) or set(role) != set(expected_role) | {"basis"}
+            or role.get("basis") not in ("human-reviewed-record", "source-manifest")
+            or any(not control.contract_matches(role.get(k), v) for k, v in expected_role.items())):
+        raise ValueError("external T1-CE role record/source inventory mismatch")
+    datasets = []
+    matrix = None
+    intensity_branch = None
+    for item in value["files"]:
+        def decode(stream, item=item):
+            nonlocal matrix, intensity_branch
+            header = pydicom.dcmread(stream, stop_before_pixels=True)
+            if (not is_supported_classic_image(header) or str(header.Modality) != "MR"
+                    or str(header.StudyInstanceUID) != value["study_uid"] or str(header.SeriesInstanceUID) != value["series_uid"]
+                    or str(header.SOPInstanceUID) != item["sop"]):
+                raise ValueError("complete ClassicMR Study/Series/SOP identity mismatch")
+            dimensions = (int(header.Rows), int(header.Columns))
+            shape_guard([len(value["files"]), *dimensions])
+            if matrix is not None and dimensions != matrix:
+                raise ValueError("mixed source matrices")
+            matrix = dimensions
+            if (int(header.get("SamplesPerPixel", 0)) != 1 or header.get("PhotometricInterpretation") != "MONOCHROME2"
+                    or int(header.get("BitsAllocated", 0)) not in (8, 16, 32)
+                    or int(header.get("PixelRepresentation", -1)) not in (0, 1)):
+                raise ValueError("unsupported bounded stored MR pixel representation")
+            branch, _ = mr_transform(header)
+            if intensity_branch is not None and branch != intensity_branch:
+                raise ValueError("mixed MR intensity branches rejected")
+            intensity_branch = branch
+            stream.seek(0)
+            dataset = pydicom.dcmread(stream)
+            pixels = dataset.pixel_array  # Decode failure rejects the entire intent.
+            if pixels.shape != dimensions or pixels.dtype.kind not in "iu" or pixels.dtype.itemsize > 4:
+                raise ValueError("decoded source shape/dtype mismatch")
+            return dataset
+        datasets.append(read_claim(root / item["path"], item, decode))
+    source = SeriesVolume.from_datasets(datasets)
+    rebuilt, key, _ = source_key(source)
+    if len(rebuilt.datasets) != len(value["files"]) or set(str(ds.SOPInstanceUID) for ds in rebuilt.datasets) != {i["sop"] for i in value["files"]}:
+        raise ValueError("full source SOP set changed")
+    evidence = MRISequenceEvidence(SequenceEvidenceState.CONFIRMED, role["sequence"], role["basis"],
+                                   value["role_record"]["sha256"], key)
+    return rebuilt, evidence
+
+
+def prepare_intent(intent, directory):
+    source, evidence = read_intent_source(intent)
+    preprocessing_bounds(source)
+    return prepare_package(source, evidence, directory, intent=intent)
+
+
+def verify_intent_source(intent, frozen):
+    source, evidence = read_intent_source(intent)
+    preprocessing_bounds(source)
+    expected = frozen.payload
+    if (expected.get("source_intent_digest") != intent.sha256 or expected.get("source_intent") != intent.payload
+            or source.source_binding != expected["source_binding"] or source.geometry_binding != expected["geometry_binding"]
+            or not control.contract_matches(expected["role"], {"state": evidence.state.value, "sequence": evidence.sequence,
+                "basis": evidence.basis, "record_digest": evidence.record_digest, "source_binding": asdict(evidence.source_binding)})):
+        raise ValueError("independent fresh source/role differs from prepared request")
+
+
+def preprocessing_bounds(source):
+    """Qualify actual crop/resample/clip/normalization before assets or session."""
+    import nibabel as nib
+
+    from experiments import raidionics_pipeline_probe as pipeline
+    functions, _ = load_functions()
+    bridge = pipeline.prepare_bridge(source.volume, source.affine, source.source_binding["digest"])
+    preprocess_image(nib.Nifti1Image(bridge["array_xyz"].copy(), bridge["affine_ras"]), functions)
+
+
+def runtime_contract(*, testing=False):
+    import numpy as np
+    return {"onnxruntime": control.ORT_VERSION, "numpy": np.__version__, "python": sys.executable,
+            "platform": sys.platform, "machine": platform.machine(), "providers": ["CPUExecutionProvider"],
+            "options": {"intra_op_num_threads": 1, "inter_op_num_threads": 1, "execution_mode": "ORT_SEQUENTIAL", "fallback_disabled": True},
+            "zip_sha256": ASSET["zip_sha256"], "onnx_sha256": ASSET["onnx_sha256"], "test_injected_ort": testing}
+
+
+_REAL_FACTORY_QUALIFIED = object()
+_ACTIVE_COMPUTE_REQUEST = None
+
+
+@dataclass(frozen=True)
+class RealSessionHandle:
+    """Factory-qualified wrapper prevents ordinary accidental API misuse, not forgery."""
+    session: object
+    runtime: dict
+    _qualification: object = None
+
+
+def create_real_session(frozen, package, directory, *, ort_module=None):
+    """Explicit real capability, not authorization; test injection is never CLI/job supplied.
+
+    Must be invoked under compute GO. Reload/qualify source BEFORE fixed asset
+    staging or lazy ORT import. No alternate paths, providers, version or factory.
+    """
+    if ort_module is None and _ACTIVE_COMPUTE_REQUEST != frozen.sha256:
+        raise ValueError("real factory requires matching monitored compute GO")
+    request, _, _ = load_package(frozen, package)
+    if request.get("execution") != REAL_EXECUTION or request.get("source_intent", {}).get("mode") != "real":
+        raise ValueError("complete explicit real source intent required before factory")
+    intent = SourceIntent(json_bytes(request["source_intent"]))
+    verify_intent_source(intent, frozen)
+    directory = safe_path(Path(directory).absolute())
+    directory.mkdir(exist_ok=False)
+    zip_path = safe_path(control.FIXED_ZIP)
+    model = control.stage_model(zip_path, directory)
+    safe_path(model)
+    ort = importlib.import_module("onnxruntime") if ort_module is None else ort_module
+    if ort.__version__ != control.ORT_VERSION or "CPUExecutionProvider" not in ort.get_available_providers():
+        raise ValueError("fixed ORT version/CPU-only runtime required")
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = options.inter_op_num_threads = 1
+    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    session = ort.InferenceSession(str(model), sess_options=options, providers=["CPUExecutionProvider"])
+    session.disable_fallback()
+    if ort_module is None and (not isinstance(ort.InferenceSession, type) or not isinstance(session, ort.InferenceSession)):
+        raise ValueError("actual ORT session type required")
+    actual_options = session.get_session_options()
+    if (type(actual_options.intra_op_num_threads) is not int or actual_options.intra_op_num_threads != 1
+            or type(actual_options.inter_op_num_threads) is not int or actual_options.inter_op_num_threads != 1
+            or actual_options.execution_mode != ort.ExecutionMode.ORT_SEQUENTIAL):
+        raise ValueError("actual ORT session options mismatch")
+    handle = RealSessionHandle(session, runtime_contract(testing=ort_module is not None), _REAL_FACTORY_QUALIFIED)
+    SessionFacade(handle)  # Metadata/provider validation before any forward.
+    return handle
+
+
+def mr_transform(dataset):
+    """ClassicMR stored values: absence is retained, never synthesized as identity."""
+    if hasattr(dataset, "ModalityLUTSequence") or hasattr(dataset, "RealWorldValueMappingSequence"):
+        raise ValueError("unsupported MR intensity transform")
+    present = [hasattr(dataset, name) for name in ("RescaleSlope", "RescaleIntercept")]
+    if present == [False, False]:
+        return "stored_values_no_encoded_transform", None
+    if present != [True, True]:
+        raise ValueError("partial MR rescale tags rejected")
+    try:
+        pair = [float(dataset.RescaleSlope), float(dataset.RescaleIntercept)]
+    except (TypeError, ValueError) as error:
+        raise ValueError("empty/invalid MR rescale tags rejected") from error
+    if not all(math.isfinite(v) for v in pair) or pair != [1., 0.]:
+        raise ValueError("nonfinite/nonidentity MR rescale rejected")
+    return "explicit_identity", pair
+
+
 def source_key(series):
     """Unsupervised source rebuild, without routing through another model's gates."""
     import numpy as np
@@ -132,16 +380,13 @@ def source_key(series):
     from experiments import raidionics_pipeline_probe as pipeline
     pipeline.validate_affine(rebuilt.affine)
     pairs = []
+    branches = set()
     for ds in rebuilt.datasets:
-        if hasattr(ds, "ModalityLUTSequence") or hasattr(ds, "RealWorldValueMappingSequence"):
-            raise ValueError("unsupported MR intensity transform")
-        try:
-            pair = [float(ds.RescaleSlope), float(ds.RescaleIntercept)]
-        except (AttributeError, TypeError, ValueError) as error:
-            raise ValueError("explicit identity MR rescale required") from error
-        if not np.isfinite(pair).all() or pair != [1., 0.]:
-            raise ValueError("explicit identity MR rescale required")
+        branch, pair = mr_transform(ds)
+        branches.add(branch)
         pairs.append({"sop": str(ds.SOPInstanceUID), "rescale": pair})
+    if len(branches) != 1:
+        raise ValueError("mixed MR intensity branches rejected")
     volume_guard(rebuilt.volume)
     clipped = np.maximum(rebuilt.volume, 0)
     clipped = np.minimum(clipped, np.percentile(clipped, 99.995))
@@ -152,7 +397,7 @@ def source_key(series):
     return rebuilt, key, pairs
 
 
-def prepare_package(series, evidence, directory):
+def prepare_package(series, evidence, directory, *, intent=None):
     """UNSUPERVISED freeze helper; callers must authorize any source they supply."""
     import numpy as np
 
@@ -173,9 +418,13 @@ def prepare_package(series, evidence, directory):
                "shape_zyx": list(array.shape), "dtype": "float32", "affine_lps": source.affine.tolist(),
                "source_binding": source.source_binding, "geometry_binding": source.geometry_binding,
                "binding": asdict(key), "rescale": pairs, "rescale_digest": digest(pairs),
+               "intensity_contract": "explicit_identity" if pairs[0]["rescale"] is not None else "stored_values_no_encoded_transform",
                "role": {"state": evidence.state.value, "sequence": evidence.sequence, "basis": evidence.basis,
                         "record_digest": evidence.record_digest, "source_binding": asdict(key)},
                "array_sha256": hashlib.sha256(array.tobytes()).hexdigest(), "source_file_sha256": file_hash(directory / "source.npy")}
+    if intent is not None:
+        request.update(source_intent=intent.payload, source_intent_digest=intent.sha256,
+                       execution=REAL_EXECUTION if intent.payload["mode"] == "real" else "fake-only-real-disabled")
     frozen = FrozenRequest(json_bytes(request))
     write_json(directory / "request.json", request)
     return frozen
@@ -188,7 +437,17 @@ def validate_request(request):
         SourceBinding,
         qualify_contrast_enhanced_t1,
     )
-    for key, value in (("version", VERSION), ("execution", "fake-only-real-disabled"), ("asset_expectation", ASSET),
+    execution = request.get("execution")
+    if execution not in ("fake-only-real-disabled", REAL_EXECUTION):
+        raise ValueError("unsupported request execution mode")
+    if "source_intent" in request:
+        intent = SourceIntent(json_bytes(request["source_intent"]))
+        if (request.get("source_intent_digest") != intent.sha256 or request["role"]["record_digest"] != intent.payload["role_record"]["sha256"]
+                or (execution == REAL_EXECUTION) != (intent.payload["mode"] == "real")):
+            raise ValueError("source-intent/role/execution binding mismatch")
+    elif execution == REAL_EXECUTION:
+        raise ValueError("explicit source intent required for real mode")
+    for key, value in (("version", VERSION), ("asset_expectation", ASSET),
                        ("config", CONFIG), ("code_sha256", code_hashes()), ("source_commit", SOURCE_SHA), ("dtype", "float32")):
         if not control.contract_matches(request.get(key), value):
             raise ValueError("current frozen request contract mismatch: " + key)
@@ -216,8 +475,9 @@ def validate_request(request):
         raise ValueError("source/geometry/ordered SOP contract mismatch")
     if (digest(request["rescale"]) != request["rescale_digest"]
             or [r["sop"] for r in request["rescale"]] != [f["sop"] for f in source["frames"]]
-            or any(r["rescale"] != [1., 0.] for r in request["rescale"])):
-        raise ValueError("frozen identity MR rescale mismatch")
+            or request.get("intensity_contract") not in ("explicit_identity", "stored_values_no_encoded_transform")
+            or any(not control.contract_matches(r["rescale"], [1., 0.] if request["intensity_contract"] == "explicit_identity" else None) for r in request["rescale"])):
+        raise ValueError("frozen MR stored-value intensity branch mismatch")
 
 
 def load_package(frozen, package):
@@ -296,8 +556,19 @@ class FakeSession:
 
 class SessionFacade:
     def __init__(self, session):
-        if not isinstance(session, FakeSession) or session.kind != "fake":
-            raise ValueError("real sessions/factories disabled in this milestone")
+        if isinstance(session, RealSessionHandle):
+            if session._qualification is not _REAL_FACTORY_QUALIFIED:
+                raise ValueError("real runtime handle must be factory-qualified")
+            if isinstance(session.session, FakeSession) and session.runtime.get("test_injected_ort") is not True:
+                raise ValueError("fake session cannot claim real runtime")
+            self.runtime = session.runtime
+            if not control.contract_matches(self.runtime, runtime_contract(testing=self.runtime.get("test_injected_ort") is True)):
+                raise ValueError("fixed real runtime contract mismatch")
+            session = session.session
+        elif isinstance(session, FakeSession) and session.kind == "fake":
+            self.runtime = None
+        else:
+            raise ValueError("real sessions require explicit qualified handle; fake object required otherwise")
         if session.get_providers() != ["CPUExecutionProvider"]:
             raise ValueError("fixed CPU provider required")
         inputs, outputs = session.get_inputs(), session.get_outputs()
@@ -318,9 +589,13 @@ class SessionFacade:
         array = feeds["input"]
         if not isinstance(array, np.ndarray) or array.shape != (1, 160, 160, 160, 1) or array.dtype != np.float32 or not np.isfinite(array).all():
             raise ValueError("model input float32 batch/patch contract mismatch")
+        if self.session.get_providers() != ["CPUExecutionProvider"]:
+            raise ValueError("provider changed before forward")
         result = self.session.run(["conv3d_36"], {"input": np.ascontiguousarray(array)})
         if not isinstance(result, list) or len(result) != 1:
             raise ValueError("named main output list required")
+        if self.session.get_providers() != ["CPUExecutionProvider"]:
+            raise ValueError("provider changed after forward")
         control.validate_probabilities(result[0])
         self.patch_count += 1
         return result
@@ -359,16 +634,10 @@ def resample_guard(image):
     return shape
 
 
-def compute_candidate(frozen, package, output, session, functions, source_scope):
+def preprocess_image(original, functions):
     import numpy as np
 
     from experiments import raidionics_dicom_io_probe as io
-    request, source, affine = load_package(frozen, package)
-    bridge = io.pipeline.prepare_bridge(source, affine, request["binding"]["source_digest"])
-    output = Path(output)
-    output.mkdir(exist_ok=False)
-    io.save_nifti(output / "input.nii", bridge["array_xyz"], bridge["affine_ras"])
-    original, _ = io.fresh_nifti(output / "input.nii", bridge["array_xyz"].shape, np.float32, bridge["affine_ras"], bridge["array_xyz"])
     foreground, bbox = functions["crop_background_minimum"](original)
     resample_guard(foreground)
     resampled = functions["NibabelResampler"](target_voxel_size=(1, 1, 1), order=1).resample(foreground)
@@ -379,6 +648,23 @@ def compute_candidate(frozen, package, output, session, functions, source_scope)
     normalized = functions["intensity_normalization"](clipped, io.pipeline.config())
     if normalized.dtype != np.float32 or not np.isfinite(normalized).all() or normalized.min() < 0 or normalized.max() > 1:
         raise ValueError("fixed default MRI normalization rejected")
+    return foreground, bbox, resampled, normalized
+
+
+def compute_candidate(frozen, package, output, session, functions, source_scope):
+    import numpy as np
+
+    from experiments import raidionics_dicom_io_probe as io
+    request, source, affine = load_package(frozen, package)
+    bridge = io.pipeline.prepare_bridge(source, affine, request["binding"]["source_digest"])
+    output = Path(output)
+    output.mkdir(exist_ok=False)
+    io.save_nifti(output / "input.nii", bridge["array_xyz"], bridge["affine_ras"])
+    original, _ = io.fresh_nifti(output / "input.nii", bridge["array_xyz"].shape, np.float32, bridge["affine_ras"], bridge["array_xyz"])
+    foreground, bbox, resampled, normalized = preprocess_image(original, functions)
+    is_real = request["execution"] == REAL_EXECUTION
+    if is_real != isinstance(session, RealSessionHandle):
+        raise ValueError("fake/real request and session mismatch")
     facade = SessionFacade(session)
     probabilities = functions["__run_predictions_patch"](normalized[None, ..., None], facade, io.pipeline.config())
     if probabilities.shape != resampled.shape + (2,) or not np.isfinite(probabilities).all() or probabilities.min() < 0 or probabilities.max() > 1:
@@ -398,7 +684,7 @@ def compute_candidate(frozen, package, output, session, functions, source_scope)
         raise ValueError("original source mutated")
     receipt = {"version": VERSION, "request_digest": frozen.sha256, "source_digest": request["binding"]["source_digest"],
                "geometry_digest": request["binding"]["geometry_digest"], "role_digest": digest(request["role"]),
-               "asset_expectation": ASSET, "config": CONFIG, "source_scope": source_scope,
+               "asset_expectation": ASSET, "config": CONFIG, "source_scope": source_scope, "intensity_contract": request["intensity_contract"],
                "input_nifti_sha256": file_hash(output / "input.nii"), "candidate_sha256": file_hash(output / "candidate.nii"),
                "patch_count": facade.patch_count, "mode": "fake-only", "real_session_count": 0, "real_forward_count": 0,
                "omitted": ["full run_pre_processing/extract_foreground orchestration (MR minimum dispatcher statically reviewed, not executed)", "full run_predictions/session/TTA/ensembling",
@@ -406,6 +692,11 @@ def compute_candidate(frozen, package, output, session, functions, source_scope)
                "input_category": "literal pinned Volume predicate on validated stored values; SimpleITK file loader omitted",
                "foreground_dispatch_static_sha256": "3df6c5a52ea41a6369215e1f023fcd88eb2fd5502c2cf0bc88231cc0fcae24dc",
                "reconstruction": "actual pinned reconstruct_post_predictions + CPU __cut_predictions; explicit frozen runtime choices"}
+    if is_real:
+        receipt.update(mode="real", real_session_count=1, real_forward_count=facade.patch_count, runtime=facade.runtime)
+        receipt["omitted"].remove("actual model assets/runtime")
+        if facade.runtime["test_injected_ort"]:
+            receipt["omitted"].append("actual assets/runtime unproven: mocked ORT contract invocation")
     write_json(output / "receipt.json", receipt)
     return receipt
 
@@ -422,8 +713,12 @@ def validate_candidate(frozen, package, output, expected_receipt, source_scope):
         raise ValueError("stale or tampered candidate receipt")
     fields = {"version": VERSION, "request_digest": frozen.sha256, "source_digest": request["binding"]["source_digest"],
               "geometry_digest": request["binding"]["geometry_digest"], "role_digest": digest(request["role"]),
-              "asset_expectation": ASSET, "config": CONFIG, "source_scope": source_scope,
+              "asset_expectation": ASSET, "config": CONFIG, "source_scope": source_scope, "intensity_contract": request["intensity_contract"],
               "mode": "fake-only", "real_session_count": 0, "real_forward_count": 0}
+    if request["execution"] == REAL_EXECUTION:
+        fields.update(mode="real", real_session_count=1, real_forward_count=receipt.get("patch_count"), runtime=runtime_contract())
+    elif "runtime" in receipt:
+        raise ValueError("fake receipt contains real runtime")
     for key, value in fields.items():
         if not control.contract_matches(receipt.get(key), value):
             raise ValueError("independent candidate contract mismatch: " + key)
@@ -446,71 +741,133 @@ def validate_candidate(frozen, package, output, expected_receipt, source_scope):
 def receipt_base(job, path):
     return {"version": VERSION, "stage": job["stage"], "nonce": job["nonce"], "pid": os.getpid(),
             "pgid": os.getpgrp(), "python": sys.executable, "job_sha256": file_hash(path),
-            "request_digest": digest(job["request"]), "code_sha256": job["code_sha256"],
+            "request_digest": digest(job.get("request", job.get("intent"))), "code_sha256": job["code_sha256"],
             "real_session_count": 0, "real_forward_count": 0}
 
 
 def check_receipt(result, job, pid, job_hash):
-    expected = {"version": VERSION, "stage": job["stage"], "nonce": job["nonce"], "pid": pid,
+    stage = job["stage"]
+    intent = job.get("intent")
+    real = intent is not None and intent["mode"] == "real"
+    expected = {"version": VERSION, "stage": stage, "nonce": job["nonce"], "pid": pid,
                 "pgid": pid, "python": job["python"], "job_sha256": job_hash,
-                "request_digest": digest(job["request"]), "code_sha256": job["code_sha256"],
-                "real_session_count": 0, "real_forward_count": 0,
-                "status": "computed_fake_only" if job["stage"] == "compute" else "verified_fake_only"}
-    if set(result) != set(expected) | {"candidate"}:
-        raise ValueError("incomplete stage receipt")
+                "request_digest": digest(job.get("request", intent)), "code_sha256": job["code_sha256"],
+                "real_session_count": 1 if real and stage == "compute" else 0,
+                "real_forward_count": 0,
+                "status": "prepared_source" if stage == "prepare" else ("computed_real" if real else "computed_fake_only") if stage == "compute" else "verified_real" if real else "verified_fake_only"}
+    if stage == "prepare":
+        keys = {"prepared_request", "prepared_file_sha256", "source_file_sha256"}
+        if set(result) != set(expected) | keys:
+            raise ValueError("incomplete prepare receipt")
+        frozen = FrozenRequest(json_bytes(result["prepared_request"]))
+        prepared = frozen.payload
+        for key, value in (("source_intent", intent), ("source_intent_digest", digest(intent)), ("code_sha256", job["code_sha256"]),
+                           ("config", CONFIG), ("asset_expectation", ASSET),
+                           ("execution", REAL_EXECUTION if real else "fake-only-real-disabled")):
+            if not control.contract_matches(prepared.get(key), value):
+                raise ValueError("independent prepared request mismatch: " + key)
+        for key in ("prepared_file_sha256", "source_file_sha256"):
+            if type(result[key]) is not str or re.fullmatch("[0-9a-f]{64}", result[key]) is None:
+                raise ValueError("prepare file digest missing")
+        if (result["prepared_file_sha256"] != frozen.sha256 or prepared.get("source_file_sha256") != result["source_file_sha256"]
+                or prepared["role"]["record_digest"] != intent["role_record"]["sha256"]):
+            raise ValueError("prepare independent file/role binding mismatch")
+    else:
+        if set(result) != set(expected) | {"candidate"}:
+            raise ValueError("incomplete stage receipt")
+        candidate = result["candidate"]
+        hashes = {"request_digest", "input_nifti_sha256", "candidate_sha256", "receipt_sha256", "source_scope"}
+        extras = {"patch_count", "runtime", "producer_session_count", "producer_forward_count"} if intent is not None else set()
+        if not isinstance(candidate, dict) or set(candidate) != hashes | extras:
+            raise ValueError("incomplete candidate receipt")
+        if any(type(candidate[k]) is not str or re.fullmatch("[0-9a-f]{64}", candidate[k]) is None for k in hashes):
+            raise ValueError("candidate receipt requires strict SHA256 fields")
+        if candidate["request_digest"] != expected["request_digest"]:
+            raise ValueError("candidate request mismatch")
+        if intent is not None:
+            if type(candidate["patch_count"]) is not int or candidate["patch_count"] < 1:
+                raise ValueError("candidate patch count invalid")
+            if (type(candidate["producer_session_count"]) is not int or candidate["producer_session_count"] != int(real)
+                    or type(candidate["producer_forward_count"]) is not int
+                    or candidate["producer_forward_count"] != (candidate["patch_count"] if real else 0)
+                    or (real and (not isinstance(candidate["runtime"], dict) or candidate["runtime"].get("test_injected_ort") is not False))
+                    or (not real and candidate["runtime"] is not None)):
+                raise ValueError("producer mode/runtime/session/forward mismatch")
+            if real and stage == "compute":
+                expected["real_forward_count"] = candidate["patch_count"]
     for key, value in expected.items():
-        if not control.contract_matches(result[key], value):
+        if not control.contract_matches(result.get(key), value):
             raise ValueError("stage receipt mismatch: " + key)
-    candidate = result["candidate"]
-    if not isinstance(candidate, dict) or set(candidate) != {"request_digest", "input_nifti_sha256", "candidate_sha256", "receipt_sha256", "source_scope"}:
-        raise ValueError("incomplete candidate receipt")
-    if any(type(value) is not str or re.fullmatch("[0-9a-f]{64}", value) is None for value in candidate.values()):
-        raise ValueError("candidate receipt requires strict SHA256 fields")
-    if candidate["request_digest"] != expected["request_digest"]:
-        raise ValueError("candidate request mismatch")
 
 
 def worker(path):
+    global _ACTIVE_COMPUTE_REQUEST
     path = Path(path).absolute()
     root = path.parent
     try:
         job = read_json(path)
         stage, nonce = job.get("stage"), job.get("nonce")
-        if (stage not in ("compute", "verify") or type(nonce) is not str or not re.fullmatch("[0-9a-f]{32}", nonce)
+        if (stage not in ("prepare", "compute", "verify") or type(nonce) is not str or not re.fullmatch("[0-9a-f]{32}", nonce)
                 or path.name != stage + "-job.json" or job.get("output") != str(root / "output")):
             raise ValueError("invalid basic stage/nonce/path")
         ready = {"nonce": nonce, "pid": os.getpid(), "pgid": os.getpgrp(), "stage": stage}
         write_json(root / (stage + "-ready.json"), ready)
         if sys.stdin.readline() != "GO " + nonce + "\n":
             raise ValueError("missing nonce-bound GO")
+        intent = SourceIntent(json_bytes(job["intent"])) if "intent" in job else None
+        real = intent is not None and intent.payload["mode"] == "real"
         if (job["python"] != sys.executable or job["code_sha256"] != code_hashes()
-                or any(os.environ.get(k) != v for k, v in THREAD_ENV.items()) or job.get("mode") != "fake-only"):
-            raise ValueError("current code/environment/fake-mode mismatch")
-        frozen = FrozenRequest(json_bytes(job["request"]))
+                or any(os.environ.get(k) != v for k, v in THREAD_ENV.items())
+                or job.get("mode") != ("real" if real else "fake-only")
+                or (intent is not None and job.get("package") != str(root / "package"))):
+            raise ValueError("current code/environment/explicit mode mismatch")
         write_json(root / (stage + "-started.json"), ready)
-        functions, scope = load_functions()
-        output = Path(job["output"])
-        if stage == "compute":
-            compute_candidate(frozen, job["package"], output, FakeSession(), functions, scope)
-        else:
-            expected = job["expected_candidate"]
-            if file_hash(output / "receipt.json", MAX_JSON_BYTES) != expected["receipt_sha256"]:
-                raise ValueError("producer candidate receipt changed")
-            receipt = read_json(output / "receipt.json")
-            validate_candidate(frozen, job["package"], output, receipt, scope)
-        receipt = read_json(output / "receipt.json")
-        candidate = {"request_digest": frozen.sha256, "input_nifti_sha256": file_hash(output / "input.nii"),
-                     "candidate_sha256": file_hash(output / "candidate.nii"),
-                     "receipt_sha256": file_hash(output / "receipt.json", MAX_JSON_BYTES), "source_scope": scope}
-        if stage == "verify" and not control.contract_matches(candidate, job["expected_candidate"]):
-            raise ValueError("independent observed candidate differs from producer snapshot")
         result = receipt_base(job, path)
-        result.update(status="computed_fake_only" if stage == "compute" else "verified_fake_only", candidate=candidate)
+        if stage == "prepare":
+            if intent is None:
+                raise ValueError("prepare requires explicit source intent")
+            frozen = prepare_intent(intent, job["package"])
+            result.update(status="prepared_source", prepared_request=frozen.payload,
+                          prepared_file_sha256=file_hash(Path(job["package"]) / "request.json", MAX_JSON_BYTES),
+                          source_file_sha256=file_hash(Path(job["package"]) / "source.npy"))
+        else:
+            frozen = FrozenRequest(json_bytes(job["request"]))
+            if intent is not None and (frozen.payload.get("source_intent") != intent.payload
+                                      or frozen.payload.get("source_intent_digest") != intent.sha256):
+                raise ValueError("prepared request and independent intent mismatch")
+            functions, scope = load_functions()
+            output = Path(job["output"])
+            if stage == "compute":
+                _ACTIVE_COMPUTE_REQUEST = frozen.sha256 if real else None
+                session = create_real_session(frozen, job["package"], root / "model") if real else FakeSession()
+                compute_candidate(frozen, job["package"], output, session, functions, scope)
+            else:
+                expected = job["expected_candidate"]
+                if file_hash(output / "receipt.json", MAX_JSON_BYTES) != expected["receipt_sha256"]:
+                    raise ValueError("producer candidate receipt changed")
+                if intent is not None:
+                    verify_intent_source(intent, frozen)
+                receipt = read_json(output / "receipt.json")
+                validate_candidate(frozen, job["package"], output, receipt, scope)
+            receipt = read_json(output / "receipt.json")
+            candidate = {"request_digest": frozen.sha256, "input_nifti_sha256": file_hash(output / "input.nii"),
+                         "candidate_sha256": file_hash(output / "candidate.nii"),
+                         "receipt_sha256": file_hash(output / "receipt.json", MAX_JSON_BYTES), "source_scope": scope}
+            if intent is not None:
+                candidate.update(patch_count=receipt["patch_count"], runtime=receipt.get("runtime"),
+                                 producer_session_count=receipt["real_session_count"], producer_forward_count=receipt["real_forward_count"])
+            if stage == "verify" and not control.contract_matches(candidate, job["expected_candidate"]):
+                raise ValueError("independent observed candidate differs from producer snapshot")
+            result.update(status=("computed_real" if real else "computed_fake_only") if stage == "compute" else "verified_real" if real else "verified_fake_only", candidate=candidate)
+            if real and stage == "compute":
+                result.update(real_session_count=1, real_forward_count=receipt["patch_count"])
         write_json(root / (stage + "-result.json"), result)
         return 0
     except Exception as error:
         print(json.dumps({"error": str(error)}))
         return 2
+    finally:
+        _ACTIVE_COMPUTE_REQUEST = None
 
 
 def limit_child_files():
@@ -619,14 +976,16 @@ def supervised_stage(job, job_path, *, python, deadline, start, rss_limit, inter
 
 
 
-def supervise_fake(frozen, package, run_dir, *, python="/opt/miniconda3/envs/dicom_gui/bin/python", timeout=900.,
+def _supervise(frozen, package, run_dir, *, python="/opt/miniconda3/envs/dicom_gui/bin/python", timeout=900.,
                    rss_limit=16 * 1024**3, interval=.5, sampler=control.sample_rss, command_factory=None):
-    """Supervised fake preparation only; parent handles bounded request/receipt JSON.
+    """Shared supervision; parent handles only bounded intent/request/receipt JSON.
 
     Source reload, hashing, scientific preparation and independent validation run
     after GO in separate watched groups under one total budget. Test injections
     are library-only; no external worker or real execution CLI fallback exists.
     """
+    intent_path = isinstance(frozen, SourceIntent)
+    real = intent_path and frozen.payload["mode"] == "real"
     if (not isinstance(frozen, FrozenRequest) or type(timeout) not in (int, float) or not 0 < timeout <= 900
             or type(rss_limit) is not int or not 0 < rss_limit <= 16 * 1024**3
             or type(interval) not in (int, float) or not 0 < interval <= .5):
@@ -638,18 +997,19 @@ def supervise_fake(frozen, package, run_dir, *, python="/opt/miniconda3/envs/dic
     root.mkdir(exist_ok=False)
     start = time.monotonic()
     deadline = start + timeout
-    job = {"stage": "compute", "nonce": uuid.uuid4().hex, "python": python, "mode": "fake-only",
-           "package": str(Path(package).absolute()), "output": str(root / "output"),
-           "request": frozen.payload, "code_sha256": code_hashes()}
+    job = {"stage": "prepare" if intent_path else "compute", "nonce": uuid.uuid4().hex, "python": python, "mode": "real" if real else "fake-only",
+           "package": str(root / "package") if intent_path else str(Path(package).absolute()), "output": str(root / "output"),
+           "intent" if intent_path else "request": frozen.payload, "code_sha256": code_hashes()}
     summary = {"version": VERSION, "status": "blocked", "stages": [], "attempt_count": 1,
                "request_digest": frozen.sha256, "timeout_seconds": timeout, "rss_stop_line_bytes": rss_limit,
                "rss_is_sampled_not_hard_cap": True, "log_file_limit_bytes": MAX_IMAGE_BYTES,
                "monitor_kind": "real_ps_group_rss" if sampler is control.sample_rss else "injected_test_sampler",
-               "limitations": ["fake only; no weights/session/real forward", "technical consistency is not model quality or authenticated execution",
+               "mode": "real" if real else "fake",
+               "limitations": ["explicit capability is not user authorization; technical result needs review", "technical consistency is not model quality or authenticated execution",
                                "RSS samples miss transient peaks; supervisor crash/SIGKILL has no external cleanup watchdog"]}
     with control.scoped_cancel_signals():
         try:
-            for stage in ("compute", "verify"):
+            for stage in (("prepare", "compute", "verify") if intent_path else ("compute", "verify")):
                 job = dict(job, stage=stage)
                 path = root / (stage + "-job.json")
                 write_json(path, job)
@@ -659,12 +1019,15 @@ def supervise_fake(frozen, package, run_dir, *, python="/opt/miniconda3/envs/dic
                 if result["status"] != "stage_accepted":
                     summary.update(status=result["status"], error=result.get("error"))
                     break
-                if stage == "compute":
+                if stage == "prepare":
+                    job["request"] = copy.deepcopy(result["receipt"]["prepared_request"])
+                    summary["prepared_request_digest"] = digest(job["request"])
+                elif stage == "compute":
                     job["expected_candidate"] = copy.deepcopy(result["receipt"]["candidate"])
                 elif not control.contract_matches(result["receipt"]["candidate"], job["expected_candidate"]):
                     summary.update(status="runtime_failure", error="verified candidate differs from independent producer snapshot")
                 else:
-                    summary["status"] = SUCCESS
+                    summary["status"] = "accepted_general_real_technical_only" if real else SUCCESS
         except KeyboardInterrupt:
             summary.update(status="cancelled", error="supervisor cancelled between stages")
         except Exception as error:
@@ -672,19 +1035,45 @@ def supervise_fake(frozen, package, run_dir, *, python="/opt/miniconda3/envs/dic
     if time.monotonic() >= deadline:
         summary.update(status="time_out", error="shared deadline reached including validation/cleanup")
     summary["full_wall_seconds"] = time.monotonic() - start
-    summary["overall_accepted"] = summary["status"] == SUCCESS
+    summary["overall_accepted"] = summary["status"] == ("accepted_general_real_technical_only" if real else SUCCESS)
     write_json(root / "supervisor.json", summary)
     return summary
+
+
+def supervise_fake(frozen, package, run_dir, **options):
+    """Compatible two-stage fake-only helper; initial freeze is unsupervised."""
+    if isinstance(frozen, SourceIntent) or frozen.payload.get("execution") != "fake-only-real-disabled":
+        raise ValueError("legacy helper accepts frozen fake package only")
+    return _supervise(frozen, package, run_dir, **options)
+
+
+def supervise_source_intent(intent, run_dir, *, mode="fake", **options):
+    """Three monitored stages, no retry; complete intent/mode is not authorization."""
+    if not isinstance(intent, SourceIntent) or mode not in ("fake", "real") or mode != intent.payload["mode"]:
+        raise ValueError("complete intent and matching explicit mode required")
+    return _supervise(intent, None, run_dir, **options)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hidden-worker", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--real", action="store_true", help="disabled boundary; never creates a real session")
+    parser.add_argument("--real", action="store_true", help="insufficient alone; explicit source intent/mode required")
+    parser.add_argument("--source-intent", type=Path)
+    parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--mode", choices=("fake", "real"), default="fake")
     args = parser.parse_args(argv)
-    if args.hidden_worker and not args.real:
+    if args.hidden_worker and not args.real and not args.source_intent:
         return worker(args.hidden_worker)
-    print(json.dumps({"status": "blocked", "error": "real execution disabled; fake preparation is library-only", "real_session_count": 0}))
+    if args.source_intent and args.run_dir and not args.real and not args.hidden_worker:
+        try:
+            intent = SourceIntent(json_bytes(read_json(args.source_intent)))
+            result = supervise_source_intent(intent, args.run_dir, mode=args.mode)
+            print(json.dumps({"status": result["status"], "overall_accepted": result["overall_accepted"]}))
+            return 0 if result["overall_accepted"] else 2
+        except Exception as error:
+            print(json.dumps({"status": "blocked", "error": str(error)}))
+            return 2
+    print(json.dumps({"status": "blocked", "error": "real execution disabled without complete explicit source intent/mode", "real_session_count": 0}))
     return 2
 
 

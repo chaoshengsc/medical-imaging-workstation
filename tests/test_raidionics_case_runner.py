@@ -43,7 +43,11 @@ def evidence(source):
 def analytic_functions():
     """Explicit cache-independent test substitutes, not upstream execution proof."""
     def crop(image):
-        return image, [0, 0, 0, *image.shape]
+        data = image.get_fdata()
+        points = np.argwhere(data > 0)
+        minimum, maximum = points.min(axis=0), points.max(axis=0) + 1
+        slices = tuple(slice(a, b) for a, b in zip(minimum, maximum, strict=True))
+        return nib.Nifti1Image(data[slices].copy(), image.affine), [*minimum, *maximum]
     class Resampler:
         def __init__(self, **kwargs):
             pass
@@ -244,6 +248,277 @@ class GeneralCaseTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             probe.supervise_fake(self.frozen, self.package, sentinel)
         self.assertEqual((sentinel / "supervisor.json").read_bytes(), b"previous")
+
+
+
+
+def source_intent(root, *, mode="fake", missing_rescale=False, solid=False, partial_rescale=False):
+    """Write only newly generated ClassicMR files and an external test declaration."""
+    import pydicom
+    from pydicom.dataset import FileDataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian
+    root.mkdir()
+    generated = series()
+    inventory = []
+    for index, source in enumerate(generated.datasets[::-1]):
+        path = root / (f"scrambled-{index}.dcm")
+        meta = FileMetaDataset()
+        meta.MediaStorageSOPClassUID = MRImageStorage
+        meta.MediaStorageSOPInstanceUID = source.SOPInstanceUID
+        meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        dataset = FileDataset(str(path), {}, file_meta=meta, preamble=b"\0" * 128)
+        for key in ("SOPClassUID", "Modality", "StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID", "InstanceNumber",
+                    "ImageOrientationPatient", "ImagePositionPatient", "PixelSpacing", "Rows", "Columns", "RescaleSlope", "RescaleIntercept"):
+            if (missing_rescale and key in ("RescaleSlope", "RescaleIntercept")) or (partial_rescale and key == "RescaleIntercept"):
+                continue
+            setattr(dataset, key, list(getattr(source, key)) if key in ("ImageOrientationPatient", "ImagePositionPatient", "PixelSpacing") else getattr(source, key))
+        dataset.SamplesPerPixel = 1
+        dataset.PhotometricInterpretation = "MONOCHROME2"
+        dataset.BitsAllocated = dataset.BitsStored = 16
+        dataset.HighBit = 15
+        dataset.PixelRepresentation = 1
+        raw = source.pixel_array
+        if solid:
+            raw = np.zeros_like(raw)
+            if index in (1, 2, 3): raw[2:5, 3:6] = 1000
+        dataset.PixelData = raw.tobytes()
+        pydicom.dcmwrite(path, dataset, enforce_file_format=True)
+        inventory.append({"path": path.name, "bytes": path.stat().st_size, "sha256": probe.file_hash(path), "sop": str(source.SOPInstanceUID)})
+    role = {"state": "confirmed", "sequence": "contrast-enhanced-t1-weighted", "basis": "source-manifest",
+            "study_uid": generated.study_uid, "series_uid": generated.series_uid,
+            "sops": sorted(i["sop"] for i in inventory), "inventory_digest": probe.digest(inventory)}
+    record = root.parent / (root.name + "-role.json")
+    probe.write_json(record, role)
+    return probe.SourceIntent(probe.json_bytes({"version": probe.INTENT_VERSION, "root": str(root), "files": inventory,
+                                               "study_uid": generated.study_uid, "series_uid": generated.series_uid,
+                                               "role_record": {"path": str(record), "bytes": record.stat().st_size, "sha256": probe.file_hash(record)}, "mode": mode}))
+
+
+def analytic_worker(stage, path):
+    script = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[2])
+from experiments import raidionics_case_runner as p
+def functions():
+ from tests.test_raidionics_case_runner import analytic_functions
+ return analytic_functions(), 'd'*64
+p.load_functions=functions
+raise SystemExit(p.worker(Path(sys.argv[1])))
+"""
+    return [PYTHON, "-c", script, str(path), str(Path(probe.__file__).parents[1])]
+
+
+class SourceIntentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(dir="/private/tmp")
+        self.root = Path(self.temp.name)
+        self.intent = source_intent(self.root / "dicom")
+        self.functions_patch = patch.object(probe, "load_functions", return_value=(analytic_functions(), "d" * 64))
+        self.functions_patch.start()
+
+    def tearDown(self):
+        self.functions_patch.stop()
+        self.temp.cleanup()
+
+    def test_full_inventory_external_role_and_fresh_verification_reject_tampering(self):
+        package = self.root / "package"
+        frozen = probe.prepare_intent(self.intent, package)
+        probe.verify_intent_source(self.intent, frozen)
+        bad_role = frozen.payload
+        bad_role["role"]["basis"] = "human-reviewed-record"
+        with self.assertRaisesRegex(ValueError, "fresh source/role"):
+            probe.verify_intent_source(self.intent, probe.FrozenRequest(probe.json_bytes(bad_role)))
+        self.assertEqual(frozen.payload["shape_zyx"], [5, 7, 9])
+        self.assertEqual(frozen.payload["source_intent_digest"], self.intent.sha256)
+        absent = source_intent(self.root / "absent-rescale", missing_rescale=True)
+        absent_frozen = probe.prepare_intent(absent, self.root / "absent-package")
+        self.assertEqual(absent_frozen.payload["intensity_contract"], "stored_values_no_encoded_transform")
+        self.assertTrue(all(r["rescale"] is None for r in absent_frozen.payload["rescale"]))
+        probe.verify_intent_source(absent, absent_frozen)
+        bad = absent_frozen.payload
+        bad["intensity_contract"] = "explicit_identity"
+        with self.assertRaisesRegex(ValueError, "intensity branch"):
+            probe.validate_request(bad)
+        mixed = self.intent_source()
+        delattr(mixed.datasets[0], "RescaleSlope")
+        delattr(mixed.datasets[0], "RescaleIntercept")
+        with self.assertRaisesRegex(ValueError, "mixed MR intensity"):
+            probe.source_key(mixed)
+        for pair in (("", 0), (float("nan"), 0), (2, 0)):
+            with self.subTest(pair=pair), self.assertRaises(ValueError):
+                probe.mr_transform(SimpleNamespace(RescaleSlope=pair[0], RescaleIntercept=pair[1]))
+        for invalid in ("mode", "duplicate", "traversal"):
+            value = self.intent.payload
+            if invalid == "mode": value["mode"] = "automatic"
+            elif invalid == "duplicate": value["files"][1]["sop"] = value["files"][0]["sop"]
+            else: value["files"][0]["path"] = "../outside.dcm"
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                probe.SourceIntent(probe.json_bytes(value))
+        with self.assertRaisesRegex(ValueError, "explicit mode"):
+            probe.supervise_source_intent(probe.SourceIntent(probe.json_bytes(dict(self.intent.payload, mode="real"))), self.root / "never")
+        extra = self.root / "dicom" / "unexpected"
+        extra.write_bytes(b"extra")
+        with self.assertRaisesRegex(ValueError, "extra/missing"):
+            probe.verify_intent_source(self.intent, frozen)
+        extra.unlink()
+        path = self.root / "dicom" / self.intent.payload["files"][0]["path"]
+        original = path.read_bytes()
+        path.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+        with self.assertRaisesRegex(ValueError, "bytes hash"):
+            probe.verify_intent_source(self.intent, frozen)
+        path.write_bytes(original)
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "extra/missing"):
+            probe.verify_intent_source(self.intent, frozen)
+
+    def test_role_body_and_same_handle_changes_fail_before_prepare_freeze(self):
+        value = self.intent.payload
+        record = Path(value["role_record"]["path"])
+        role = probe.read_json(record)
+        role["sops"].pop()
+        record.write_bytes(probe.json_bytes(role))
+        value["role_record"].update(bytes=record.stat().st_size, sha256=probe.file_hash(record))
+        with self.assertRaisesRegex(ValueError, "external T1-CE"):
+            probe.prepare_intent(probe.SourceIntent(probe.json_bytes(value)), self.root / "bad")
+        self.assertFalse((self.root / "bad").exists())
+        path = self.root / "mutable"
+        path.write_bytes(b"original")
+        claim = {"bytes": 8, "sha256": probe.file_hash(path)}
+        def mutate(stream):
+            path.write_bytes(b"changed!")
+            return stream.read()
+        with self.assertRaisesRegex(ValueError, "changed during"):
+            probe.read_claim(path, claim, mutate)
+        link = self.root / "link"
+        link.symlink_to(path)
+        with self.assertRaisesRegex(ValueError, "nonsymlink"):
+            probe.read_claim(link, claim, lambda stream: stream.read())
+
+    def test_generated_three_stage_workers_and_prepare_failure_never_compute(self):
+        # Real subprocesses; RSS/cleanup are explicitly test injected in sandbox.
+        def cleanup(process, grace):
+            if process.poll() is None: process.kill()
+            process.wait()
+            return {"process_group_absent": True, "leader_reaped": True}
+        with patch.object(probe.control, "cleanup_group", side_effect=cleanup):
+            report = probe.supervise_source_intent(self.intent, self.root / "run", sampler=lambda *args: 1, timeout=30, command_factory=analytic_worker)
+            self.assertTrue(report["overall_accepted"], report)
+            self.assertEqual([s["stage"] for s in report["stages"]], ["prepare", "compute", "verify"])
+            self.assertTrue(all(s["go_sent"] for s in report["stages"]))
+            self.assertTrue(all(s["receipt"]["real_session_count"] == 0 for s in report["stages"]))
+            job = probe.read_json(self.root / "run" / "compute-job.json")
+            result = probe.read_json(self.root / "run" / "compute-result.json")
+            for field in ("runtime", "producer_session_count", "producer_forward_count"):
+                bad_receipt = copy.deepcopy(result)
+                bad_receipt["candidate"][field] = {"test_injected_ort": False} if field == "runtime" else 1
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, "mode/runtime"):
+                    probe.check_receipt(bad_receipt, job, result["pid"], probe.file_hash(self.root / "run" / "compute-job.json"))
+            prepare_job = probe.read_json(self.root / "run" / "prepare-job.json")
+            prepared_result = probe.read_json(self.root / "run" / "prepare-result.json")
+            bad_receipt = copy.deepcopy(prepared_result)
+            bad_receipt["prepared_request"]["role"]["record_digest"] = "f" * 64
+            with self.assertRaisesRegex(ValueError, "binding mismatch"):
+                probe.check_receipt(bad_receipt, prepare_job, prepared_result["pid"], probe.file_hash(self.root / "run" / "prepare-job.json"))
+            bad = source_intent(self.root / "partial-rescale", partial_rescale=True)
+            report = probe.supervise_source_intent(bad, self.root / "rejected", sampler=lambda *args: 1, timeout=30, command_factory=analytic_worker)
+            self.assertFalse(report["overall_accepted"])
+            self.assertEqual(len(report["stages"]), 1)
+            self.assertFalse((self.root / "rejected" / "compute-job.json").exists())
+            self.assertIn("partial MR rescale", (self.root / "rejected" / "prepare-stdout.log").read_text())
+
+    def test_shared_budget_cancel_and_monitor_failure_stop_at_prepare(self):
+        def cleanup(process, grace):
+            if process.poll() is None: process.kill()
+            process.wait()
+            return {"process_group_absent": True, "leader_reaped": True}
+        hang = lambda stage, path: [PYTHON, "-c", "import time;time.sleep(10)"]
+        def cancel(*args):
+            raise KeyboardInterrupt()
+        def failed(*args):
+            raise RuntimeError("missing monitor")
+        with patch.object(probe.control, "cleanup_group", side_effect=cleanup):
+            for label, sampler, expected in (("timeout", lambda *args: 1, "time_out"), ("cancel", cancel, "cancelled"), ("monitor", failed, "blocked"), ("rss", lambda *args: 16 * 1024**3, "resource_limited")):
+                report = probe.supervise_source_intent(self.intent, self.root / label, timeout=.1, sampler=sampler, command_factory=hang)
+                self.assertEqual(report["status"], expected, report)
+                self.assertEqual(len(report["stages"]), 1)
+                self.assertFalse(report["overall_accepted"])
+            def after_go(*args):
+                if (self.root / "after-go" / "prepare-started.json").exists():
+                    raise RuntimeError("monitor lost after GO")
+                return 1
+            report = probe.supervise_source_intent(self.intent, self.root / "after-go", timeout=30, interval=.005, sampler=after_go, command_factory=analytic_worker)
+            self.assertEqual(report["status"], "blocked", report)
+            self.assertTrue(report["stages"][0]["go_sent"])
+            def after_prepare(stage, path):
+                return analytic_worker(stage, path) if stage == "prepare" else hang(stage, path)
+            report = probe.supervise_source_intent(self.intent, self.root / "shared", timeout=1.5, sampler=lambda *args: 1, command_factory=after_prepare)
+            self.assertEqual(report["status"], "time_out", report)
+            self.assertEqual([s["stage"] for s in report["stages"]], ["prepare", "compute"])
+            self.assertLess(report["full_wall_seconds"], 2.)
+
+    def test_mock_ort_factory_policy_named_output_and_provider_runtime_guards(self):
+        value = self.intent.payload
+        value["mode"] = "real"
+        intent = probe.SourceIntent(probe.json_bytes(value))
+        package = self.root / "package"
+        frozen = probe.prepare_intent(intent, package)
+        calls = []
+        class MockSession(probe.FakeSession):
+            def get_session_options(self):
+                return calls[1][1]
+            def disable_fallback(self):
+                calls.append("disable_fallback")
+        class MockORT:
+            __version__ = "1.23.2"
+            ExecutionMode = SimpleNamespace(ORT_SEQUENTIAL="sequential")
+            SessionOptions = SimpleNamespace
+            @staticmethod
+            def get_available_providers():
+                return ["AzureExecutionProvider", "CPUExecutionProvider"]
+            @staticmethod
+            def InferenceSession(path, *, sess_options, providers):
+                calls.append((path, sess_options, providers))
+                return MockSession()
+        def stage(zip_path, directory):
+            calls.append((str(zip_path), str(directory)))
+            return directory / "model.onnx"
+        with patch.object(probe.control, "stage_model", side_effect=stage), patch.object(probe.importlib, "import_module", side_effect=AssertionError("no real ORT import")):
+            handle = probe.create_real_session(frozen, package, self.root / "model", ort_module=MockORT)
+            self.assertTrue(handle.runtime["test_injected_ort"])
+            options = calls[1][1]
+            self.assertEqual((options.intra_op_num_threads, options.inter_op_num_threads, options.execution_mode), (1, 1, "sequential"))
+            self.assertEqual(calls[1][2], ["CPUExecutionProvider"])
+            self.assertEqual(calls[2], "disable_fallback")
+            facade = probe.SessionFacade(handle)
+            facade.run(None, {"input": np.zeros((1, 160, 160, 160, 1), np.float32)})
+            self.assertEqual(handle.session.calls[0]["outputs"], ["conv3d_36"])
+            with patch.object(handle.session, "get_providers", side_effect=[["CPUExecutionProvider"], ["GPU"]]):
+                with self.assertRaisesRegex(ValueError, "after forward"):
+                    facade.run(None, {"input": np.zeros((1, 160, 160, 160, 1), np.float32)})
+            runtime = copy.deepcopy(handle.runtime)
+            runtime["options"]["inter_op_num_threads"] = 2
+            with self.assertRaisesRegex(ValueError, "runtime"):
+                probe.SessionFacade(probe.RealSessionHandle(handle.session, runtime, handle._qualification))
+            MockORT.__version__ = "wrong"
+            with self.assertRaisesRegex(ValueError, "ORT version"):
+                probe.create_real_session(frozen, package, self.root / "wrong-version", ort_module=MockORT)
+        with self.assertRaisesRegex(ValueError, "factory-qualified"):
+            probe.SessionFacade(probe.RealSessionHandle(probe.FakeSession(), probe.runtime_contract()))
+        with self.assertRaisesRegex(ValueError, "fake session cannot"):
+            probe.SessionFacade(probe.RealSessionHandle(probe.FakeSession(), probe.runtime_contract(), handle._qualification))
+        with patch.object(probe.importlib, "import_module", side_effect=AssertionError("unwatched must not import ORT")):
+            with self.assertRaisesRegex(ValueError, "monitored compute GO"):
+                probe.create_real_session(frozen, package, self.root / "unwatched")
+        with patch.object(probe.control, "stage_model", side_effect=AssertionError("unqualified must not stage")):
+            solid = source_intent(self.root / "solid", mode="real", solid=True)
+            with self.assertRaisesRegex(ValueError, "degenerate cropped"):
+                probe.prepare_intent(solid, self.root / "solid-package")
+            with self.assertRaisesRegex(ValueError, "explicit real"):
+                probe.create_real_session(probe.prepare_package(self.intent_source(), evidence(self.intent_source()), self.root / "legacy"), self.root / "legacy", self.root / "never", ort_module=MockORT)
+
+    def intent_source(self):
+        return probe.read_intent_source(self.intent)[0]
 
 
 if __name__ == "__main__":
