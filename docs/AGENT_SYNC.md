@@ -98,6 +98,25 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
+Milestone: D — Raidionics 固定 ONNX 本机原生 CPU 单合成 patch 技术探针完成；不是整例/完整后端/DICOM接入或效果准入。
+Base commit: ce5b9927b972b2702d21a7ea2e77d67041ab3362
+Writer: Codex parent；builder已交回单写入者，critical reviewer只读。
+Authorization: 用户明确“允许”一次合成CPU session+forward，线程各1、900秒总期限、16GiB sampled process-group RSS停止线、0.5秒配置间隔；不安装/新增下载/患者/网络/GPU/自动重试。仅一次真实forward。
+Completed: 新增研究CLI supervisor/worker，固定ZIP/ONNX摘要、nonce-bound READY/GO；监护先就绪才允许runtime import/资产读取/session。独立PGID且真实采样含leader；退出0需结果合同/预算/清理全部通过。TERM/HUP正常取消转入清理，清理中忽略重复普通取消并恢复handler。唯一真实作业succeeded_patch_technical_only，actual provider=['CPUExecutionProvider']、intra/inter_op=1、请求conv3d_36一次；非恒定float32输入[1,160,160,160,1]→float32输出[1,160,160,160,2]，8,192,000元素、all finite、范围0..1、最大通道和误差1.1920928955078125e-7。
+Files changed: experiments/raidionics_cpu_patch_probe.py; tests/test_raidionics_cpu_patch_probe.py; docs/AGENT_SYNC.md; docs/annotation_tumor_plan.md。ZIP/提取ONNX/作业摘要日志仅在忽略的Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/；无全输出或患者mask文件。
+Validation: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_cpu_patch_probe -v → 26/26（parent复跑4.230s，builder4.360s），含真实ps假组/未GO不读资产runtime/atcap及超线/中途监护失败/超时/取消/leader退出残留子进程清理/伪造结果/路径与symlink/stale拒绝/probability反例。critical独立4项无写入检查、全部代码fixture审读，未称独立执行26项。Ruff两新文件/git diff --check通过；产品代码未修改，未重跑GUI/真实病例回归。
+Execution command: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -u /Users/sc/01_Projects/MUI/experiments/raidionics_cpu_patch_probe.py --zip /Users/sc/01_Projects/MUI/Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/Raidionics-MRI_Meningioma-ONNX-v12.zip --run-dir /Users/sc/01_Projects/MUI/Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/cpu-patch-probe-20260926-authorized1 --python /opt/miniconda3/envs/dicom_gui/bin/python → exit0。获准可读进程表的上下文运行；此前最终parser独立fake组预检通过，不是环境不可用。
+Runtime: Darwin arm64/RAM34359738368bytes/ORT1.23.2/numpy2.2.6，Conda Python入口保留。full_wall12.056669667s；session0.032858042s；forward11.4611285s；validation0.038091167s。24 RSS样本，peak2362081280bytes=2.199859619GiB；actual max gap0.536207791s（0.5是配置而非严格间距）。exit0，leader_reaped/process_group_absent=true；parent与critical另行核原PGID无成员。
+Evidence: cpu-patch-probe-20260926-authorized1/supervisor.json SHA256=164c96b0c4c329f40cbb726b4ce16c50341071b5291f4f632dcbe61bdf377d1b；result.json SHA256=319dee620e7be3108f69433d1dcc56dfb32cbb7e03dc02120157f45d36cabd69。input SHA=a69fc7b4bdaecca601647b22600d23b7a80b91a6329ee21cfc2ba8c09a113765；output摘要SHA=779d865bcd125e2fd5a0e137b3f78e84bbd2cead372acff236f0f371db082cc4（未保存全输出）。probe SHA=f59c731e0fa684a470f05cd6c275236f2507d863968afd5920809e9b4210964f；tests SHA=547960855cca0795ff15f14de1ab114ae3c74198c1ad5c85f7e0c27c934d67d6。资产与前阶段摘要一致，官方ZIP digest=null。
+Known limits: 单合成patch仅证明固定图/现有ORT技术兼容，不证明官方完整backend/预处理/拼合/writer/原DICOM或真实效果。类型头不存在，产品门未改。RSS采样可漏瞬时峰值，不是硬上限；正常取消清理不保证SIGKILL/父崩溃。请求主输出不证明其他分支无分配；phase只表示进入阶段，缺result不证明未forward。12秒/2.20GiB不能外推整例。critical产物审计复算摘要、nonce/合同/24samples/时间/原组不存在；概率与finite来自已审producer摘要，未独立重算全输出。无warmup、重试或新增病例/权重。
+Decision requested: none for completed single-patch scope. 此次forward授权已执行，不自动增加真实forward/整例。
+Next safe task: 用fake predictor和合成数据核官方patch padding/覆盖/拼合及MUI zyx-LPS↔NIfTI xyz-RAS、来源身份与完整回映；不新增session/forward、下载或患者读取。整例另行限定合适T1-CE输入/预处理/超时/RSS/参考，不能用已知VS病例推断脑膜瘤效果。
+Routing: policy1.4.1；requested rr_senior_builder/rr_critical_reviewer=gpt-6-sol/high；runtime actual model/effort unknown；delegation retries=0。Independent review reference: /root/raidionics_geometry_critical final code review + authorized1 artifact audit；parent启动唯一forward。
+```
+
+### 前一阶段记录：固定源码合成几何子集（2026-09-26，保留原文）
+
+```text
 Milestone: D — Raidionics 固定源码合成几何子集检查完成；不是完整后端、模型推理或 DICOM 接入通过。
 Base commit: 5d377991393e197d30fe086f57ed441bd640f99d
 Writer: Codex（parent）；实现 child 已释放单写入者，独立审查只读。

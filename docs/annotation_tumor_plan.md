@@ -1,6 +1,6 @@
 # CT / MRI 标注与肿瘤功能计划
 
-**最新核查（2026-09-26）：** 唯一 Raidionics MRI_Meningioma 固定包静态检查后，已完成固定源码的非模型合成几何子集检查及独立复核：7 正例通过、3 故意错位反例拒绝，自包含回归 9/9。新增研究 probe/测试及本记录，没有安装、创建模型 session、推理、读取患者像素或改变产品准入状态。该包是 T1-CE 专用候选分割器，不是瘤种分类器；当前仍无可开放的自动产品路由。下面 2026-09-25 的工程/VS-Seg 数字是此前验证记录，本轮未重跑。
+**最新核查（2026-09-26）：** 经用户明确授权，Raidionics固定图在本机原生CPU完成唯一一次合成patch session+forward：总耗时12.057秒、前向11.461秒、RSS采样峰值2.200GiB，actual仅CPUExecutionProvider，输出合同通过，26项fake-only专项通过，进程组清理复核通过。没有安装、新增下载、患者读取或改变产品门。此前几何7正例/3反例拒绝和9项回归本轮未重跑。模型无类型头，整例预处理/拼合/原DICOM回映/真实效果仍未证明；没有可开放的自动产品路由。下面2026-09-25工程/VS-Seg数字是历史证据，本轮未重跑。
 
 **当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。本次清点的 `Annotation_Projects` manifests 与计划记录只确认 VS 单类别标注，没有多瘤种、阴性或 OOD 标签队列；公开数据源审计仍无已核准组合，但已筛出 ReMIND 作为多病理 DICOM 核心候选；集合级术前 MR/SEG 元数据大小预筛已完成；逐例病理标签、必需序列、SEG 引用与几何映射尚未闭合。数据审计的范围、逐源限制和下一步见下方专题；未盘点项目目录外的全部本机位置。当前模型职责/自动路由边界见下方专题；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
@@ -80,9 +80,25 @@
 
 验收固定 channel1、`threshold>=0.5`、`thresholding/resample_first`；无插值检查逐体素相等，插值地标容差预先取 `0.5*sqrt(sum(source_spacing²))+sqrt(3)/2 mm`，不按结果放宽。概率值确实经插值改变，本合成宽标记在阈值后仍逐体素一致，不推断任意 mask 无损。套件 exit0 表示“7 正例通过且 3 负例被拒绝”。9 项自包含 tests 通过；独立只读 reviewer 核全 10 份源码 SHA、重跑 10 案例及 3 个实际负例子进程退出码；7 项不写入 unit tests 由 reviewer 独立执行，2 项 tempfile 测试由 parent 完整执行。报告 `geometry-probe/results.json` SHA256 `24d3212f539e8f0f337ea19552aa5a4cd60b9ff942e500013004e439f1007aa2`，probe SHA256 `9597cd3ade334cde09ea9af8d478be3b415e1aa2e86a4cc97b656702b07c5810`。精确命令见当前交接。
 
-**尚未证明：** 完整预处理/归一化、patch 拼合、文件 writer、MUI zyx-LPS 与 NIfTI xyz-RAS/DICOM来源绑定、真实 ONNX session/forward、整例资源和效能。本轮没有修改官方 SVD 或产品代码；未来结果接收须拒绝未经等价重采样的 affine-only 改动，不能只验 shape。
+**该几何子检查未覆盖：** 完整预处理/归一化、patch 拼合、文件 writer、MUI zyx-LPS 与 NIfTI xyz-RAS/DICOM来源绑定、真实 ONNX session/forward、整例资源和效能。本轮没有修改官方 SVD 或产品代码；未来结果接收须拒绝未经等价重采样的 affine-only 改动，不能只验 shape。
 
-**下一受控运行方案（尚未授权或执行）：** 用现有原生 arm64 ORT，固定本地模型摘要，唯一 `CPUExecutionProvider`、线程各1，单个非恒定合成 float32 `[1,160,160,160,1]`，仅请求 `conv3d_36`。创建 session 与一次 forward 共用 900 秒总超时、16 GiB 进程组 RSS 采样停止线、0.5 秒采样；监护先 ready，失效/空样本/超线/超时即终止并确认无遗留，不自动重试或提高预算。只记录输出摘要/实际 provider、分阶段时间、采样峰值与 shape/dtype/finite/softmax 检查；不保存全输出，不安装、联网、下载、用 GPU 或读患者。采样不是硬内存保护，仅请求主输出也不保证其余图分支没有计算/分配。此步只能证明单 patch 技术兼容；实际运行须新增明确 session+forward 授权，此前下载授权明确排除了推理。
+**前一阶段提出的运行方案（随后已单独授权并执行一次，见下节）：** 用现有原生 arm64 ORT，固定本地模型摘要，唯一 `CPUExecutionProvider`、线程各1，单个非恒定合成 float32 `[1,160,160,160,1]`，仅请求 `conv3d_36`。创建 session 与一次 forward 共用 900 秒总超时、16 GiB 进程组 RSS 采样停止线、0.5 秒采样；监护先 ready，失效/空样本/超线/超时即终止并确认无遗留，不自动重试或提高预算。只记录输出摘要/实际 provider、分阶段时间、采样峰值与 shape/dtype/finite/softmax 检查；不保存全输出，不安装、联网、下载、用 GPU 或读患者。采样不是硬内存保护，仅请求主输出也不保证其余图分支没有计算/分配。此步只能证明单 patch 技术兼容；实际运行须新增明确 session+forward 授权，此前下载授权明确排除了推理。
+
+### 单合成 patch CPU 技术结果（2026-09-26）
+
+上节待授权方案后来经用户单独“允许”，已执行一次并取代其待执行状态。[CPU probe](../experiments/raidionics_cpu_patch_probe.py) 与 [26项fake-only回归](../tests/test_raidionics_cpu_patch_probe.py) 未改产品代码。固定本地ZIP/ONNX在监护GO后读取/逐流提取及校验；没有完整backend安装或新增下载。
+
+| 实测项 | 结果 |
+|---|---|
+| 运行环境与实际provider | Darwin arm64、32GiB、Conda dicom_gui Python、ORT1.23.2/numpy2.2.6；session.get_providers只有CPUExecutionProvider，intra/inter threads各1。 |
+| 输入/输出 | 非恒定、固定摘要float32 `[1,160,160,160,1]`；一次只请求conv3d_36，实际float32 `[1,160,160,160,2]`。8192000元素全有限、范围0..1、最大通道和误差1.1920928955078125e-7。 |
+| 时间 | session0.032858秒、forward11.4611285秒、validation0.038091秒、总12.056670秒。只有一次forward、无warmup或重试。 |
+| 资源 | 24 RSS采样，峰值2362081280bytes=2.19986GiB；最大实际采样间距0.536208秒，配置间隔0.5秒。16GiB是采样停止线，不是硬内存保证。 |
+| 作业结束 | worker exit0、结果/身份/预算合同成立，leader已reap、PGID已不存在；parent与independent reviewer另行确认。stdout/stderr空。 |
+
+证据在忽略目录 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/cpu-patch-probe-20260926-authorized1/`。supervisor SHA256 `164c96b0c4c329f40cbb726b4ce16c50341071b5291f4f632dcbe61bdf377d1b`、result SHA256 `319dee620e7be3108f69433d1dcc56dfb32cbb7e03dc02120157f45d36cabd69`；精确命令及代码摘要见当前交接。26 tests由builder与parent执行通过，critical只读审全部fixture并独立4项无写入检查；产物摘要/nonce/provider/时间/RSS复核通过，未独立重算全输出概率。模型/缓存不入Git，无全输出或患者mask文件。
+
+**结论边界：** 本机单patch CPU兼容已有实际证据；不能将12秒/2.20GiB外推整例，也不证明完整官方预处理、patch拼合、DICOM回映或分割/类型效果。正常TERM/HUP取消经过fake实际信号测试并可清组；SIGKILL/父崩溃不能保证finally，未增加硬资源限制/watchdog。下一步先用fake predictor/合成数据验证patch padding/覆盖/拼合、MUI zyx-LPS与NIfTI xyz-RAS来源转换及完整回映，不启动更多session/forward或下载/读患者；真实整例需再明确输入与运行授权。
 
 ## 1. 需求与默认边界
 
