@@ -98,6 +98,23 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
+Milestone: D — Raidionics 固定源码合成几何子集检查完成；不是完整后端、模型推理或 DICOM 接入通过。
+Base commit: 5d377991393e197d30fe086f57ed441bd640f99d
+Writer: Codex（parent）；实现 child 已释放单写入者，独立审查只读。
+Authorization: 用户“继续”本轮明确说明的非模型合成坐标回映检查；公开固定源码文本缓存。不安装、不建模型 session、不 forward、不读患者像素，不增加模型/病例下载，不改产品准入/UI。
+Completed: 固定后端 18670d7909898b78879e31cd75c963bf5dd879e3 的 10 份公开源码文本（104,041 bytes）及逐文件 SHA 已缓存。硬编码关键文件 SHA 后仅 AST 提取 crop_background_minimum、__resample_predictions、ensure_orthonormal_direction、CPUResizer/BaseResizer；不执行模块顶层导入。小型不对称合成体检查原 shape/完整 affine/三处独立物理地标；固定 channel=1、threshold>=0.5、thresholding/resample_first。10 案例满足预期：7 正例 accepted，3 故意错位负例 rejected。crop/swap 无插值回填逐体素相等；anisotropy/flip/permutation/普通正交 oblique 与额外 resize 子检查通过。没有假定整幅影像缩成 160³；实际包是 160³ patch，patch extraction/padding/stitching 未覆盖。
+Files changed: experiments/raidionics_geometry_probe.py; tests/test_raidionics_geometry_probe.py; docs/annotation_tumor_plan.md; docs/AGENT_SYNC.md。源码与报告仅在忽略目录 Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/。
+Validation: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_geometry_probe -v → 9/9。同一 Python 执行 experiments/raidionics_geometry_probe.py --source-root Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/backend-source-18670d7909898b78879e31cd75c963bf5dd879e3 --output Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/geometry-probe/results.json → suite expectations_met=true/exit0；分别添加 --case shear_affine_only / lost_crop_offset / wrong_axis → actual child exit2，并断言报告 errors/accepted=false。Ruff 两个新增文件与 git diff --check 通过。完整 GUI/真实病例回归未重跑：产品代码没有变动。
+Evidence: geometry-probe/results.json SHA256=24d3212f539e8f0f337ea19552aa5a4cd60b9ff942e500013004e439f1007aa2；probe SHA256=9597cd3ade334cde09ea9af8d478be3b415e1aa2e86a4cc97b656702b07c5810。numpy2.2.6/nibabel5.4.2/scipy1.15.3/skimage0.25.2。独立 reviewer 核 10 份 source SHA、重新执行 10 案例、独立子进程核 3 反例实际 exit2；7 项不写入 unittest 独立执行，2 项 tempfile 测试由 parent 执行。CPUResizer 真调用计数已记录（exact_swap 有 identity resize），不称仅额外 resize 案例执行。
+Known limits / failures: 官方 SVD 对合成 shear 保持像素、改变 affine，max element delta=0.271949、三地标偏移约 2.796/4.827/6.835 mm；oracle 明确拒绝，不能把 suite exit0 说成该 shear 输出通过。缺 crop offset 错位 5.385 mm、错误轴最大 13 mm 同样拒绝。裁剪保留原 affine 在本次逆重采样+bbox约定下可闭合，不能作为脱离 bbox 的独立患者空间体使用。插值确实改变概率值，本合成宽标记在固定阈值后逐体素相等，不保证任意 mask 可无损回环。CPU get_resizer 分支和阈值由 probe 重建，不是完整 entrypoint 执行；AST 筛选是范围控制，不是 OS sandbox。未覆盖完整预处理/归一化、patch 拼合、文件 writer、模型 session/forward、MUI zyx-LPS↔NIfTI xyz-RAS/DICOM来源绑定、资源或效能。产品执行/类型门未改。
+Decision requested: 当前合成阶段 none；下面 CPU session+forward 仅为待新授权方案，不能从此前明确“不得推理”的下载授权自动扩展。
+Next safe task: 准备/复核单个合成 patch 的离线 CPU 技术探针；获新授权后才创建 session 和运行。固定本地 ZIP/ONNX摘要、原生arm64 dicom_gui ORT1.23.2、唯一CPUExecutionProvider并runtime assert、intra/inter_op=1、一次非恒定float32 C-contiguous [1,160,160,160,1]、仅请求conv3d_36；无安装/新下载/患者/参考/GPU/网络/产品入口。session创建与forward纳入同一900秒总超时、16GiB sampled process-group RSS停止线、0.5秒采样；监护ready前不得建session，空样本/监护失效/超时/超线即终止并核无残留，不提高预算或自动重试。分别记录session与forward时间、实际provider、输出shape/dtype/finite及softmax范围/和。采样线不是硬内存限制；请求一个输出不保证图中其他分支没有分配。仅证明单patch技术兼容，不证明整例资源/分割质量或原DICOM回映。
+Routing: policy1.4.1；requested rr_senior_builder=gpt-6-sol/high、rr_critical_reviewer=gpt-6-sol/high；runtime model/effort unknown；delegation retries=0。Independent review reference: /root/raidionics_geometry_critical final report；仅合成geometry subset scope。
+```
+
+### 前一阶段记录：唯一固定模型包静态检查（2026-09-26，保留原文）
+
+```text
 Milestone: D — Raidionics MRI_Meningioma 唯一固定包下载与静态检查完成；没有开放模型运行或产品路由。
 Base commit: 18366479e5299ca7b96cf425f45d78fd0f1d1259
 Writer: Codex

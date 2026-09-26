@@ -1,6 +1,6 @@
 # CT / MRI 标注与肿瘤功能计划
 
-**最新核查（2026-09-26）：** 经用户单独授权，已下载唯一 Raidionics MRI_Meningioma 固定包并通过静态检查及独立复算；只新增本机忽略缓存和本计划/交接记录。没有安装、创建模型 session、推理、读取新病例或改变准入状态。该包是 T1-CE 专用候选分割器，不是瘤种分类器；当前仍无可开放的自动产品路由。下面 2026-09-25 的工程/VS-Seg 数字是此前验证记录，本轮未重跑。
+**最新核查（2026-09-26）：** 唯一 Raidionics MRI_Meningioma 固定包静态检查后，已完成固定源码的非模型合成几何子集检查及独立复核：7 正例通过、3 故意错位反例拒绝，自包含回归 9/9。新增研究 probe/测试及本记录，没有安装、创建模型 session、推理、读取患者像素或改变产品准入状态。该包是 T1-CE 专用候选分割器，不是瘤种分类器；当前仍无可开放的自动产品路由。下面 2026-09-25 的工程/VS-Seg 数字是此前验证记录，本轮未重跑。
 
 **当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。本次清点的 `Annotation_Projects` manifests 与计划记录只确认 VS 单类别标注，没有多瘤种、阴性或 OOD 标签队列；公开数据源审计仍无已核准组合，但已筛出 ReMIND 作为多病理 DICOM 核心候选；集合级术前 MR/SEG 元数据大小预筛已完成；逐例病理标签、必需序列、SEG 引用与几何映射尚未闭合。数据审计的范围、逐源限制和下一步见下方专题；未盘点项目目录外的全部本机位置。当前模型职责/自动路由边界见下方专题；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
@@ -65,6 +65,24 @@
 **固定后端的静态衔接核对（不是运行验证）：** 源码以字典键 `input` 传入 channels-last 160³ patch，与图签名一致；patch 路径实际只取 `model.run(...)[0]`，没有读取 `model_config.txt`，因此以后必须显式断言首输出名称/shape/通道，而非依赖顺序猜测。`minimum` 裁剪只用影像强度，不要求额外 Brain 模型；这没有触发额外下载。实物 `slicing_place` 与解析器 `slicing_plane` 名称不同，前者被忽略并回落 axial；当前 3D patch 路径不依赖它，但不能据此称全部配置字段被执行。`intensity_final_range` 虽被解析，default MRI 归一化直接使用 min-max `[0,1]`，不是由该字段驱动。阈值 0.5 只在显式选择 `reconstruction_method=thresholding` 时生效；运行配置的 `reconstruction_order=resample_first` 与空/其他值会分别走“概率线性插值后阈值”和“先阈值后最近邻”的不同路径，后续必须冻结方法/顺序/前景通道，不能让空模板决定结果。裁剪 NIfTI 保留未平移的原 affine，后端再用 bbox 回填；是否正确回到原物理位置需要合成标记回环核验，不据源码片段断言必然错误。上述来源为固定后端的 [配置](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/Utils/configuration_parser.py)、[预测](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/Inference/predictions.py)、[裁剪](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/PreProcessing/brain_clipping.py)和[重建](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/Inference/predictions_reconstruction.py)。
 
 **接入仍待验证：** 下层后端固定源码 `18670d7909898b78879e31cd75c963bf5dd879e3` 的 [`raidionicsseg.fit.run_model`](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/fit.py#L32) 与旧 ZIP 的完整兼容性、离线固定输入合同、原图空间回映、M4 整例资源和实际效果均未通过。其 [`ensure_orthonormal_direction`](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/Utils/volume_utilities.py#L251) 可能对非正交/含 shear 的方向修改 affine 而不重采样（普通正交的 oblique 旋转不能因此判为错误）；源/输出完整几何必须逐项验证，不能只检查 shape。下一阶段先绑定主输出和源网格合同，再单独限定合成回映及单例 CPU 探针。包名、Tumor 通道及专用训练目标均不证明病灶类型；产品自动执行和病灶类型门保持关闭。
+
+### 固定源码合成回映检查（2026-09-26；有限工程证据）
+
+工具：[raidionics_geometry_probe.py](../experiments/raidionics_geometry_probe.py)，自包含反例测试：[test_raidionics_geometry_probe.py](../tests/test_raidionics_geometry_probe.py)。以硬编码 SHA 绑定固定 commit 的关键源文件，AST 仅执行原 crop/inverse-resample/bbox/SVD 与 CPUResizer 定义；模块顶层导入、模型代码没有执行。CPU dispatcher 与阈值在 probe 中明确重建；AST 筛选不被称为操作系统隔离。原始模型/源码/合成 JSON 仍在忽略目录，不加入 Git。
+
+| 合成检查 | 实测结果与含义 |
+|---|---|
+| 自动 minimum 裁剪 + 原 bbox 回填、逆 swap | bbox `[3,4,2,27,30,25]` 与独立期望一致；来源体素精确恢复。crop 保留原 affine 与后端 bbox 回填约定在本检查中闭合，脱离 bbox 的中间体仍不代表正确患者空间。 |
+| 非等距、轴反转/置换、普通正交 oblique | 原 shape/完整 affine 和三处地标通过；最大地标误差仅浮点级约 `1.63e-14 mm`。普通 oblique 不因 SVD 函数存在就自动拒绝。 |
+| 额外小尺寸 resize 分支 | 单独检查通过；真实包的 160³ 是 patch 输入，不表示整例 resize。本次没有覆盖 patch 提取/拼合/padding。inverse CPUResizer 调用按真实计数记录，逆 swap 也触发一次 identity resize。 |
+| 原像素不变但官方 SVD 修改 shear affine | 确实执行原函数，三处地标错位约 2.796/4.827/6.835 mm；输出被源网格 oracle 拒绝，独立子进程 exit2。这是需处理的真实原网格风险，不是合格输出。 |
+| 丢裁剪偏移 / 错误轴反转 | 分别错位 5.385 mm / 最大 13 mm；检查器拒绝，独立子进程 exit2。 |
+
+验收固定 channel1、`threshold>=0.5`、`thresholding/resample_first`；无插值检查逐体素相等，插值地标容差预先取 `0.5*sqrt(sum(source_spacing²))+sqrt(3)/2 mm`，不按结果放宽。概率值确实经插值改变，本合成宽标记在阈值后仍逐体素一致，不推断任意 mask 无损。套件 exit0 表示“7 正例通过且 3 负例被拒绝”。9 项自包含 tests 通过；独立只读 reviewer 核全 10 份源码 SHA、重跑 10 案例及 3 个实际负例子进程退出码；7 项不写入 unit tests 由 reviewer 独立执行，2 项 tempfile 测试由 parent 完整执行。报告 `geometry-probe/results.json` SHA256 `24d3212f539e8f0f337ea19552aa5a4cd60b9ff942e500013004e439f1007aa2`，probe SHA256 `9597cd3ade334cde09ea9af8d478be3b415e1aa2e86a4cc97b656702b07c5810`。精确命令见当前交接。
+
+**尚未证明：** 完整预处理/归一化、patch 拼合、文件 writer、MUI zyx-LPS 与 NIfTI xyz-RAS/DICOM来源绑定、真实 ONNX session/forward、整例资源和效能。本轮没有修改官方 SVD 或产品代码；未来结果接收须拒绝未经等价重采样的 affine-only 改动，不能只验 shape。
+
+**下一受控运行方案（尚未授权或执行）：** 用现有原生 arm64 ORT，固定本地模型摘要，唯一 `CPUExecutionProvider`、线程各1，单个非恒定合成 float32 `[1,160,160,160,1]`，仅请求 `conv3d_36`。创建 session 与一次 forward 共用 900 秒总超时、16 GiB 进程组 RSS 采样停止线、0.5 秒采样；监护先 ready，失效/空样本/超线/超时即终止并确认无遗留，不自动重试或提高预算。只记录输出摘要/实际 provider、分阶段时间、采样峰值与 shape/dtype/finite/softmax 检查；不保存全输出，不安装、联网、下载、用 GPU 或读患者。采样不是硬内存保护，仅请求主输出也不保证其余图分支没有计算/分配。此步只能证明单 patch 技术兼容；实际运行须新增明确 session+forward 授权，此前下载授权明确排除了推理。
 
 ## 1. 需求与默认边界
 
