@@ -98,6 +98,23 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
+Milestone: D — Raidionics MRI_Meningioma 唯一固定包下载与静态检查完成；没有开放模型运行或产品路由。
+Base commit: 18366479e5299ca7b96cf425f45d78fd0f1d1259
+Writer: Codex
+Authorization: 用户在本会话对“唯一约 69 MB 包下载、哈希、许可、配置和 ONNX 输入输出结构检查；不安装、不推理”明确回复“授权”。不扩展为额外模型、患者数据、运行、训练或 GPU 授权。
+Completed: 仅下载 release 1.2.0 的 asset 95775129（68,913,186 bytes）；完成 ZIP CRC/路径/无链接、各文件 SHA-256、实际配置、ONNX checker 和独立只读复算。模型输入 FLOAT [N,160,160,160,1]；主输出 conv3d_36 为 [N,160,160,160,2]，另有 80³/40³/20³ 辅助输出。没有病灶类型头。
+Files changed: docs/annotation_tumor_plan.md; docs/AGENT_SYNC.md。模型 ZIP 和静态证据只在 Git 忽略的 Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/。
+Validation: 官方 GitHub assets/95775129 固定 ID/name/size/updated_at 后流式下载；ZIP 逐成员读取校验 CRC 并计算 SHA-256。现有 dicom_gui Python + ONNX 1.21.0 执行 onnx.load_model_from_string / onnx.checker.check_model，无 ORT session/forward。critical reviewer 独立复算字节/CRC/配置与输出顺序，递归确认所有 TensorProto 均无外部引用（83 tensors、1 graph、functions/training_info=0）。本机 arm64 ORT 1.23.2 的 available providers 包含 CPUExecutionProvider；只查询 provider 列表，不证明模型能运行。
+Evidence: asset_inspection.json; onnx_static_inspection.json; license_source_inspection.json（均在上述忽略目录）。ZIP SHA-256=62120ab8f8c9dc86bd14374b2aa33116d4fe828d16dd73d968c39b9023937ceb；ONNX SHA-256=b74764e90722b1071dab8b085be0d916f8f318d5bed987470fe15198febb81c8。GitHub official digest=null，本地摘要不是“匹配官方公布 SHA”。
+Known limits: 已核源码输入签名/首输出顺序与图有静态一致线索，但 parser 的 slicing_plane 与包内 slicing_place 不同，阈值/重建顺序需未来显式冻结；minimum crop 不需额外脑模型。包内无 LICENSE/COPYING/NOTICE；已从模型仓库固定 tag 1.2.0（de369642416739b7f93fe95733d5ef83534efeca）读取 BSD-2，分发材料仍需显式附带许可。未证明旧模型包与后端固定 commit 兼容、M4 整例时间/内存、原 DICOM 网格回映、分割效果或瘤种识别；后端导出可能对非正交/含 shear 的方向 SVD 修改 affine 而不重采样；拒绝未经等价重采样或可验证逆变换的 affine-only 改动，最终回映须满足源网格合同；裁剪 affine/bbox 耦合仍需回环核验。没有额外模型或患者文件下载，没有安装、推理、训练或 GPU；没有改产品代码、准入卡或按钮。
+Decision requested: none for this completed static stage. Model execution remains outside this authorization.
+Next safe task: 固定主输出、实际预处理配置与本地离线入口，完成源网格回映合同；下一执行阶段另行限定合成几何检查/单例 CPU 探针的输入、超时、RSS 和清理规则。不得先创建模型 session 或把单任务 mask 当类型结果。
+Routing: policy 1.4.1；requested rr_scout=gpt-6-luna/max、rr_critical_reviewer=gpt-6-sol/high；runtime actual model/effort unknown；delegation retries=0。Independent review reference: /root/raidionics_artifact_static_review final report (read-only static scope).
+```
+
+### 前一阶段记录：G4 公开元数据预检（2026-09-25，保留原文）
+
+```text
 Milestone: D 模型职责路由与 G4 数据准入；没有开放新的模型产品路由。
 Base commit: 62e7f09
 Writer: Codex

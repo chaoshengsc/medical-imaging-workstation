@@ -1,5 +1,7 @@
 # CT / MRI 标注与肿瘤功能计划
 
+**最新核查（2026-09-26）：** 经用户单独授权，已下载唯一 Raidionics MRI_Meningioma 固定包并通过静态检查及独立复算；只新增本机忽略缓存和本计划/交接记录。没有安装、创建模型 session、推理、读取新病例或改变准入状态。该包是 T1-CE 专用候选分割器，不是瘤种分类器；当前仍无可开放的自动产品路由。下面 2026-09-25 的工程/VS-Seg 数字是此前验证记录，本轮未重跑。
+
 **当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。本次清点的 `Annotation_Projects` manifests 与计划记录只确认 VS 单类别标注，没有多瘤种、阴性或 OOD 标签队列；公开数据源审计仍无已核准组合，但已筛出 ReMIND 作为多病理 DICOM 核心候选；集合级术前 MR/SEG 元数据大小预筛已完成；逐例病理标签、必需序列、SEG 引用与几何映射尚未闭合。数据审计的范围、逐源限制和下一步见下方专题；未盘点项目目录外的全部本机位置。当前模型职责/自动路由边界见下方专题；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
 历史记录：2026-09-09 用户要求先 git 再继续 UI 优化，既有 CT/MRI 工程基础功能已单独保存为本地 commit `fe37ed6a72bbd8e52633db1dae71a83d059e0624`，第一轮已验收 UI 为 `574e9414233d02f26b2c76658e9923b3a397aaf7`。未 push，不代表新的远端 CI 或模型研究结论。UI 记录见 [ui_review.md](ui_review.md)。
@@ -42,6 +44,27 @@
 5. **“未知”是合法结果。** 没有绑定到具体病灶且通过阳性、阴性和 OOD 验证的分类输出时，该病灶类型必须保持 `unknown / type not established`。模型未覆盖的模态、序列、部位或类型返回明确不支持状态，不允许用最高分强行选一种肿瘤。
 
 **当前自动路由结论：** 没有可开放的端到端产品路由。VS-Seg 是最具体的源空间分割实验路径，但它不分类且产品准入尚未通过；NeuroVFM/Prima 只提供整例信号；其余候选各自缺自动定位、类型/区域绑定或产品准入证据。本机 Annotation_Projects 标签覆盖清点和 G4 有界公开来源筛查均已完成，逐源结果与限制见下方 2026-09-25 记录。下一步完成 ReMIND 逐例元数据交叉表，核对病理标签、必需序列、tumor SEG 的引用及模型训练重叠；之后再判断 Brain-Mets 是否有资格作为外部转移瘤候选。集合级预算预筛结果与限制见下方 2026-09-25 记录。真正无瘤阴性仍需单独寻找；ACNS0332 的“未见进展”不是无瘤标签。VS-MC-RC 仅适用于日后明确选择 VS 单病种路线。用户最终使用者不需要训练；任何训练作业仍需单独通过数据、许可、计算资源与授权门槛。
+
+### Raidionics 唯一固定包下载与静态核查（2026-09-26）
+
+用户对“下载约 69 MB 固定包并核查哈希、许可、配置和 ONNX 输入输出；不安装、不推理”明确授权。仅取得 [官方 release 1.2.0](https://github.com/raidionics/Raidionics-models/releases/tag/1.2.0) 的 `Raidionics-MRI_Meningioma-ONNX-v12.zip`：asset ID `95775129`、更新时间 `2023-02-15T14:42:00Z`、下载字节数 `68,913,186`。权重只保存在 Git 忽略目录，不入 Git 或私有备份。
+
+| 静态项目 | 实际证据与边界 |
+|---|---|
+| ZIP 身份 | SHA-256 `62120ab8f8c9dc86bd14374b2aa33116d4fe828d16dd73d968c39b9023937ceb`；GitHub 未公布 digest，本地 SHA 用于后续固定身份，不称为匹配官方哈希。 |
+| ONNX 身份 | `model.onnx` 解压内容 74,632,448 bytes；SHA-256 `b74764e90722b1071dab8b085be0d916f8f318d5bed987470fe15198febb81c8`。直接读取 ZIP 成员，未解压执行代码。 |
+| 许可 | ZIP 没有 LICENSE/COPYING/NOTICE。模型仓库 tag `1.2.0` 指向 `de369642416739b7f93fe95733d5ef83534efeca`，其 [LICENSE](https://github.com/raidionics/Raidionics-models/blob/1.2.0/LICENSE) 为 BSD-2-Clause（文本 SHA-256 `3842856c4f19ef762a7a7fcc82bfb65e9258b1cef809e04af80c0ca80deef55c`）。最终分发仍需保留许可和第三方声明。 |
+| 输入 | `pipeline.json` 只声明同次 T1-CE 输入；图为 FLOAT `[N,160,160,160,1]`，通道在末维。不能从文件名或病理标签反推序列合格。 |
+| 预处理 | 实物 `pre_processing.ini`：1 mm spacing、百分位范围 `0,99.995`、强度最终 `0,1`、`background_cropping=minimum`、`swap_training_input=False`、axial、default normalization、单输入、无 bias correction；patch 160³/offset 0。解释以固定包和兼容后端为准，不照抄论文的不同矩阵。 |
+| 主输出 | `conv3d_36` FLOAT `[N,160,160,160,2]`；配置类为 Background/Tumor、阈值 0.5。另外 `conv3d_35/34/33` 为 80³/40³/20³ 深监督输出，不能错当完整 mask。四个配置名称/顺序与 graph 一致，输出尾部 Softmax(axis=1) → Transpose `[0,2,3,4,1]`。 |
+| 结构检查 | ONNX 1.21.0 checker 通过；IR 7、默认 opset 13；节点均属默认 domain。独立 reviewer 递归核查 83 个 TensorProto/1 个 GraphProto，无任何外部张量引用、local functions 或 training_info。ZIP CRC、安全路径、无链接/加密亦通过。 |
+| 本机已有环境 | dicom_gui Python 3.10.20 / arm64，已安装 ONNX Runtime 1.23.2，其 provider 列表含 CPUExecutionProvider。没有创建 session 或 forward，因此不证明模型算子运行、时间或内存通过。 |
+
+静态证据在 [asset_inspection.json](/Users/sc/01_Projects/MUI/Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/asset_inspection.json)、[onnx_static_inspection.json](/Users/sc/01_Projects/MUI/Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/onnx_static_inspection.json)、[license_source_inspection.json](/Users/sc/01_Projects/MUI/Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/license_source_inspection.json)。实际静态命令使用 `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -`，读取 ZIP 的 ONNX 字节后调用 `onnx.load_model_from_string` / `onnx.checker.check_model`；独立只读 critical reviewer 重新计算哈希、CRC、配置与图结构，范围仅为该固定包。
+
+**固定后端的静态衔接核对（不是运行验证）：** 源码以字典键 `input` 传入 channels-last 160³ patch，与图签名一致；patch 路径实际只取 `model.run(...)[0]`，没有读取 `model_config.txt`，因此以后必须显式断言首输出名称/shape/通道，而非依赖顺序猜测。`minimum` 裁剪只用影像强度，不要求额外 Brain 模型；这没有触发额外下载。实物 `slicing_place` 与解析器 `slicing_plane` 名称不同，前者被忽略并回落 axial；当前 3D patch 路径不依赖它，但不能据此称全部配置字段被执行。`intensity_final_range` 虽被解析，default MRI 归一化直接使用 min-max `[0,1]`，不是由该字段驱动。阈值 0.5 只在显式选择 `reconstruction_method=thresholding` 时生效；运行配置的 `reconstruction_order=resample_first` 与空/其他值会分别走“概率线性插值后阈值”和“先阈值后最近邻”的不同路径，后续必须冻结方法/顺序/前景通道，不能让空模板决定结果。裁剪 NIfTI 保留未平移的原 affine，后端再用 bbox 回填；是否正确回到原物理位置需要合成标记回环核验，不据源码片段断言必然错误。上述来源为固定后端的 [配置](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/Utils/configuration_parser.py)、[预测](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/Inference/predictions.py)、[裁剪](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/PreProcessing/brain_clipping.py)和[重建](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/Inference/predictions_reconstruction.py)。
+
+**接入仍待验证：** 下层后端固定源码 `18670d7909898b78879e31cd75c963bf5dd879e3` 的 [`raidionicsseg.fit.run_model`](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/fit.py#L32) 与旧 ZIP 的完整兼容性、离线固定输入合同、原图空间回映、M4 整例资源和实际效果均未通过。其 [`ensure_orthonormal_direction`](https://github.com/dbouget/raidionics_seg_lib/blob/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/Utils/volume_utilities.py#L251) 可能对非正交/含 shear 的方向修改 affine 而不重采样（普通正交的 oblique 旋转不能因此判为错误）；源/输出完整几何必须逐项验证，不能只检查 shape。下一阶段先绑定主输出和源网格合同，再单独限定合成回映及单例 CPU 探针。包名、Tumor 通道及专用训练目标均不证明病灶类型；产品自动执行和病灶类型门保持关闭。
 
 ## 1. 需求与默认边界
 
@@ -252,7 +275,9 @@ CLIP-Driven 仓库 LICENSE 为 CC BY-NC-ND 4.0，文本限制非商业使用及�
 | EfficientNetB1 + U-Net | 论文 `2304.10039v2`；本轮论文及按论文号/权重的补充检索未取得可确认的作者 checkpoint/推理包，代码及权重许可未核实 | MRI 二维图像分类 Glioma/Meningioma/Pituitary adenoma/No tumor，另一个网络做 segmentation；未证明连续 3D 体积预处理、原坐标回映射及多病灶对应。分类标签语义接近需求，完整输入协议仍缺 | 图像划分不能替代患者划分；不同数据上两个网络各自的指标不能相加成联合结果。No tumor 类不等于 OOD 拒绝。CPU/完整病例均无本机证据；因缺成品权重停止，不擅自转训练。[论文 v2](https://arxiv.org/abs/2304.10039v2) |
 | BRISC + 论文基线 | 论文 `2506.14318v5`（2026-01-28）；作者指向 Kaggle 的数据/代码，当前页面未返回可核实的权重清单，产物版本/许可未确认；论文 CC BY-4.0 不替代数据/权重许可 | T1-CE 的 JPEG 与 PNG mask，四类含 Non-tumorous；不是完整患者 DICOM。专家复核标签/mask，基线分类与分割不自动证明病灶级绑定；尚无可固定的病例级推理包 | 论文明确来源缺患者/序列信息，无法保证独立患者划分；阴性含部分非肿瘤占位，但未构成未知瘤种测试。CPU 未验证。停止成品接入，仅保留二维方法与数据线索；不依据旧版本题名宣称有可用 Swin-HAFNet 成品。[作者最新版](https://arxiv.org/html/2506.14318v5)、[作者数据入口](https://www.kaggle.com/datasets/briscdataset/brisc2025/) |
 
-Raidionics 的产物身份进一步核查：GitHub release ID `92235448` / tag `1.2.0`，公开 API 列出 `Raidionics-MRI_Meningioma-ONNX-v12.zip`（asset ID `95775129`，68,913,186 bytes）与所需预处理组件线索 `Raidionics-MRI_Brain-ONNX-v12.zip`（asset ID `95476319`，69,134,888 bytes）。两者 API `digest=null`，因此这里只确认发布条目，不伪造字节哈希；没有下载或解压，也尚未检查各压缩包内 pipeline 依赖闭包/许可附加项。模型仓库 [tag 许可](https://github.com/raidionics/Raidionics-models/blob/1.2.0/LICENSE) 为 BSD-2-Clause。[发布 API](https://api.github.com/repos/raidionics/Raidionics-models/releases/tags/1.2.0) 及 [发布说明](https://github.com/raidionics/Raidionics-models/releases/tag/1.2.0) 同时表明 MRI Sequence Classifier 尚未发表验证；它识别序列角色，不能被当作瘤种分类器。
+历史记录（2026-09-07，当时只查元数据）：Raidionics 的产物身份进一步核查：GitHub release ID `92235448` / tag `1.2.0`，公开 API 列出 `Raidionics-MRI_Meningioma-ONNX-v12.zip`（asset ID `95775129`，68,913,186 bytes）与当时待核的预处理组件线索 `Raidionics-MRI_Brain-ONNX-v12.zip`（asset ID `95476319`，69,134,888 bytes）。当时两者 API `digest=null`，因此该阶段只确认发布条目，不伪造字节哈希；当时没有下载或解压，也未检查各压缩包内 pipeline 依赖闭包/许可附加项。模型仓库 [tag 许可](https://github.com/raidionics/Raidionics-models/blob/1.2.0/LICENSE) 为 BSD-2-Clause。[发布 API](https://api.github.com/repos/raidionics/Raidionics-models/releases/tags/1.2.0) 及 [发布说明](https://github.com/raidionics/Raidionics-models/releases/tag/1.2.0) 同时表明 MRI Sequence Classifier 尚未发表验证；它识别序列角色，不能被当作瘤种分类器。
+
+**2026-09-26 纠正：** 已单独授权下载并静态检查上述 Meningioma 唯一包，实际哈希/配置见本文“Raidionics 唯一固定包下载与静态核查”。其 `minimum` 强度裁剪和单步 pipeline 不需要额外 Brain 模型，因此不把上面的历史 Brain 组件线索作为当前依赖，也没有下载该 Brain 包；运行与空间回映仍未验证。
 
 #### 其余候选的停止卡
 
