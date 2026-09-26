@@ -1,6 +1,6 @@
 # CT / MRI 标注与肿瘤功能计划
 
-**最新核查（2026-09-26）：** 合成整卷后台worker及独立校验链路完成：两个独立进程组共用资源预算，65/65定向回归和独立审查通过。真实ps监护下3组合成文件链全部通过，1.388秒，两阶段采样峰值约318/108MiB，组均清理；这些数字只属于小型合成/fake探针。未执行真实ONNX整例、读取患者、接入GUI或改变产品准入；下一步准备固定真实模型整例执行包与具体病例方案。
+**最新核查（2026-09-26）：** 通用来源绑定的整例执行包已实现并通过 FakeSession 检查；73/73 定向回归、真实 ps 监护下的双进程模拟链路通过。已固定主输出、逐 patch 概率、官方拼接/重建与原图空间校验；仍没有真实 ONNX 整例或产品入口。公开元数据筛得 ReMIND-017；已查到作者通用 tumor 转换模板固定编码 Glioma，不能把 SEG 名称当作病理。具体影像/标注配对及访问要求仍待核，不能作为已核准效果参考。下一步解决这些具体数据缺口，再形成实跑方案；本轮未下载影像/权重、读取患者像素或修改产品准入。
 
 **当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。本次清点的 `Annotation_Projects` manifests 与计划记录只确认 VS 单类别标注，没有多瘤种、阴性或 OOD 标签队列；公开数据源审计仍无已核准组合，但已筛出 ReMIND 作为多病理 DICOM 核心候选；集合级术前 MR/SEG 元数据大小预筛已完成；逐例病理标签、必需序列、SEG 引用与几何映射尚未闭合。数据审计的范围、逐源限制和下一步见下方专题；未盘点项目目录外的全部本机位置。当前模型职责/自动路由边界见下方专题；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
@@ -155,9 +155,39 @@
 
 代码/请求/回执绑定保持一致，但不提供执行历史认证。固定线程环境为1，样本明细限制128条而总数/峰值持续累计；子进程单文件上限4MiB。现有目录不覆盖、失败不重试；SIGKILL/监督进程崩溃无外部watchdog保证，采样RSS不是硬上限，清理耗时可能越过停止时刻且不能转为成功。
 
-证据为本机忽略的 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/volume-worker-probe/parent-cached-real-monitor-1/supervisor.json`，SHA256 `4fa473fc3ce4a2bc23903c97fc7ebf322b5133fe11e765590adfb88510b82348`；probe `68bf1330ed93823b206145e9b0028e6386cf9cc95d17b8d7ebfb273b5ea0356d`，tests `9ac2221e0cf9631b525ba00dc6ddffcba114219539fb31f6a87b8a1a260ea339`。精确命令在当前交接。常规沙箱无法调用ps；仅对已授权的合成测试/CLI使用狭窄命令提权，未修改系统或项目权限。所有生成文件与报告留本机，不备份到Git。
+证据为本机忽略的 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/volume-worker-probe/parent-cached-real-monitor-1/supervisor.json`，SHA256 `4fa473fc3ce4a2bc23903c97fc7ebf322b5133fe11e765590adfb88510b82348`；probe `68bf1330ed93823b206145e9b0028e6386cf9cc95d17b8d7ebfb273b5ea0356d`，tests `9ac2221e0cf9631b525ba00dc6ddffcba114219539fb31f6a87b8a1a260ea339`。精确命令在交接的“前一阶段记录：合成整卷后台执行”。常规沙箱无法调用ps；仅对已授权的合成测试/CLI使用狭窄命令提权，未修改系统或项目权限。所有生成文件与报告留本机，不备份到Git。
 
-**边界与下一步：** 本轮仍为固定小patch假预测器与源码子集，4MiB/精确marker等限制只适用于合成fixture；不是可直接接真实影像的通用runner。接下来对齐既有ONNX/config的真实整例合同与160立方patch，准备受监护执行包、适合的T1-CE病例/参考与明确资源方案；完成实现和独立审查后才申请具体实跑。没有真实session/患者像素读取、肿瘤效果或类型结论、产品准入或GUI变化。
+**边界与下一步（历史）：** 本轮为小型输入体积、160³ patch 假预测器与源码子集，4MiB/精确marker等限制只适用于合成fixture；不是可直接接真实影像的通用runner。后续执行包见下一节。没有真实session/患者像素读取、肿瘤效果或类型结论、产品准入或GUI变化。
+
+**同日勘误：** 原文的“小patch”不准确；`raidionics_pipeline_probe.PATCH` 已是 `(160,160,160)`，磁盘链路也复用该配置。小的是合成源体积，不是模型 patch；后续工作补通用输入/输出合同，并非把 patch 从小尺寸升级为160³。既有测试结论不变。
+
+### 通用来源绑定执行包与病例元数据核对（2026-09-26）
+
+新增 [执行包](../experiments/raidionics_case_runner.py) 与 [8 项测试](../tests/test_raidionics_case_runner.py)。接受已经提供的 `SeriesVolume` 和独立、来源绑定的增强 T1 证据，冻结原图体素、完整几何、按序 SOP、显式恒等 rescale、模型/配置期望及当前实现摘要。未知序列或仅依据描述字符串不能通过。此处“通用”指去除29层/固定UID/合成真值的限制，仍限受支持的 Classic MR、规则正交网格及显式恒等 rescale，不等于通用 MRI 产品支持。
+
+| 本次落实 | 证据及限制 |
+|---|---|
+| 输入与固定模型接口 | float32、batch1、160³、channels-last；明确请求主输出 `conv3d_36`，检查三路辅助输出元数据。逐 patch 检查 shape/dtype/有限值/值域/softmax和；官方逐通道 maximum 融合后不再要求通道和为1，也不擅自归一化。 |
+| 固定预处理与重建 | 按官方 Volume 判据拒绝 Annotation 分支；MR minimum crop、1mm/order1、百分位裁剪/minmax、TTA0、preprocessed=False。实际调用固定源码的 `reconstruct_post_predictions` 与 CPU `__cut_predictions`；`resample_first`/`thresholding` 是明确冻结的运行选择，不能说成 INI 已指定。前景为通道1、阈值0.5。 |
+| 独立校验 | 重新读包、输入和候选文件，核原图内容、完整 affine、二值mask、代码/来源/角色/请求/文件摘要。允许技术上有效的空mask，不以已知肿瘤体素数或合成真值强求通过；因此校验通过不代表分割正确。NIfTI 几何沿用1e-5矩阵/5e-4mm端点容差。 |
+| 资源和失败处理 | 处理/独立校验两个进程组共用900秒、16GiB采样停止线，GO前新鲜采样，线程环境1。源和重采样体积均不超过64M体素，轴上限分别1024/512；单影像文件1GiB、JSON1MiB。已有目录拒绝；无真实 session/模型入口。`prepare_package` 的首次源重建/冻结明确在监护外，不能计作完整实跑预算。 |
+| 验收 | Parent 新8项加旧65项共73/73，27.843秒；Ruff/差异检查通过。生成5×7×9数据实际执行8次160³假预测、固定源码及独立磁盘校验；默认真实ps监测两阶段退出0且进程组清理，合计1.246672958秒。处理/校验分别3/2次采样，峰值399491072/21135360 bytes；采样可能漏掉短峰值，不是实际整例性能。 |
+
+源码固定在 `dbouget/raidionics_seg_lib@18670d7909898b78879e31cd75c963bf5dd879e3`。本轮只读取得缺失的 [foreground_selection.py](https://raw.githubusercontent.com/dbouget/raidionics_seg_lib/18670d7909898b78879e31cd75c963bf5dd879e3/raidionicsseg/PreProcessing/foreground_selection.py)，1094bytes、SHA256 `3df6c5a52ea41a6369215e1f023fcd88eb2fd5502c2cf0bc88231cc0fcae24dc`：在当前 MR/minimum/preprocessed=False 条件下直接调用已核的 MR crop。此为分派源码静态证据，不是执行了完整入口。完整 `run_pre_processing`/模型session/ensemble/TTA调度、官方NIfTI writer（含header正交化）、真实推理及GUI均未运行；不宣称与完整后端所有路径等价。
+
+机器证据：忽略目录 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/general-case-probe/parent-real-monitor-1/run/supervisor.json` SHA256 `29145adc0fbd5dfc5b9eabdd2fd9a04a3789769402b242b5f99fe94135d1f4b0`，候选回执 `50c9435b4641668669ff687b57c930a054d46a33b69a9f5441896933a87dafab`，执行定义范围 `081173817d2b669b6d6e7b81210986a1cbcf81ab0e3fb6a9b83850ddcaf90d82`。runner `5172b134dcbc7de0c6d9b906ccd0b2814570a61d65c5c6b707dcbd5f254f93b4`，tests `3f24c3bff06fc08dce33169be48cf41c33b35993135579a38f013fb00fa2d1b7`。精确命令见当前交接。上述生成影像/报告不入Git。独立 critical reviewer 在该版本重读包/候选与两阶段回执，核对所有摘要、原图公式/几何和序列化差，配置/未知角色/源码/affine/旧范围反例拒绝，无阻塞发现；新wrapper的部分取消/残留进程覆盖来自共享helper测试及代码审查，未声称逐一对新wrapper实跑。
+
+**真实病例只完成公开元数据筛选：** 本机项目内未发现 ReMIND 病例清单；使用 [TCIA 官方 ReMIND 临床表](https://wiki.cancerimagingarchive.net/download/attachments/157288106/ReMIND%20Dataset%20Clinical%20Data%20September%202023.xlsx?api=v2) 在内存解析，114行病例中仅 `017` 的 Histopathology 含 meningioma：Atypical meningioma、WHO2、Previous Craniotomy=No、Enhancement=Yes。表118221bytes，SHA256 `5c416ec4a4aa40247feee993af8af017e73ec3455fd05bab8c30ee03627343e8`；未保存临床表或安装依赖。
+
+官方 [NBIA v4 getSeries](https://nbia.cancerimagingarchive.net/nbia-api/services/v4/getSeries?Collection=ReMIND&PatientID=ReMIND-017&format=json) 返回12个序列，响应10362bytes、SHA256 `df0338ccedd7f851a74f991a3e68c4986f4aa192358e08fb6ea39155dfa2e8d1`。其中术前 `3D_AX_T1_postcontrast` 为176张Classic MR，声明20575854bytes；对应名称的 tumor SEG 为1个文件、5196bytes。两项声明之和20581050bytes只是元数据预算，不是实际下载体积或累计剩余额度。
+
+两次公开 `getDicomTags?SeriesUID=...` 响应 SHA256 分别为 MR `ad47b3a2a98d4a66fb1bacef05699377c3943e569fc4242bebbb6b3ef9565f73`（7008bytes）与 SEG `b3c4ba827bac69a5ebc26330ae89fb7dbd958ca7c901cb3388360bff56689b60`（17749bytes）。MR SeriesUID `1.3.6.1.4.1.14519.5.2.1.36672347871122905098805693767893938645`，SEG SeriesUID `1.3.6.1.4.1.14519.5.2.1.237119580016825548210043618702728621856`；它们的 Study/FoR 相同。MR代表头为256×224、约1mm斜向；SEG是9×9×10的局部二值标注，手工、Description=Tumor，但 **SegmentLabel=Glioma，与临床表不一致**。225行公开SEG头未见明确 ReferencedSeries/SourceImage/SOP 引用；方向/间距相近只支持继续核查，不能证明逐帧配对。MR公开头未提供rescale及足够TR/TE/造影字段；不能伪造显式恒等变换或T1-CE确认以通过当前门。
+
+**同轮追加的模板证据：** [作者转换脚本](https://github.com/ReubenDo/ReMIND/blob/main/nrrd_to_dicom_seg.py) 从 NRRD 文件名提取结构及参考扫描名，选择 `json/{structure}.json`，再把唯一匹配的 DICOM 目录交给 DCMQI；它没有读病理表。Scout 的网页读取模板失败后，parent 通过公开 GitHub contents API 在内存取得 [不可变 tumor.json blob](https://api.github.com/repos/ReubenDo/ReMIND/git/blobs/cb1dda0d42c9502ce1e8df87ffea5a9df9ce77f3)：1142bytes，Git blob SHA1重算匹配，SHA256 `0063e97678046cbca9c1cb2cd8b40c33bff51b3c528aad00e28350c014c062f2`。其中 `SegmentDescription=Tumor`，`SegmentedPropertyTypeCodeSequence.CodeMeaning=Glioma`、SCT code115240006；没有显式 `SegmentLabel` 字段。因此已有通用转换编码的解释线索，不能用SEG显示名推翻病例病理或当作分类参考；尚未证明这一具体SEG由该版本生成，亦不宣称所有SEG相同。[官方论文](https://pmc.ncbi.nlm.nih.gov/articles/PMC11093985/) 的1例脑膜瘤及增强病灶以术前T1gadolinium标注，支持集合层面一致性，仍不能补齐本例逐帧引用。
+
+**访问边界：** [ReMIND 集合页](https://www.cancerimagingarchive.net/collection/remind/) 列 DICOM MR/SEG 经 NBIA Data Retriever、NRRD SEG 经 Aspera，许可标 CC BY4.0；[TCIA通用访问/API政策](https://wiki.cancerimagingarchive.net/display/Public/TCIA+Application+Programming+Interface+(API)+Guides) 对脑/头/头颈集合说明 Limited Access、账户和获批协议。著作权许可与额外获取条件不必然冲突；公开页面未明确本集合的例外或具体协议状态。本轮只读公开元数据，没有登录、申请/接受协议或访问受限像素。
+
+**下一步和停止边界：** 对已定位的同一候选核清访问条件，并取得具体SEG的源引用，或其原始NRRD文件名/ref_scan与Series UID的可核映射；不从“同名/同FoR”推断配对。全系列几何、标注空间映射、MRI角色/实际rescale、训练来源重叠及累计下载账本仍未核完；本例不是已批准的独立测试病例。配对不能证实时暂停效果/类型评分，不扩大候选搜索或通过调查询掩盖缺口。影像下载与真实CPU整例方案应在这些问题明确后列出文件、预算和边界；不沿用已使用的单patch授权追加forward。
 
 ## 1. 需求与默认边界
 

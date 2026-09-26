@@ -98,6 +98,45 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
+Milestone: D — 通用来源绑定执行包已通过 FakeSession/固定源码子集验收；真实病例候选仍待配对/访问核清，标签已找到转换模板线索，不是整例模型效果完成。
+Base commit: a727f1ba8cdff9514a3dedde79d70497b69c8396
+Writer: Codex parent；senior builder已释放两新文件写入权，critical reviewer/scout只读。
+Authorization: 用户继续上一阶段的执行包实现/假session检查和公开元数据核对。只生成数据、读取固定源码与公开临床/头元数据；未下载影像/权重、读取患者像素、创建真实ORT session/forward、安装依赖或运行GPU。真实ps测试/公开HTTP只读使用狭窄命令提权，未改配置权限；私有Git备份按既有授权。
+Completed: 新增 experiments/raidionics_case_runner.py 与 tests/test_raidionics_case_runner.py；冻结完整源像素/几何/按序SOP/显式恒等rescale、独立绑定的增强T1证据、模型配置期望/代码摘要。逐patch主输出conv3d_36接口校验；保留官方maximum拼接，不错误重归一化；实际固定源码重建/CPU阈值。独立磁盘校验允许空mask、没有固定fixture真值；处理与校验共用900秒/16GiB采样预算，均需READY→实时RSS→nonce GO，退出清理和回执核对后接受。初始prepare_package明确为监护外源冻结工具，不称作完整预算内流程。CLI真实入口始终拒绝。
+Validation command: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_case_runner tests.test_raidionics_volume_worker_probe tests.test_raidionics_dicom_io_probe tests.test_raidionics_pipeline_probe tests.test_raidionics_geometry_probe tests.test_raidionics_cpu_patch_probe -v
+Validation result: Parent73/73，27.843秒，exit0（8新项+65既有）；两新文件Ruff与git diff --check通过。旧非法DS='nan'反例有预期警告。未改产品代码，未重复GUI/真实病例回归。
+Monitored result: 生成5×7×9非旧fixture输入；8次160³ FakeSession调用、固定源码实际重建、fresh独立磁盘验证。real_ps_group_rss，accepted_general_fake_case_only，1.2466729580191895秒；compute/verify样本3/2、采样峰值399491072/21135360bytes、exit0、两组absent与leader_reaped。不能当真实模型资源或效果指标。
+Evidence: Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/general-case-probe/parent-real-monitor-1/run/supervisor.json SHA256=29145adc0fbd5dfc5b9eabdd2fd9a04a3789769402b242b5f99fe94135d1f4b0；output/receipt.json=50c9435b4641668669ff687b57c930a054d46a33b69a9f5441896933a87dafab；源码执行范围081173817d2b669b6d6e7b81210986a1cbcf81ab0e3fb6a9b83850ddcaf90d82。runner=5172b134dcbc7de0c6d9b906ccd0b2814570a61d65c5c6b707dcbd5f254f93b4，tests=3f24c3bff06fc08dce33169be48cf41c33b35993135579a38f013fb00fa2d1b7。生成文件留本机忽略目录，不入Git。
+Independent review: /root/raidionics_pipeline_review对最终hash无阻塞发现；独立验证官方拼接后通道和1.5保留、阈值等于0.5包含、真实入口早拒绝、新鲜包/候选/回执及源几何、当前代码摘要。配置/角色/源码commit/affine/旧范围反例拒绝。新wrapper部分取消/残留进程验证依赖共享helper测试与代码检查，不冒充全部新wrapper实跑。Reviewer未写文件/开真实session。
+Data research: Parent内存读取TCIA官方临床xlsx（118221bytes，SHA5c416ec4a4aa40247feee993af8af017e73ec3455fd05bab8c30ee03627343e8）；唯一meningioma为ReMIND-017，WHO2、无既往开颅、增强。公开MR+tumorSEG元数据声明20581050bytes。同Study/FoR、MR176张256×224约1mm，SEG局部9×9×10；SEG Label=Glioma/Description=Tumor，与临床表不同，公开头未见明确源Series/SOP引用。MR公开头缺rescale与充分序列证据，不能伪造输入以通过门。Scout核对作者转换逻辑；parent进一步通过公开GitHub API验证tumor.json blob cb1dda0d42c9502ce1e8df87ffea5a9df9ce77f3（1142bytes，SHA2560063e97678046cbca9c1cb2cd8b40c33bff51b3c528aad00e28350c014c062f2），模板固定CodeMeaning=Glioma、Description=Tumor，无显式SegmentLabel。此为通用转换编码线索，不证明具体SEG生成版本或病理。CCBY许可与脑部数据额外访问协议分开核，集合具体要求仍未知。官方URL/响应hash见计划同名专题；未下载患者像素，未认为独立验证数据已齐。
+Known limits: 仅受支持的Classic MR规则正交网格/显式恒等rescale；源冻结在监护外。当前参数下foreground dispatcher只读静态核查，未执行完整preprocessing/session/TTA/ensemble入口或官方writer。RSS采样非硬限制，supervisor崩溃无外部watchdog；摘要证明相对外部期望的一致性，不认证执行历史。无真实整例、有效性/瘤种判断、GUI按钮或产品准入变更；候选病例标签/引用/全系列几何/角色/访问条件/训练重叠及累计下载账本仍待核。
+Decision requested: none for completed fake-only preparation; no additional real forward authorized by this stage.
+Next safe task: 对同一ReMIND候选查清具体访问条件、SEG源引用或原始NRRD/ref_scan→Series UID映射；不能用同名或同FoR自证。配对未成立不评分，SEG模板的Glioma不作为病理；不扩大无界搜索。数据条件明确后形成精确文件清单、累计下载预算与CPU单次900秒/16GiB/无重试的真实整例提案；仍需补受监护的源准备及实际session路径并独立审查，不能称现有fake接口可直接产品实跑。需账户/协议或追加模型运行时，只就具体新动作请求授权；此前公开元数据/工程工作无需重复批准。
+Routing: policy1.4.1；configured/requested rr_senior_builder、rr_critical_reviewer=gpt-6-sol/high，rr_scout=gpt-6-luna/max；runtime model/effort unknown；delegation transient retries=0。父会话设置未改，未创建侧边栏任务。
+```
+
+本轮实际监护的精确命令如下。目录已存在，重复执行会拒绝覆盖；不得把此生成数据命令改为真实病例而沿用其验证结论。
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python - <<'PY'
+import json
+from experiments import raidionics_case_runner as runner
+from tests.test_raidionics_case_runner import series, evidence
+root = runner.control.ARTIFACT_ROOT / 'general-case-probe' / 'parent-real-monitor-1'
+root.mkdir(parents=True, exist_ok=False)
+source = series((5, 7, 9))
+frozen = runner.prepare_package(source, evidence(source), root / 'package')
+report = runner.supervise_fake(frozen, root / 'package', root / 'run')
+print(json.dumps({'status': report['status'], 'accepted': report['overall_accepted']}))
+raise SystemExit(0 if report['overall_accepted'] else 2)
+PY
+```
+
+### 前一阶段记录：合成整卷后台执行（2026-09-26）
+
+同日勘误：下述阶段使用的是小型合成输入与160³假预测patch；旧“小patch”措辞已更正。依据 `raidionics_pipeline_probe.PATCH` 与磁盘探针复用配置；不改变已有测试结论。
+
+```text
 Milestone: D — 合成整卷后台执行与独立校验子进程完成；研究探针，不是产品按钮、完整官方后端或真实模型。
 Base commit: 78f947f36fb112129030af5598126c499d728ff0
 Writer: Codex parent；senior builder 已交回写入权，critical reviewer 全程只读。
@@ -111,7 +150,7 @@ Actual monitored result: exit0，accepted_synthetic_fake_volume_only；3个小�
 Evidence: 上述忽略目录的supervisor.json SHA256=4fa473fc3ce4a2bc23903c97fc7ebf322b5133fe11e765590adfb88510b82348。probe SHA256=68bf1330ed93823b206145e9b0028e6386cf9cc95d17b8d7ebfb273b5ea0356d；tests SHA256=9ac2221e0cf9631b525ba00dc6ddffcba114219539fb31f6a87b8a1a260ea339。Builder另有builder-cached-injected1，只使用injected_test_sampler，不能当作真实RSS证据。所有生成文件/报告保留本机忽略目录，不入Git。
 Review fixes: named-case-only或附加非dict的残缺回执原可通过父端格式检查，已补精确key/数量/SHA256格式及两阶段完整case记录比对。hidden job的stage/nonce/work路径在READY文件写入前先检验。独立fixture反例证明即使扩张mask保持中心/组件并同步重算sidecar摘要，仍因完整支持不符被拒绝；旧目录不覆盖，不重试。
 Independent review: /root/raidionics_pipeline_review 在上述最终hash下无阻塞发现。独立纯内存回执/跨阶段错配/迟到结果反例均拒绝；重新读取全部3例当前DICOM/NIfTI并用当前固定源码范围校验，精确marker通过；核对real-ps报告及代码/请求/回执摘要。未运行写入型测试、创建新进程或实际模型。
-Known limits: 仅小型生成Classic MR、恒等rescale、既有固定源码子集和小patch假预测器；4MiB文件上限与精确fixture oracle不适用于真实影像。没有完整官方配置/入口、真实ONNX整例、真实病例/T1-CE判定、效果/类型证据或GUI/产品准入。RSS是采样监护，清理可能超过停止时刻但不能成为成功；监督进程SIGKILL/崩溃无外部watchdog保证；nonce/hash是进程一致性控制，不认证执行历史或提供OS隔离。
+Known limits: 仅小型生成Classic MR、恒等rescale、既有固定源码子集和160³ patch假预测器；4MiB文件上限与精确fixture oracle不适用于真实影像。没有完整官方配置/入口、真实ONNX整例、真实病例/T1-CE判定、效果/类型证据或GUI/产品准入。RSS是采样监护，清理可能超过停止时刻但不能成为成功；监督进程SIGKILL/崩溃无外部watchdog保证；nonce/hash是进程一致性控制，不认证执行历史或提供OS隔离。
 Decision requested: none for this completed synthetic worker milestone.
 Next safe task: 准备真实模型整例执行包：把已静态核准的ONNX/config与160立方patch要求逐项对齐到受监护的runner，替换小fixture特定限制但保留源空间与失败门；先完成实现/假session定向检查和独立审查。并从既有元数据确定合适T1-CE病例及参考、来源/许可与训练重叠范围，形成一次固定输入、900秒/16GiB、无重试的具体实跑方案；尚不创建真实session或读取患者像素，不把VS病例当脑膜瘤效果数据。真实整例运行需具体授权，旧单patch授权不追加。
 Routing: policy1.4.1；configured/requested rr_senior_builder与rr_critical_reviewer=gpt-6-sol/high；runtime actual model/effort unknown；transient retries=0。父会话设置未改。
