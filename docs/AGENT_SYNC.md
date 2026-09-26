@@ -98,6 +98,28 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
+Milestone: D — 合成 Classic MR DICOM / NIfTI 磁盘链路子集验证完成；产品核心载入+研究 fake 管线，不是 Qt/目录分组读取/完整后端/真实模型或产品准入。
+Base commit: d9c1095cf1167839d5408525f95d6c40c119fcd7
+Writer: Codex parent；builder 已交回单写入者，critical reviewer 全程只读。
+Authorization: 用户继续上一阶段明确提出的合成 DICOM→SeriesVolume→NIfTI 保存重读→同一 fake 管线→源网格绑定。仅生成并读回合成文件，不接受外部 DICOM 目录。无患者读取、模型资产读取/session/真实 forward、安装、新下载、网络或 GPU 作业；真实单 patch 授权没有追加。
+Completed: 新增 two-file 研究探针/测试。3 个案例 axial/anisotropic/orthogonal-oblique，每例29个真实写盘的 Classic MR，文件名与 InstanceNumber 故意不按物理顺序；fresh dcmread 解码后现有 SeriesVolume 按几何排序，全部像素/SOP集合/完整affine符合独立期望。input.nii 用于实际源码子集预处理+固定假预测器，candidate.nii 再保存重读并核验源绑定；每例216标记体素、3组件完整恢复。源图保持不可变。未修改产品代码、准入卡或按钮。
+Files changed: experiments/raidionics_dicom_io_probe.py; tests/test_raidionics_dicom_io_probe.py; docs/AGENT_SYNC.md; docs/annotation_tumor_plan.md。
+Validation: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_dicom_io_probe tests.test_raidionics_pipeline_probe tests.test_raidionics_geometry_probe -v → 28/28，13.556秒（8新增+11管线+9几何）。21种已知坏例实际CLI各exit2且错误原因对应；12类输入门拒绝前process_input未调用，输出损坏在源网格恢复前拒绝。故意非法DS='nan'产生预期pydicom警告，拒绝检查通过。Ruff两新文件与git diff --check通过。没有重跑GUI或真实病例回归。
+Source-suite command: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/raidionics_dicom_io_probe.py --source-root Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/backend-source-18670d7909898b78879e31cd75c963bf5dd879e3 --run-dir Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/dicom-io-probe/parent-source-suite → exit0。分别用2/1/1次fake patch调用；没有模型前向。与builder source-suite-final/report.json字节一致。
+Evidence: source-suite-final/report.json与parent-source-suite/report.json SHA256=53a4461df7fdfef45771a535667cc97613e439040eb9ffd9f0b5aa594ce677dd；probe=265a9372e9b56f0e3589308c8c837d9a84672f718197d78c6e11addf5c65ca58；tests=8879e957e3065b327187658783073563996889b0658869a9338f2901867e1d99。numpy2.2.6/nibabel5.4.2/pydicom3.0.2。合成文件和报告仅在忽略的上述dicom-io-probe目录，不入Git。
+Geometry: NIfTI存储dtype/未缩放值/实际加载值、mm单位、有效且一致qform/sform与完整RASaffine均检查。矩阵元素容差预先1e-5，原点+各轴端点的世界坐标容差预先5e-4mm；全部通过才用精确原源affine逆桥接。轴向/各向异性/含小数原点斜向文件affine最大差分别0/4.768371586e-8/1.281738278e-6；恢复后标记中心物理误差<=4.974e-14mm。该极小回映误差含已验证舍入后回到精确源网格的步骤，不把文件头舍入误差说成0。
+Guards: 限显式恒等MR rescale，另记录rescale摘要（产品MR source_binding自身不含该语义），拒绝缺失/非有限/非恒等、ModalityLUT/RWVM、混合study/series、无效/不均匀几何、常量/全零与99.995百分位裁剪后退化强度。当前来源/几何/完整合成SOP集合、DICOM/NIfTI字节、当前独立传入的源码commit/文件hash/执行定义摘要、固定预处理和阈值绑定。错配/复制sidecar、旧处理合同、篡改文件、错误单位/affine/scaling/非二值/缺文件拒绝。指纹仅证明相对外部期望的一致性，不认证执行历史。
+Fixes during review: existing --run-dir 的失败分支原先可能覆盖旧report，已修复为本次创建成功才写；拒绝时report=null/report_written=false，已有字节保持不变。退化强度负例改为原始非恒定、裁剪后恒定，并断言具体错误与fake未启动，不能用较早的其他错误冒充该门通过。早期旧源码范围回显已改为调用方独立传入当前范围；最终critical确认不存在旧sidecar自证问题。Parent一次冗余跟进仅基于过时读快照，撤回且文件恢复到上述已审最终hash；没有重复真实模型运行。
+Independent review: /root/raidionics_pipeline_review final 无阻塞发现。独立重读3x29合成DICOM核逐片SOP/IPP/InstanceNumber与所有像素，再fresh读NIfTI执行固定源码子集，其内存结果逐体素等于磁盘candidate；核源码范围/执行定义摘要/schema变更反例和矛盾qform。旧目录异常分支无写入mock验证通过。未执行创建tempfile的unittest；28项由parent执行。
+Known limits: 输入限定生成的ExplicitVRLittleEndian Classic MR和显式恒等rescale，不支持所有真实MRI或压缩传输语法；没有Qt、read_series_directory筛选/分组验收、T1-CE自动判定、完整官方入口/真实ONNX/真实病例或肿瘤类型证据。固定函数子集、假预测器、手工channel1>=0.5阈值和旧阶段省略项仍适用。没有产品采用、Undo/保存/3D回归或效能准入变动。
+Decision requested: none for this completed synthetic disk milestone.
+Next safe task: 将已验证文件链封装为独立整例研究worker并衔接资源监护，先仅用合成数据/假预测器验证取消、超时、失败及结果回执，不建真实模型session。随后冻结合适T1-CE病例/参考、完整输入输出合同、900秒/16GiB采样停止规则与清理要求，取得具体整例运行授权后才进行真实分割验证；不能将VS病例当脑膜瘤效能数据。
+Routing: policy1.4.1；configured/requested rr_senior_builder、rr_critical_reviewer=gpt-6-sol/high；runtime actual model/effort unknown；transient delegation retries=0。父会话设置未改。
+```
+
+### 前一阶段记录：合成管线子集（2026-09-26，保留原文）
+
+```text
 Milestone: D — Raidionics 固定源码合成管线子集完成：补边/切块/拼接、MRI 强度处理、研究用原图空间桥接与组合回映；不是完整后端或产品准入。
 Base commit: f91d810b68b1fbd6123c2c23547a681352394d34
 Writer: Codex parent；builder 已释放单写入者，critical reviewer 只读。

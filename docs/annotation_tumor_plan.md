@@ -1,6 +1,6 @@
 # CT / MRI 标注与肿瘤功能计划
 
-**最新核查（2026-09-26）：** Raidionics 固定源码的合成管线子集验证完成：4 种切块尺寸、5 条预处理→假预测器切块拼接→原图回映链路通过，6 类反例明确拒绝；20 项专项/既有几何回归和独立只读审查通过。本轮未运行真实模型、读取患者或改产品准入。此前单 patch CPU 实跑 12.057 秒/采样 2.200 GiB 仍只代表那一次技术探针。完整官方入口、DICOM/磁盘接线、真实整例资源与分割/瘤种效果尚未验证。下面 GUI/VS-Seg 数字是历史证据，本轮未重跑。
+**最新核查（2026-09-26）：** 合成 DICOM/NIfTI 文件链路子集通过：3 种几何的真实合成文件经现有 SeriesVolume 载入、NIfTI 保存重读、固定源码假预测器管线及候选保存重读，均恢复完整标记体素与源空间绑定。28 项专项/依赖回归及独立审查通过，21 类错误实际 CLI 拒绝。没有真实病例或模型运行，没有 Qt/目录分组读取/自动 T1-CE 判定/完整后端/产品准入变动。此前单 patch CPU 12.057 秒/采样 2.200 GiB 仍仅为那次技术证据；GUI/VS-Seg 历史数字本轮未重跑。
 
 **当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。本次清点的 `Annotation_Projects` manifests 与计划记录只确认 VS 单类别标注，没有多瘤种、阴性或 OOD 标签队列；公开数据源审计仍无已核准组合，但已筛出 ReMIND 作为多病理 DICOM 核心候选；集合级术前 MR/SEG 元数据大小预筛已完成；逐例病理标签、必需序列、SEG 引用与几何映射尚未闭合。数据审计的范围、逐源限制和下一步见下方专题；未盘点项目目录外的全部本机位置。当前模型职责/自动路由边界见下方专题；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
@@ -116,9 +116,30 @@
 
 **范围边界：** 假预测器固定为 `clip((actual_normalized_input-0.5)/0.5,0,1)`，输入来自真实执行的预处理结果，没有把参考 mask 填到预测路径；它只检验技术衔接，不能证明模型质量。以固定 SHA 提取函数，patch 内可选缺 activation 分支改成明确拒绝；`included=True` 分支保持原逻辑。省略完整预测/预处理/前景选择/后处理入口和磁盘 writer；channel1>=0.5 是声明的探针操作。研究桥接尚未成为产品 `SeriesVolume` 适配器，原始 DICOM/强度含义与文件互通仍需补齐。合成标记精确回环不能推广为任意 mask 插值无损；没有整例真实模型、资源或类型识别结论。
 
-证据目录为忽略的 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/pipeline-probe/`。`source-suite.json` 与 `parent-source-suite.json` SHA256 均为 `cb2afb229b2325d60d00b5c01c57dedd91013b2a86d30990291afc6f9075db45`；probe SHA256 `65249d8e883fb4a559bd624dbcfd961584470e20c4f1e17d2e0a7ff454a1360c`，tests SHA256 `6b6b2c0f850fa31da5a69898960f7a91e6dcc5d064f160bf286a9b48cd6659ba`。精确执行命令见当前交接。仅代码/记录进入 Git，模型与缓存不进入私有备份。
+证据目录为忽略的 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/pipeline-probe/`。`source-suite.json` 与 `parent-source-suite.json` SHA256 均为 `cb2afb229b2325d60d00b5c01c57dedd91013b2a86d30990291afc6f9075db45`；probe SHA256 `65249d8e883fb4a559bd624dbcfd961584470e20c4f1e17d2e0a7ff454a1360c`，tests SHA256 `6b6b2c0f850fa31da5a69898960f7a91e6dcc5d064f160bf286a9b48cd6659ba`。精确执行命令见 `docs/AGENT_SYNC.md` 的“前一阶段记录：合成管线子集”。仅代码/记录进入 Git，模型与缓存不进入私有备份。
 
 **下一步：** 使用合成 DICOM 补现有 `SeriesVolume`、NIfTI 磁盘保存/重读和同一 fake 管线的源空间绑定，限定恒等 MR rescale/可验证几何，检查退化强度；随后再制定合适 T1-CE 病例与参考、完整入口、资源限制的真实整例申请。现有单次真实 forward 授权已经使用，不追加真实模型运行或患者读取。
+
+### 合成 DICOM / NIfTI 文件链路子集（2026-09-26）
+
+新增 [磁盘链路探针](../experiments/raidionics_dicom_io_probe.py) 与 [8 项回归](../tests/test_raidionics_dicom_io_probe.py)，只生成并读取带明确 synthetic 标记的 Classic MR；CLI 不接受外部 DICOM 目录。**实际执行链路为：写合成 DICOM → fresh dcmread/现有 SeriesVolume → 写并重新加载 input.nii → 固定源码子集/假预测器 → 写并重新加载 candidate.nii → 来源与原网格核验。** 没有真实模型、患者读取、安装或下载，产品代码未改。
+
+| 已验证内容 | 实际结果与边界 |
+|---|---|
+| 真实文件载入 | 轴向、各向异性、正交斜向 3 例各 29 张合成 DICOM；文件名与 InstanceNumber 故意不按几何排序。逐片 SOP/位置、全部解码体素、完整 LPS affine 与独立构造期望一致。仅证明显式 dcmread→SeriesVolume 核心路径，不包括目录读取器的分组/过滤或 Qt。 |
+| 写盘与重读 | 检查 NIfTI 存储 dtype、未缩放数据与加载数据、mm 单位、qform/sform 代码及一致性、完整 RAS 矩阵、二值 mask。输入与候选均重新从磁盘加载；预测信号来自实际加载输入，没有把参考标记喂给 fake。 |
+| 源空间恢复 | 3 例各 216 标记体素、3 个组件全部恢复；原图内容不变。源网格恢复后的中心误差最大约 `4.974e-14 mm`，不推广为真实模型分割准确率。 |
+| 序列化精度 | 预设矩阵元素容差 `1e-5`、原点及各轴端点世界坐标容差 `5e-4 mm`；通过后才使用精确原源 affine 逆桥接。含小数原点斜向文件最大矩阵差 `1.281738278e-6`，确实覆盖文件头量化，未把舍入误差称为 0。 |
+| 错误处理 | 21 类已知错误分别实际 CLI exit2 且原因匹配；12 类输入门在处理前拒绝，输出损坏在恢复前拒绝。已有输出目录不会被失败报告覆盖；返回 report=null。 |
+| 测试与审查 | Parent 8 新项+11 管线项+9 几何项共 28/28（13.556 秒），Ruff/差异检查通过。Critical 独立重读全部合成文件、从 fresh 磁盘输入重做固定源码 fake 处理，与磁盘候选逐体素一致，并验证元数据变更/错误头反例；未执行创建临时文件的 unittest。 |
+
+输入门只覆盖显式恒等 MR rescale 的受限子集，并单独绑定该语义摘要；产品 MR 来源摘要本身只记录 stored values。缺失/非有限/非恒等变换、其他 LUT/RWVM、混合来源、无效/不均匀几何、常量/全零/百分位裁剪后退化输入均拒绝。缺少 rescale 在这里表示超出研究子集，不是宣称所有这类 DICOM 无效。请求绑定当前来源/几何、完整 SOP 集合与字节、独立提供的当前固定源码版本和摘要、预处理/阈值；旧合同、自洽但错源的 sidecar、文件篡改等拒绝。**这些指纹证明一致性，不认证执行历史。**
+
+复核中修复了重复运行可能覆盖旧报告、退化强度反例过早被另一检查拒绝、旧源码范围不能由旧 sidecar 自己提供三个问题。原始强度保留、文件舍入容差与 exact source affine 的关系已显式记录。没有扩展为一般 MRI 转换器、自动 T1-CE 识别、真实模型/患者效果或产品准入。
+
+本机忽略证据：`Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/dicom-io-probe/` 中 builder `source-suite-final/report.json` 与 parent `parent-source-suite/report.json` 字节一致，SHA256 `53a4461df7fdfef45771a535667cc97613e439040eb9ffd9f0b5aa594ce677dd`。探针 SHA256 `265a9372e9b56f0e3589308c8c837d9a84672f718197d78c6e11addf5c65ca58`，tests SHA256 `8879e957e3065b327187658783073563996889b0658869a9338f2901867e1d99`。numpy2.2.6/nibabel5.4.2/pydicom3.0.2；精确命令见当前交接。只提交代码与记录，合成文件/缓存不入 Git。
+
+**下一步：** 把文件链封装为独立整例研究 worker，并衔接资源监护，使用合成数据与假预测器验证取消、超时、失败和回执。随后准备适合的 T1-CE 病例及参考、固定整例输入输出/资源方案，获具体运行授权后再执行真实分割；不从旧的唯一真实 patch 授权自动追加整例，也不用 VS 病例证明脑膜瘤效果。
 
 ## 1. 需求与默认边界
 
