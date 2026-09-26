@@ -98,6 +98,28 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
+Milestone: D — 合成整卷后台执行与独立校验子进程完成；研究探针，不是产品按钮、完整官方后端或真实模型。
+Base commit: 78f947f36fb112129030af5598126c499d728ff0
+Writer: Codex parent；senior builder 已交回写入权，critical reviewer 全程只读。
+Authorization: 用户“继续”上一阶段提出的合成/fake 整例 worker、资源监护、取消/超时/失败/回执验证。无患者读取、模型权重/session/真实 forward、GPU、下载或安装；系统 ps/测试进程清理由狭窄命令提权完成，未修改权限/配置。私有 Git 备份按既有授权。
+Completed: 新增 experiments/raidionics_volume_worker_probe.py 与 tests/test_raidionics_volume_worker_probe.py。处理与独立校验分别在独立进程组执行，共用最多900秒期限、16GiB采样停止线；各自 READY→即时RSS采样→nonce GO 后才导入科学计算/固定源码并处理合成文件。固定科学计算线程环境为1，配置采样间隔至多0.5秒（实际间隔受采样耗时影响）；明细最多128条/阶段但持续累计总数与峰值；子进程单文件上限4MiB。CLI仅支持固定生成案例及analytic或固定cached-source模式。
+Acceptance: 只有两阶段均退出0、来源/几何/文件/代码与请求摘要吻合、独立fresh磁盘验证通过、进程组消失且leader回收、总时限未到时才overall_accepted。父进程只解析有界JSON；完整DICOM/NIfTI读取和校验受第二进程组监护。3个固定案例均要求完整marker支持逐体素相同，不把中心位置一致当作范围正确。该精确oracle仅适用于合成fixture。
+Validation command: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_volume_worker_probe tests.test_raidionics_dicom_io_probe tests.test_raidionics_pipeline_probe tests.test_raidionics_geometry_probe tests.test_raidionics_cpu_patch_probe -v
+Validation result: Parent65/65，27.456秒，exit0（11新增+54既有）。覆盖实际子进程完整合成文件链、处理/校验超时、SIGTERM/SIGINT取消、残留子进程清理、crash、GO前后监测失败/注入RSS触线、缺失/改写候选、错源/畸形回执、已有目录保护、无GO/非法hidden job不进入处理。故意DS='nan'的既有反例产生预期pydicom警告；无GUI/真实病例回归。Ruff两个新文件和git diff --check通过。
+Actual monitored CLI: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/raidionics_volume_worker_probe.py --source-root /Users/sc/01_Projects/MUI/Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/backend-source-18670d7909898b78879e31cd75c963bf5dd879e3 --run-dir /Users/sc/01_Projects/MUI/Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/volume-worker-probe/parent-cached-real-monitor-1
+Actual monitored result: exit0，accepted_synthetic_fake_volume_only；3个小型合成案例，real_ps_group_rss，总耗时1.388098625秒。compute/verify各3个实际样本，阶段采样峰值分别333791232/113016832 bytes；两组process_group_absent=true且leader_reaped=true。它们不是硬内存峰值，不代表真实MRI/ONNX耗时或资源。
+Evidence: 上述忽略目录的supervisor.json SHA256=4fa473fc3ce4a2bc23903c97fc7ebf322b5133fe11e765590adfb88510b82348。probe SHA256=68bf1330ed93823b206145e9b0028e6386cf9cc95d17b8d7ebfb273b5ea0356d；tests SHA256=9ac2221e0cf9631b525ba00dc6ddffcba114219539fb31f6a87b8a1a260ea339。Builder另有builder-cached-injected1，只使用injected_test_sampler，不能当作真实RSS证据。所有生成文件/报告保留本机忽略目录，不入Git。
+Review fixes: named-case-only或附加非dict的残缺回执原可通过父端格式检查，已补精确key/数量/SHA256格式及两阶段完整case记录比对。hidden job的stage/nonce/work路径在READY文件写入前先检验。独立fixture反例证明即使扩张mask保持中心/组件并同步重算sidecar摘要，仍因完整支持不符被拒绝；旧目录不覆盖，不重试。
+Independent review: /root/raidionics_pipeline_review 在上述最终hash下无阻塞发现。独立纯内存回执/跨阶段错配/迟到结果反例均拒绝；重新读取全部3例当前DICOM/NIfTI并用当前固定源码范围校验，精确marker通过；核对real-ps报告及代码/请求/回执摘要。未运行写入型测试、创建新进程或实际模型。
+Known limits: 仅小型生成Classic MR、恒等rescale、既有固定源码子集和小patch假预测器；4MiB文件上限与精确fixture oracle不适用于真实影像。没有完整官方配置/入口、真实ONNX整例、真实病例/T1-CE判定、效果/类型证据或GUI/产品准入。RSS是采样监护，清理可能超过停止时刻但不能成为成功；监督进程SIGKILL/崩溃无外部watchdog保证；nonce/hash是进程一致性控制，不认证执行历史或提供OS隔离。
+Decision requested: none for this completed synthetic worker milestone.
+Next safe task: 准备真实模型整例执行包：把已静态核准的ONNX/config与160立方patch要求逐项对齐到受监护的runner，替换小fixture特定限制但保留源空间与失败门；先完成实现/假session定向检查和独立审查。并从既有元数据确定合适T1-CE病例及参考、来源/许可与训练重叠范围，形成一次固定输入、900秒/16GiB、无重试的具体实跑方案；尚不创建真实session或读取患者像素，不把VS病例当脑膜瘤效果数据。真实整例运行需具体授权，旧单patch授权不追加。
+Routing: policy1.4.1；configured/requested rr_senior_builder与rr_critical_reviewer=gpt-6-sol/high；runtime actual model/effort unknown；transient retries=0。父会话设置未改。
+```
+
+### 前一阶段记录：合成 DICOM / NIfTI 文件链路（2026-09-26，保留原文）
+
+```text
 Milestone: D — 合成 Classic MR DICOM / NIfTI 磁盘链路子集验证完成；产品核心载入+研究 fake 管线，不是 Qt/目录分组读取/完整后端/真实模型或产品准入。
 Base commit: d9c1095cf1167839d5408525f95d6c40c119fcd7
 Writer: Codex parent；builder 已交回单写入者，critical reviewer 全程只读。

@@ -1,6 +1,6 @@
 # CT / MRI 标注与肿瘤功能计划
 
-**最新核查（2026-09-26）：** 合成 DICOM/NIfTI 文件链路子集通过：3 种几何的真实合成文件经现有 SeriesVolume 载入、NIfTI 保存重读、固定源码假预测器管线及候选保存重读，均恢复完整标记体素与源空间绑定。28 项专项/依赖回归及独立审查通过，21 类错误实际 CLI 拒绝。没有真实病例或模型运行，没有 Qt/目录分组读取/自动 T1-CE 判定/完整后端/产品准入变动。此前单 patch CPU 12.057 秒/采样 2.200 GiB 仍仅为那次技术证据；GUI/VS-Seg 历史数字本轮未重跑。
+**最新核查（2026-09-26）：** 合成整卷后台worker及独立校验链路完成：两个独立进程组共用资源预算，65/65定向回归和独立审查通过。真实ps监护下3组合成文件链全部通过，1.388秒，两阶段采样峰值约318/108MiB，组均清理；这些数字只属于小型合成/fake探针。未执行真实ONNX整例、读取患者、接入GUI或改变产品准入；下一步准备固定真实模型整例执行包与具体病例方案。
 
 **当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。本次清点的 `Annotation_Projects` manifests 与计划记录只确认 VS 单类别标注，没有多瘤种、阴性或 OOD 标签队列；公开数据源审计仍无已核准组合，但已筛出 ReMIND 作为多病理 DICOM 核心候选；集合级术前 MR/SEG 元数据大小预筛已完成；逐例病理标签、必需序列、SEG 引用与几何映射尚未闭合。数据审计的范围、逐源限制和下一步见下方专题；未盘点项目目录外的全部本机位置。当前模型职责/自动路由边界见下方专题；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
@@ -137,9 +137,27 @@
 
 复核中修复了重复运行可能覆盖旧报告、退化强度反例过早被另一检查拒绝、旧源码范围不能由旧 sidecar 自己提供三个问题。原始强度保留、文件舍入容差与 exact source affine 的关系已显式记录。没有扩展为一般 MRI 转换器、自动 T1-CE 识别、真实模型/患者效果或产品准入。
 
-本机忽略证据：`Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/dicom-io-probe/` 中 builder `source-suite-final/report.json` 与 parent `parent-source-suite/report.json` 字节一致，SHA256 `53a4461df7fdfef45771a535667cc97613e439040eb9ffd9f0b5aa594ce677dd`。探针 SHA256 `265a9372e9b56f0e3589308c8c837d9a84672f718197d78c6e11addf5c65ca58`，tests SHA256 `8879e957e3065b327187658783073563996889b0658869a9338f2901867e1d99`。numpy2.2.6/nibabel5.4.2/pydicom3.0.2；精确命令见当前交接。只提交代码与记录，合成文件/缓存不入 Git。
+本机忽略证据：`Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/dicom-io-probe/` 中 builder `source-suite-final/report.json` 与 parent `parent-source-suite/report.json` 字节一致，SHA256 `53a4461df7fdfef45771a535667cc97613e439040eb9ffd9f0b5aa594ce677dd`。探针 SHA256 `265a9372e9b56f0e3589308c8c837d9a84672f718197d78c6e11addf5c65ca58`，tests SHA256 `8879e957e3065b327187658783073563996889b0658869a9338f2901867e1d99`。numpy2.2.6/nibabel5.4.2/pydicom3.0.2；精确命令见 `docs/AGENT_SYNC.md` 的“前一阶段记录：合成 DICOM / NIfTI 文件链路”。只提交代码与记录，合成文件/缓存不入 Git。
 
 **下一步：** 把文件链封装为独立整例研究 worker，并衔接资源监护，使用合成数据与假预测器验证取消、超时、失败和回执。随后准备适合的 T1-CE 病例及参考、固定整例输入输出/资源方案，获具体运行授权后再执行真实分割；不从旧的唯一真实 patch 授权自动追加整例，也不用 VS 病例证明脑膜瘤效果。
+
+### 合成整卷后台 worker 与资源监护（2026-09-26）
+
+新增 [研究worker](../experiments/raidionics_volume_worker_probe.py) 与 [11项测试](../tests/test_raidionics_volume_worker_probe.py)。复用前阶段文件链与监护基础函数；**处理子进程 → 确认退出并清理 → 独立磁盘校验子进程 → 两阶段回执比对 → 总体接受**。两阶段共用900秒总期限与16GiB采样停止线；不是两次各自重置预算。只有nonce GO及新鲜RSS样本后才导入科学计算/固定源码并处理合成数据。父端仅解析有界JSON，避免整卷校验绕过资源监控。
+
+| 检查 | 本轮实证 |
+|---|---|
+| 既有链路兼容与新生命周期 | Parent65/65，27.456秒（11新项＋54既有）；Ruff、差异检查通过。没有重跑GUI或患者回归。 |
+| 取消、超时、失败 | 实际SIGTERM/SIGINT取消和子进程清理通过；处理与验证阶段超时、crash、监测失败、注入RSS触线、旧目录及坏回执拒绝。模拟RSS反例不冒充真实分配16GiB。 |
+| 独立输出复核 | 重新读DICOM/NIfTI，核固定来源、当前源码范围、几何、所有文件摘要与完整标记支持。故意对称扩张mask并同步更新摘要仍拒绝；字段缺失/混入其他元素的回执亦拒绝。 |
+| 实际系统监护 | 默认CLI、固定cached-source、3个小型合成案例：exit0，总1.388098625秒；compute/verify各3次实际ps样本，峰值333791232/113016832 bytes，两组消失且leader回收。仅为这个合成作业的采样记录。 |
+| 独立审查 | Critical在最终代码hash上复核纯内存坏例、当前全部磁盘文件及系统监护报告，无阻塞发现；未重新跑写入型测试或进程。 |
+
+代码/请求/回执绑定保持一致，但不提供执行历史认证。固定线程环境为1，样本明细限制128条而总数/峰值持续累计；子进程单文件上限4MiB。现有目录不覆盖、失败不重试；SIGKILL/监督进程崩溃无外部watchdog保证，采样RSS不是硬上限，清理耗时可能越过停止时刻且不能转为成功。
+
+证据为本机忽略的 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/volume-worker-probe/parent-cached-real-monitor-1/supervisor.json`，SHA256 `4fa473fc3ce4a2bc23903c97fc7ebf322b5133fe11e765590adfb88510b82348`；probe `68bf1330ed93823b206145e9b0028e6386cf9cc95d17b8d7ebfb273b5ea0356d`，tests `9ac2221e0cf9631b525ba00dc6ddffcba114219539fb31f6a87b8a1a260ea339`。精确命令在当前交接。常规沙箱无法调用ps；仅对已授权的合成测试/CLI使用狭窄命令提权，未修改系统或项目权限。所有生成文件与报告留本机，不备份到Git。
+
+**边界与下一步：** 本轮仍为固定小patch假预测器与源码子集，4MiB/精确marker等限制只适用于合成fixture；不是可直接接真实影像的通用runner。接下来对齐既有ONNX/config的真实整例合同与160立方patch，准备受监护执行包、适合的T1-CE病例/参考与明确资源方案；完成实现和独立审查后才申请具体实跑。没有真实session/患者像素读取、肿瘤效果或类型结论、产品准入或GUI变化。
 
 ## 1. 需求与默认边界
 
