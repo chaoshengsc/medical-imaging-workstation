@@ -98,6 +98,26 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
+Milestone: D — Raidionics 固定源码合成管线子集完成：补边/切块/拼接、MRI 强度处理、研究用原图空间桥接与组合回映；不是完整后端或产品准入。
+Base commit: f91d810b68b1fbd6123c2c23547a681352394d34
+Writer: Codex parent；builder 已释放单写入者，critical reviewer 只读。
+Authorization: 用户“继续”已说明的 fake predictor/合成影像检查。仅使用已有固定源码缓存；没有模型 session/forward、患者读取、安装、新下载、网络或 GPU 作业。前阶段唯一真实 forward 授权已用完，没有重复。
+Completed: 新增 hash-pinned AST 研究探针；4 种 shape 校验官方补边、切块数量/边界数据/覆盖/首输出选择/逐通道 maximum 拼接。实际预处理输入经固定点运算假预测器、官方 patch 子函数和逆重采样，再以研究 bridge 回到原始 zyx-LPS。5 条组合链路（原网格、各向异性、翻转、轴置换、正交斜向）均通过，标记体素逐个一致、三标记中心世界坐标误差均 0。6 类故意错误被拒绝（轴、LPS/RAS、crop offset、来源身份、拼接空洞、shear）。固定假映射 clip((normalized-0.5)/0.5,0,1)，没有把参考 mask 输入预测路径。
+Files changed: experiments/raidionics_pipeline_probe.py; tests/test_raidionics_pipeline_probe.py; docs/AGENT_SYNC.md; docs/annotation_tumor_plan.md。
+Validation: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_pipeline_probe tests.test_raidionics_geometry_probe -v → 20/20，3.175 秒（11 新项+9 既有几何项）。含 6 个实际 CLI 子进程分别 exit2 且 accepted=false/errors 非空；控制套件 exit0、缺缓存 exit2。Ruff 两新增文件/git diff --check 通过。没有重跑 GUI 或真实病例回归，产品代码未修改。
+Source-suite command: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/raidionics_pipeline_probe.py --source-root Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/backend-source-18670d7909898b78879e31cd75c963bf5dd879e3 --output Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/pipeline-probe/parent-source-suite.json → exit0；与 builder source-suite.json 字节一致。
+Evidence: 两份 source-suite 报告 SHA256=cb2afb229b2325d60d00b5c01c57dedd91013b2a86d30990291afc6f9075db45；probe=65249d8e883fb4a559bd624dbcfd961584470e20c4f1e17d2e0a7ff454a1360c；tests=6b6b2c0f850fa31da5a69898960f7a91e6dcc5d064f160bf286a9b48cd6659ba。模型/源码缓存/报告只在忽略目录，不入 Git。依赖版本和逐定义摘要在报告。
+Findings: 小尺寸奇数缺额可补成161，最终边界重叠；逐通道 maximum 后通道和最大1.1400001，保留官方行为、不重归一化。minimum crop 会改写原 NIfTI get_fdata 缓存；研究桥接通过强制独立副本与只读数组保护源图，含单例维度不别名反例，源内容摘要不变。常量7按上游 default norm仍为7，不泛称所有输入归一化至[0,1]。未来真输入需对退化强度检查。
+Known limits: 直接执行已核摘要的函数子集；patch 可选缺 activation 分支被显式替换为拒绝，当前配置 included=True；最后 channel1>=0.5 是探针手工阈值。未执行 run_predictions、run_pre_processing/prepare_pre_processing、缺失的 foreground_selection.py、__cut_predictions/reconstruct_post_predictions 或磁盘 writer。研究 bridge 不是已接产品 SeriesVolume 的 adapter；真实 DICOM、序列识别/强度解释、整例真实模型资源与效果、病灶类型均未证明。合成宽标记逐体素一致不代表一般 mask 可无损插值。AST 范围控制不是 OS 安全边界。
+Independent review: /root/raidionics_pipeline_review final 无阻塞发现；独立无写入运行4 patch/5 chain/3 normalization/6负例，核6份核心源码哈希和最终脚本/报告。另用首写/末写/平均融合反例、来源内容/完整affine/返回binding/version/单例别名检查；未执行会创建临时文件的 unittest，20项由parent执行。
+Decision requested: none for this synthetic milestone.
+Next safe task: 补合成 DICOM→现有 SeriesVolume→NIfTI 磁盘保存/重读→同一 fake 管线→源网格绑定的技术检查，并限定恒等 MR rescale/可验证几何与退化强度拒绝；仍不新增真实模型运行、患者读取或下载。之后才准备合适 T1-CE 病例、参考、固定官方完整入口与资源合同的真实整例申请；不能用已知 VS 数据推断脑膜瘤效果。
+Routing: policy1.4.1；configured/requested rr_senior_builder、rr_critical_reviewer=gpt-6-sol/high；runtime actual model/effort unknown；delegation retries=0。父会话设置未改。
+```
+
+### 前一阶段记录：本机 CPU 单合成 patch（2026-09-26，保留原文）
+
+```text
 Milestone: D — Raidionics 固定 ONNX 本机原生 CPU 单合成 patch 技术探针完成；不是整例/完整后端/DICOM接入或效果准入。
 Base commit: ce5b9927b972b2702d21a7ea2e77d67041ab3362
 Writer: Codex parent；builder已交回单写入者，critical reviewer只读。

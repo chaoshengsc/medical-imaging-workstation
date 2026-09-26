@@ -1,6 +1,6 @@
 # CT / MRI 标注与肿瘤功能计划
 
-**最新核查（2026-09-26）：** 经用户明确授权，Raidionics固定图在本机原生CPU完成唯一一次合成patch session+forward：总耗时12.057秒、前向11.461秒、RSS采样峰值2.200GiB，actual仅CPUExecutionProvider，输出合同通过，26项fake-only专项通过，进程组清理复核通过。没有安装、新增下载、患者读取或改变产品门。此前几何7正例/3反例拒绝和9项回归本轮未重跑。模型无类型头，整例预处理/拼合/原DICOM回映/真实效果仍未证明；没有可开放的自动产品路由。下面2026-09-25工程/VS-Seg数字是历史证据，本轮未重跑。
+**最新核查（2026-09-26）：** Raidionics 固定源码的合成管线子集验证完成：4 种切块尺寸、5 条预处理→假预测器切块拼接→原图回映链路通过，6 类反例明确拒绝；20 项专项/既有几何回归和独立只读审查通过。本轮未运行真实模型、读取患者或改产品准入。此前单 patch CPU 实跑 12.057 秒/采样 2.200 GiB 仍只代表那一次技术探针。完整官方入口、DICOM/磁盘接线、真实整例资源与分割/瘤种效果尚未验证。下面 GUI/VS-Seg 数字是历史证据，本轮未重跑。
 
 **当前状态（2026-09-25）：** 工作站工程里程碑 A/B/C/D 已通过；全套无真实数据 GUI 回归 1497/1497，Ruff 全仓检查通过。KCL VS-Seg T1 在作者 held-out 目标集合中现有 44/45 个可用探索性结果（Dice 均值 0.9392、中位数 0.9446；HD95 均值 0.9040 mm、中位数 0.8203 mm）；VS-SEG-240 因旧批次 RSS 监视器故障仍排除、未重试。该模型只输出目标相关候选 mask，不预测瘤种；Qt/UI 执行入口未接入，产品执行与病灶类型准入仍关闭。本次清点的 `Annotation_Projects` manifests 与计划记录只确认 VS 单类别标注，没有多瘤种、阴性或 OOD 标签队列；公开数据源审计仍无已核准组合，但已筛出 ReMIND 作为多病理 DICOM 核心候选；集合级术前 MR/SEG 元数据大小预筛已完成；逐例病理标签、必需序列、SEG 引用与几何映射尚未闭合。数据审计的范围、逐源限制和下一步见下方专题；未盘点项目目录外的全部本机位置。当前模型职责/自动路由边界见下方专题；尚无一个模型或组合同时满足自动定位、源 DICOM 空间回映、病灶级类型绑定、阴性/OOD 患者级验证与桌面资源门槛。本文是唯一计划与候选研究记录，不代替已实施架构、既有实验报告或软著材料。
 
@@ -96,9 +96,29 @@
 | 资源 | 24 RSS采样，峰值2362081280bytes=2.19986GiB；最大实际采样间距0.536208秒，配置间隔0.5秒。16GiB是采样停止线，不是硬内存保证。 |
 | 作业结束 | worker exit0、结果/身份/预算合同成立，leader已reap、PGID已不存在；parent与independent reviewer另行确认。stdout/stderr空。 |
 
-证据在忽略目录 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/cpu-patch-probe-20260926-authorized1/`。supervisor SHA256 `164c96b0c4c329f40cbb726b4ce16c50341071b5291f4f632dcbe61bdf377d1b`、result SHA256 `319dee620e7be3108f69433d1dcc56dfb32cbb7e03dc02120157f45d36cabd69`；精确命令及代码摘要见当前交接。26 tests由builder与parent执行通过，critical只读审全部fixture并独立4项无写入检查；产物摘要/nonce/provider/时间/RSS复核通过，未独立重算全输出概率。模型/缓存不入Git，无全输出或患者mask文件。
+证据在忽略目录 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/cpu-patch-probe-20260926-authorized1/`。supervisor SHA256 `164c96b0c4c329f40cbb726b4ce16c50341071b5291f4f632dcbe61bdf377d1b`、result SHA256 `319dee620e7be3108f69433d1dcc56dfb32cbb7e03dc02120157f45d36cabd69`；精确命令及代码摘要见 `docs/AGENT_SYNC.md` 的“前一阶段记录：本机 CPU 单合成 patch”。26 tests由builder与parent执行通过，critical只读审全部fixture并独立4项无写入检查；产物摘要/nonce/provider/时间/RSS复核通过，未独立重算全输出概率。模型/缓存不入Git，无全输出或患者mask文件。
 
 **结论边界：** 本机单patch CPU兼容已有实际证据；不能将12秒/2.20GiB外推整例，也不证明完整官方预处理、patch拼合、DICOM回映或分割/类型效果。正常TERM/HUP取消经过fake实际信号测试并可清组；SIGKILL/父崩溃不能保证finally，未增加硬资源限制/watchdog。下一步先用fake predictor/合成数据验证patch padding/覆盖/拼合、MUI zyx-LPS与NIfTI xyz-RAS来源转换及完整回映，不启动更多session/forward或下载/读患者；真实整例需再明确输入与运行授权。
+
+### Raidionics 合成管线子集与原图空间桥接（2026-09-26）
+
+用户“继续”后新增 [研究探针](../experiments/raidionics_pipeline_probe.py) 与 [自包含回归](../tests/test_raidionics_pipeline_probe.py)。只使用已有固定源码缓存，模型 session/真实 forward 均为 0；不读取患者，不安装或下载，不改产品入口。
+
+| 本轮验证 | 实际结果 |
+|---|---|
+| 官方 160³ patch 补边/拼接子函数 | `(23,28,17)`、`(159,160,161)`、`(160,160,160)`、`(177,166,169)` 全覆盖；独立检查切块边界数据、数量、首输出/辅助输出、空洞和 maximum 融合。最大逐元素误差 `5.9604645e-8`。 |
+| MRI 强度函数 | 负值裁剪、独立排序插值算出的 99.995 百分位与 default min-max 符合源码；另核常量与全零输入。常量 7 保持 7，是上游行为，不代表所有输入范围都为 `[0,1]`。 |
+| 组合链路 | 2,706 个不同强度值的合成图，经 minimum crop→1mm 线性重采样→裁剪归一化→官方 patch 子函数/固定假预测器→逆重采样→探针 channel1>=0.5→研究 bridge 返回原始 zyx-LPS。5 类几何的标记体素逐个一致，三标记中心坐标误差均 0。 |
+| 独立反例 | 错轴、错误 LPS/RAS、丢失裁剪偏移、错来源、拼接空洞、shear 全部拒绝；6 个实际 CLI 分别 exit2 且错误内容非空。独立 reviewer 的首写/末写/平均融合错误也被拒绝。 |
+| 验证与复现 | Parent 执行 11 新项+9 既有几何项，20/20（3.175 秒）；Ruff/差异检查通过。Parent 与 builder 分别生成的完整源子集报告字节相同。Critical reviewer 独立无写入执行 4 patch/5 chain/3 normalization/6 负例并核验源码和产物摘要，无阻塞发现；未独立执行创建临时文件的 unittest。 |
+
+**接入时必须保留的细节：** 官方奇数缺额补边可产生 161 长度，末端会重叠；逐通道 maximum 拼接后通道和可达 `1.1400001`，不能再当成归一化的两类分布，当前保持官方行为。minimum crop 会改写原 NIfTI 的 `get_fdata` 缓存，研究 bridge 用强制独立副本和只读数组保护原图，含 singleton 维度不别名检查；外部源内容摘要始终不变。最终真输入适配还需对退化强度明确拒绝。
+
+**范围边界：** 假预测器固定为 `clip((actual_normalized_input-0.5)/0.5,0,1)`，输入来自真实执行的预处理结果，没有把参考 mask 填到预测路径；它只检验技术衔接，不能证明模型质量。以固定 SHA 提取函数，patch 内可选缺 activation 分支改成明确拒绝；`included=True` 分支保持原逻辑。省略完整预测/预处理/前景选择/后处理入口和磁盘 writer；channel1>=0.5 是声明的探针操作。研究桥接尚未成为产品 `SeriesVolume` 适配器，原始 DICOM/强度含义与文件互通仍需补齐。合成标记精确回环不能推广为任意 mask 插值无损；没有整例真实模型、资源或类型识别结论。
+
+证据目录为忽略的 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/pipeline-probe/`。`source-suite.json` 与 `parent-source-suite.json` SHA256 均为 `cb2afb229b2325d60d00b5c01c57dedd91013b2a86d30990291afc6f9075db45`；probe SHA256 `65249d8e883fb4a559bd624dbcfd961584470e20c4f1e17d2e0a7ff454a1360c`，tests SHA256 `6b6b2c0f850fa31da5a69898960f7a91e6dcc5d064f160bf286a9b48cd6659ba`。精确执行命令见当前交接。仅代码/记录进入 Git，模型与缓存不进入私有备份。
+
+**下一步：** 使用合成 DICOM 补现有 `SeriesVolume`、NIfTI 磁盘保存/重读和同一 fake 管线的源空间绑定，限定恒等 MR rescale/可验证几何，检查退化强度；随后再制定合适 T1-CE 病例与参考、完整入口、资源限制的真实整例申请。现有单次真实 forward 授权已经使用，不追加真实模型运行或患者读取。
 
 ## 1. 需求与默认边界
 
