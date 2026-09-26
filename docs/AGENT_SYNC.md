@@ -113,6 +113,17 @@ Next safe task: 为固定的 ReMIND-017 先整理一次、受监护 CPU 单例�
 Routing: policy 1.4.1；critical reviewer configured/requested gpt-6-sol/high read-only；runtime model/effort unknown；retries 0。父会话设置未改。
 ```
 
+```text
+Feedback for review
+Commit: 0a72223ac6893abc709bd76f4870ecdbf9c2c99e
+Scope completed: 显式 MR 研究路径支持有界规则格点拟合和可复算全栈误差证明；产品默认几何门不变。
+Files changed: dicom_geometry.py; study_data.py; experiments/raidionics_case_runner.py; tests/test_dicom_geometry_rounding.py; docs/AGENT_SYNC.md。
+Validation: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_dicom_geometry_rounding tests.test_raidionics_case_runner -v（22/22）；/opt/miniconda3/envs/dicom_gui/bin/ruff check dicom_geometry.py study_data.py experiments/raidionics_case_runner.py tests/test_dicom_geometry_rounding.py（通过）；SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -u tests/test_gui.py（沙箱外1497/1497；沙箱内 /bin/ps PermissionError）；git diff --check（通过）。
+Known limits / failures: 无患者像素解码或真实模型 session/forward；没有瘤种/临床效果证据；产品保存恢复仍拒绝 bounded schema。受限沙箱内完整GUI测试有一项系统进程监护失败，已在不改系统设置的授权环境下复跑通过。
+Decision requested: none。
+Next safe task: 整理固定 ReMIND-017 的受监护 CPU 单例实跑清单与空间输出审计；真实患者像素解码及模型执行须先取得针对该次运行的明确授权。
+```
+
 ### 前一阶段记录：通用来源绑定执行包与公开元数据（2026-09-26）
 
 ```text
