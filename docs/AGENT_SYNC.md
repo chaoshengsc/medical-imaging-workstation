@@ -122,6 +122,17 @@ Routing: policy 1.4.1；critical reviewer configured/requested gpt-6-sol/high re
 
 ```text
 Feedback for review
+Commit: 922c938e738fc0c1dcca8ee24609c0c21ea729db
+Scope completed: 仅基于公开目录、论文和元数据筛选第二个同病种验证病例及可行数据源；确定 ReMIND 无第二例脑膜瘤，并将 BraTS-MEN-RT 列为首要外部分割候选。
+Files changed: docs/AGENT_SYNC.md。
+Validation: 官方 ReMIND、BraTS-MEN-RT、Meningioma-SEG-CLASS、TCIA 受控访问政策、Raidionics 与分类研究来源复核；git diff --check（通过）。文档-only，本轮未更改代码、未运行产品测试。
+Known limits / failures: 无第二病例影像像素读取或推理；BraTS-MEN-RT 精确大小和 Synapse 条款接受状态未确认；Meningioma-SEG-CLASS 需要 NIH 受控访问资格；没有病灶类型分类模型可直接接入。
+Decision requested: none；未申请访问或接受任何数据使用条款。
+Next safe task: 继续在条款接受前核对 BraTS-MEN-RT 公开元数据、重复患者分组、标签语义和数据大小；不下载、不解码患者影像、不推理。
+```
+
+```text
+Feedback for review
 Commit: 0a72223ac6893abc709bd76f4870ecdbf9c2c99e
 Scope completed: 显式 MR 研究路径支持有界规则格点拟合和可复算全栈误差证明；产品默认几何门不变。
 Files changed: dicom_geometry.py; study_data.py; experiments/raidionics_case_runner.py; tests/test_dicom_geometry_rounding.py; docs/AGENT_SYNC.md。
