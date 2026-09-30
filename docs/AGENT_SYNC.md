@@ -98,27 +98,40 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: 固定3组 BraTS-MEN-RT 的研究用 NIfTI image-only 接入及模型输入静态兼容核对完成（2026-09-30）；不代表模型效果。
-Base commit: `bf73cd0`（受监护 worker）；本阶段从 `b56f9c9` 继续。
-Writer: Codex parent；复用既有受监护 worker，不改产品 DICOM 准入、GUI 或模型 runner。逐例文件、运行回执和临时角色记录只在本机忽略目录/临时目录。
-Authorization: 用户已授权固定3组输入/参考技术检查；本阶段只重新读取清单指定的3个 T1c 影像数组，不读取 GTV、不运行模型、不训练、不用GPU、不下载、不上传，也不接纳为产品数据。后续真实模型推理仍需单独授权。
+Milestone: 固定3组 BraTS-MEN-RT 的研究用 NIfTI image-only 检查与静态输入兼容核对完成；另完成仅 synthetic/fake 的 NIfTI 预处理—候选 mask—独立核验 runner（2026-10-01）。不代表真实模型推理或模型效果。
+Base commit: `42956eb`（固定三组 NIfTI 检查交接）；当前 runner 尚未提交。
+Writer: Codex parent；本阶段只新增研究用 runner 与合成测试，不改产品 DICOM 准入、GUI 或现有 DICOM runner。真实病例文件、模型权重和运行产物均未纳入 Git。
+Authorization: 前一阶段用户授权只覆盖固定3组 image-only 来源检查；本阶段只用 synthetic NIfTI 与 fake session，未重新读取真实病例/GTV，未加载权重、创建真实 ORT session 或真实 forward，不训练、不用GPU、不下载、不上传。未来真实 CPU 推理须先完成单独实现与独立审查，再就明确病例数、时间/RSS预算、输出路径提出一次具体授权。
 Worker contract: `experiments/raidionics_nifti_worker_probe.py` 只提供隐藏子进程入口，没有外部影像 CLI。supervisor 只接收已冻结的 NIfTI image intent；通过 nonce-bound GO 后，经 stdin 传给子进程。job、receipt、summary 只存 intent 摘要；stdout/stderr 丢弃；运行目录必须位于既有研究产物根、全新且 mode 0700。compute 与独立 verify 各使用新 PID/PGID，在 GO 后分别重新验证来源并读取影像数组、复算内容与几何摘要；verify 在 GO 前拒绝复用 compute PID/PGID，成功后再次比较。每阶段必须采到 GO 后RSS样本，否则不接收。总截止最多900秒，采样RSS停止线最多16 GiB（不是硬内存上限）；取消、超时、监控失败、篡改或迟到结果都会拒绝并清理进程组。零模型会话/前向字段是协议一致性记录，不是操作系统级证明。
-Privacy review: 独立只读 critical review 两轮均未发现未解决阻断项。新增反例主动让子进程把合成源路径写到 stdout/stderr，持久化报告不包含该路径且不生成原始日志；新增 PID 重用反例确认在发 GO 和采样前拒绝。
-Validation: 四套定向测试 `test_raidionics_nifti_intent`, `test_raidionics_nifti_worker_probe`, `test_raidionics_case_runner`, `test_raidionics_volume_worker_probe` 为54/54；worker 的 Ruff 与 `py_compile` 通过（均见 `bf73cd0`）。在 dicom_gui Python 环境中逐个从固定头清单构建 intent 并调用 `raidionics_nifti_worker_probe.supervise`，seed=20260930、样本索引1–3、每例单次、900秒上限、16GiB采样RSS停止线、0.5秒间隔。三例均为 `accepted_research_ingest_only`；compute/verify 的独立体素内容与几何摘要相同，形状/数据类型与固定头清单相符，源成员/采集回执/清单绑定通过，进程组均清理。三例用时0.63–1.43秒，最大采样RSS 347,979,776 bytes。独立审计确认回执不含源路径/文件名且没有复制NIfTI/数组；本机忽略目录回执 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/brats-menrt-t1c-ingest-20260930-01/batch.json`，4040 bytes，SHA-256 `4883302d12d236715a4e698015803582a0dbc1a0cb9fe82aebad6bef90035110`，未纳入 Git。
+Privacy / critical review: 独立只读审查首轮发现 fake 路径可误报真实 session、prepare/compute 预处理摘要未绑定、缺精确 source-grid 回映 oracle；三项均已修复。第二轮确认 `RealSessionHandle` 在预处理/前向前被拒绝，prepare 的来源、重采样形状、归一化摘要和 pinned-source 摘要在 compute 前等值比对。第三轮确认合成 oracle 覆盖 RAS、LAS、轴交换、(2,1,3) mm spacing、非零 crop offset，单个已知标记回到源 ijk `[5,6,4]`；审查未发现未解决阻断。限制：oracle 未独立逐体素比较已写盘 NIfTI，也未覆盖任意分数坐标下的插值形态。审查未接触真实病例、GTV、权重或真实模型。
+Validation: `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_nifti_case_runner tests.test_raidionics_nifti_intent tests.test_raidionics_nifti_worker_probe -v` → 39/39 通过（父会话独立运行，6.556秒）。`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/raidionics_nifti_case_runner.py tests/test_raidionics_nifti_case_runner.py`、`python -m py_compile` 与 `git diff --check` 均通过。新增测试覆盖 fake-only 拒绝、prepare/compute 摘要绑定、来源/role与候选篡改、监控/超时、非单位 spacing 的重采样和精确 crop 回映。前阶段3组 image-only worker 检查见下方历史记录，不将其当作模型推理。
 Input compatibility: 固定 Raidionics meningioma ZIP 仍在本机，当前SHA-256与已审查静态报告一致（`62120ab8f8c9dc86bd14374b2aa33116d4fe828d16dd73d968c39b9023937ceb`），ZIP完整性复核通过；ONNX 权重仍在 ZIP 内，无需重新下载。模型只声明单个 T1-CE 输入，目标张量为 channels-last `[N,160,160,160,1]` FLOAT；配置要求 1mm spacing、强度裁剪/归一化和 background minimum crop。三个已读样本均为 T1c、mm单位、identity slope/intercept、qform/sform角点差0；方向为 LAS/RAS/RAS，spacing分别为 0.742×0.742×0.986、1.055×1.055×1.000、1.016×1.016×1.500 mm。因此研究文件的序列角色与模型声明匹配，但必须按固定预处理重排方向、重采样并归一化；这不证明产品 DICOM 序列能自动识别，也未实际生成预处理张量。
-Known limits / failures: T1c 角色来自固定公开数据清单，不是本软件对 DICOM 的自动角色识别。三例的参考标签语义、患者独立性与模型训练排除未由本 worker 验证；模型未建 session/forward，未做 mask 回映或效果指标。模型输出是预选 meningioma 任务的 Background/Tumor 二类分割，不是未知瘤种分类。RSS为采样值，非硬内存上限；普通沙箱 `/bin/ps` 会 PermissionError，但受审查的提权上下文合成与本次真实影像worker均通过。
-Next safe task: 若用户授权，使用本机固定 Raidionics Meningioma v12 ZIP 对相同3个T1c样本执行一次 CPU-only 研究批次；每例最多900秒、16GiB采样RSS停止线、0.5秒采样、无重试，无GPU/下载/上传。仅输出本机忽略目录中的候选mask与源网格回映/资源回执；成功后才用既有GTV做明确标为探索性的重叠比较，不据此宣称临床准确或类型识别。产品 DICOM 路由、自动类型分类和准入保持关闭。
+Known limits / failures: T1c 角色来自固定公开数据清单，不是产品 DICOM 自动角色识别。真实 NIfTI→ONNX CPU runner 仍未实现；本阶段没有真实 session/forward、真实 mask、真实空间回映或分割指标。模型目标是预选 meningioma 的 Background/Tumor 二类分割，不是未知瘤种分类。三个参考 GTV 的正式语义、患者独立性和训练重叠尚未证实。RSS 仅为采样停止线，不是硬内存上限；预处理 oracle 限于已知格点标记，未测试任意亚体素插值分布。
+Independent review of `42956eb` (2026-09-30): 本机 `batch.json` 为4040 bytes，SHA-256=`4883302d12d236715a4e698015803582a0dbc1a0cb9fe82aebad6bef90035110`；只读交叉核对3份 supervisor 与 compute/verify 原始回执：每例单次、不同 PID/PGID、两阶段 GO 后 RSS 样本、退出0和进程组清理记录一致；两次读取的内容/几何摘要一致，峰值采样RSS 347,979,776 bytes。固定模型 ZIP SHA-256=`62120ab8f8c9dc86bd14374b2aa33116d4fe828d16dd73d968c39b9023937ceb`，包内 pipeline 为单 T1-CE 分割、Background/Tumor 二类。审查没有重新解码三份 NIfTI 复算体素哈希，也没有在运行当时独立观察进程表；不将回执字段当 OS 级证明或模型效果。`42956eb` 相对 `64eb7c0` 只固定本交接中的反馈 commit，未改产品代码。
+Review blocker / decision: 当前 synthetic/fake 接入没有真实 ORT session/forward 入口，不能直接申请或执行模型推理。已固定 NIfTI manifest 的 T1c 角色也不能用于产品 DICOM 自动识别；GTV 语义、患者独立性及训练排除未知，不能把二类 mask 说成未知瘤种分类。
+Next safe task: 新增独立的 research-only NIfTI CPU 执行路径，复用明确固定的模型资产与 ONNX CPU 单线程/禁 fallback 合同，但以合成 input 和 mock runtime 验证代码路径；不访问/加载本机权重、不导入真实 ORT、不建真实 session/forward。完成后独立审查，再向用户提出固定3例、单次、900秒总时限、16 GiB RSS 采样停止线、0.5秒采样、无重试的具体 CPU 推理授权；仅存忽略目录候选 mask 和回执。禁止 GUI/产品 DICOM/自动瘤种判断改动。
 ```
 
 ```text
-Feedback for review
+Feedback for review (2026-10-01)
+Commit: pending the local code checkpoint and immediate handoff-record checkpoint.
+Scope completed: 新增研究用 NIfTI fake-only runner；固定输入、官方预处理、source-grid 二类候选 mask 写出和独立校验均已用合成数据演练。fake 路径不能接受 RealSessionHandle。
+Files changed: experiments/raidionics_nifti_case_runner.py; tests/test_raidionics_nifti_case_runner.py; docs/AGENT_SYNC.md。未改产品入口。
+Validation: 定向39/39通过；Ruff、py_compile、git diff --check通过；精确命令见上。
+Known limits / failures: 没有真实 ONNX CPU 执行、真实病例 mask 或效能结果；合成 oracle 未独立逐体素核对写盘 NIfTI，也未测试任意亚体素插值支持。
+Decision requested: none for this synthetic-only milestone. A fixed 3-case real CPU run will require one explicit bounded authorization after the real runner is implemented and independently reviewed.
+Next safe task: implement a separate research-only real CPU NIfTI execution path using synthetic inputs and a mock runtime; do not access model weights, import real ORT, create a real session, or run a forward. Independently review it before requesting the bounded 3-case run authorization.
+```
+
+```text
+Previous feedback for review (2026-09-30)
 Commit: `64eb7c0` (this document checkpoint for the fixed three-sample supervised T1c ingestion).
 Scope completed: 以固定、已授权的三个T1c样本实测受监护worker的来源复核、数组读取、独立校验和清理；完成与固定meningioma模型输入的静态序列/几何兼容比对。
 Files changed: docs/AGENT_SYNC.md。产品代码未改；病例/逐例路径、模型权重和运行产物均未加入 Git。
 Validation: worker对3/3样本通过，独立审计通过；定向54测试/Ruff/py_compile在底层实现提交 `bf73cd0` 已通过。精确本机回执路径与SHA见“当前交接”。
 Known limits / failures: 没有模型 session/forward、预处理输出、mask、空间回映或效果指标；GTV语义和患者独立性未验证。
-Decision requested: 是否授权对相同固定3例运行一次CPU-only Raidionics研究推理；预算与输出限制见“当前交接”。
-Next safe task: 获得上述精确授权后执行；未获授权前不推理，但可继续静态核查自动预处理和DICOM序列角色需求。
+Decision requested: 原反馈曾询问固定3例CPU研究推理授权；独立审查发现 NIfTI→真实 runner 缺口，此请求现已撤回，暂不向用户请求授权。
+Next safe task: 原“获授权后直接执行”已由上方审查结论取代；先完成合成/假会话 NIfTI 研究 runner，再独立复核，真实三例运行另行授权。
 ```
 
 ### 保留的历史技术上下文（截至2026-09-28；后续状态以当前交接为准）
