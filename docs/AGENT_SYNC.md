@@ -98,6 +98,33 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
+Milestone: BraTS-MEN-RT 官方训练压缩包获取与完整性验收完成（2026-09-30）。
+Base commit: 1b0eda0。
+Writer: Codex parent；本轮只更新本交接文件，不修改产品代码。
+Authorization: 用户确认 Synapse 数据条款已接受，并授权使用本机配置的 Synapse 认证、隔离官方客户端及本地下载；条款状态依据用户确认，不声称取得平台协议回执。下载限所选原始压缩包和既有20GB上限；不解压、解码患者影像、运行模型或上传数据。
+Authentication: synapseclient 4.13.0 位于 /private/tmp/mui-synapseclient.ewnMP6；官方CLI联网 login exit0。token由用户在终端自行配置，本轮未显示其内容、未改认证配置。受限沙箱最初连接失败，联网检查后通过，不能把原网络错误判作无效token。
+Source metadata: 官方SDK get('syn60085033', version=2, downloadFile=False)确认 FileEntity、parent syn59059779、BraTS2024-MEN-RT-TrainingData.zip；contentSize=11311988527 bytes（10.54GiB/11.31GB），file handle 141876188，MD5=5bd14a6794e5874b6dd2a09a64795a4c。仅该文件的大小已确认，未列出整个数据项目或核实患者分组。
+Local acquisition: Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/BraTS2024-MEN-RT-TrainingData.zip；官方SDK直接下载到该目录。启动命令 /private/tmp/mui-synapseclient.ewnMP6/bin/python /private/tmp/mui-download-menrt-20260930.py → exit0。acquisition.json status=downloaded_verified，实际11311988527 bytes、完整文件MD5=5bd14a6794e5874b6dd2a09a64795a4c，与官方预期均一致。client-output.log、下载脚本和单下载锁仅留本机，不含提交凭据。
+Validation: 目标路径被.gitignore的Annotation_Projects/覆盖；git ls-files Annotation_Projects为空。下载前独立确认名称/版本/bytes/MD5，空间预算保留5GiB。下载后实际大小和完整MD5均匹配，进程exit0；再次读取本地回执和文件stat确认。仅用zipfile.infolist读取中央目录：1501项、1000个.nii.gz文件、500个文件父目录；解压后的文件字节总计11389837763（gzip仍保留压缩），无绝对/上级路径、加密项或符号链接。没有读取payload；500个目录不等同已核实的500名独立患者。聚合证据在本机archive_inventory.json。git diff --check通过。GitHub API确认private-backup isPrivate=true，实际推送与ref核验另以命令结果为准。
+Known limits: 本阶段只有原包获取，未解压、读取NIfTI头/像素或推理。该NIfTI候选不能替代DICOM导入、病灶类型或模型效果验收。数据、缓存、凭据和患者级记录均不提交Git/私有备份。
+Decision requested: 下载阶段完成；进一步选择性解压并读取NIfTI头需要对应授权。
+Next safe task: 当前剩余约11.48GiB，全量解压会新增约10.61GiB，不能直接全解压。推荐下一阶段仅选择性解压少量病例，总新增文件不超过1GiB，并先核NIfTI头、图像/mask配对及标签语义；此步骤待授权，不启动像素解码或模型推理。进一步推理需先冻结病例、输入与资源边界。当前文档提交后按AGENTS.md备份private-backup，数据及忽略产物不上传。
+```
+
+```text
+Feedback for review
+Commit: 本交接文件的最新提交（git log -1 -- docs/AGENT_SYNC.md）；base 1b0eda0。
+Scope completed: 官方BraTS-MEN-RT训练原包本地下载、大小/完整MD5验收及ZIP中央目录聚合清点。
+Files changed: docs/AGENT_SYNC.md；数据/本地回执均在忽略目录，不纳入Git。
+Validation: 官方SDK版本2元数据匹配；下载命令exit0；实际bytes/MD5与官方相同；中央目录清点未读取payload；git check-ignore和git ls-files边界检查、git diff --check通过。
+Known limits / failures: 最初受限沙箱ProxyError/PermissionError，联网认证后解决；未解压/读影像头或像素/推理；患者分组、训练重叠及GTV语义仍未逐例核验。500文件父目录不是独立患者验证。
+Decision requested: 下一阶段选择性解压和头信息读取授权；不需要重复下载授权。
+Next safe task: 小样本输入/参考头信息核验，新增空间<=1GiB；先取得对应授权，原模型与阈值保持冻结。
+```
+
+### 保留的历史技术上下文（截至2026-09-28；后续状态以当前交接为准）
+
+```text
 Milestone: D — 显式 MR 研究路径的有界规则格点拟合完成；不是产品几何门变更、真实模型执行或效果验证。
 Base commit: 3c040dde220a296f9a60ef05e22bf083ce7c9ddc
 Writer: Codex parent；raidionics_pipeline_review 已完成只读 critical review，当前无写入者。
