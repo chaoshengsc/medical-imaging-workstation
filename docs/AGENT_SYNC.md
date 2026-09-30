@@ -98,28 +98,29 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: BraTS-MEN-RT 小样本选择性解压与NIfTI头信息几何核验完成（2026-09-30）。
-Base commit: a633681ed4e515a3904167587f4d4c4dea1f0990。
-Writer: Codex parent；产品代码未修改，患者级路径/记录只在忽略目录。
-Authorization: 用户在“选择性解压不超过1GiB并核验影像与mask头信息、空间对应”请求后明确要求继续。本轮不读取体素数组、不运行模型。前一阶段Synapse条款依据用户确认、官方CLI认证exit0；凭据不显示、不提交。
-Acquired archive: syn60085033 version2，BraTS2024-MEN-RT-TrainingData.zip；11311988527 bytes，完整MD5=5bd14a6794e5874b6dd2a09a64795a4c，与官方一致。归档下载与完整性验收见上一提交a633681；原包与回执仍在Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/。
-Selection: ZIP中央目录中500个父目录各包含一个_t1c.nii.gz和一个_gtv.nii.gz，无重复角色或未知文件角色。按父目录排序，以random.Random(20260930).sample固定选3组，先选择再读头，没有按几何或已知结果择优；500目录不是已验证的500独立患者。实际仅提取6文件，共31611447 bytes（约30.1MiB），低于1GiB预算。拒绝绝对/上级路径、加密项、符号链接、既有输出目录及预算不足；文件流读到末尾完成ZIP CRC验证，保存每文件SHA-256，原包不变。
-Header validation: 使用现有dicom_gui环境nibabel5.4.2/numpy2.2.6，仅nib.load头信息与ArrayProxy元数据，不访问dataobj数组或get_fdata。3组均为3D、mm、有限可逆affine、有效空间form和正间距；image/GTV shape相同、affine逐元素最大差0、角点最大距离0。预先固定affine元素容差1e-5与角点1e-3mm；qform/sform若同时有效也核对角点一致性。3/3通过。图像/GTV header dtype均int16；形状依次512x512x191、256x256x184、256x256x124。未核像素强度、GTV标签值、空mask或解剖内容。
-Evidence: 忽略目录header-preflight-20260930-01/report.json记录选择、路径、CRC/SHA-256、完整头信息与几何结果；header_preflight_20260930.py为本机执行脚本。命令 /opt/miniconda3/envs/dicom_gui/bin/python Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/header_preflight_20260930.py →exit0。独立从磁盘重读JSON、6文件stat及SHA-256一致；无像素数组读取、推理、调参或下载新模型。原包中央目录1000个.nii.gz，总提取字节11389837763；仍不全量解压。
-Known limits: 仅3组文件头的输入配对与几何证据；不能证明mask语义正确、患者独立、训练不重叠、模型分割有效、病灶分类或DICOM导入通过。GTV与全肿瘤轮廓的任务差异仍待核；病例/站点/术前术后分组未核。所有患者级记录、数据及凭据不纳入Git/备份。
-Decision requested: 下一阶段读取这3组影像与GTV体素内容做输入/参考QC的授权；模型推理尚不在本轮范围。
-Next safe task: 授权后先检查固定3组强度、有限值、GTV标签和非空范围，并核定任务语义与可能的训练来源重叠。通过输入QC再制定单例冻结模型CPU运行包及资源停止线，取得对应运行授权；不通过则明确拒绝，不修标签或调参数迎合结果。
+Milestone: BraTS-MEN-RT固定3组影像/GTV体素内容QC完成（2026-09-30）。
+Base commit: feadb604497a8ed73e54694d914964da8a67ed80（选择性解压与头信息几何核验）。
+Writer: Codex parent；产品代码未修改。所有逐病例信息、数据、脚本及产物仅在忽略目录，不提交或上传。
+Authorization: 用户明确授权读取此前固定的3组影像/GTV体素做输入与参考QC；不含这批病例的模型推理、训练、GPU或新下载。
+Prior verified scope: syn60085033 version2归档11311988527 bytes，MD5=5bd14a6794e5874b6dd2a09a64795a4c；seed20260930在读头前固定选择3组，解压6文件31611447 bytes。3/3头信息与image/GTV空间几何一致。500文件夹不等于已验证的500独立患者。
+Content QC: 3/3技术检查通过。全部影像有限、非恒定、非全零；GTV完整标签集均为0/1、非空、未触及影像边界；GTV内影像有限且非零。体积由完整mask计数和abs(det(affine))计算，聚合范围约10.58至28.45mL。强度分位数采用明确标记的固定步长样本（不冒充全体素分位数）；有限值、极值、标签计数与包围盒检查覆盖完整数组。读取前后6文件SHA-256均与头信息阶段一致。未归一化、改标签、选择最好病例或运行模型。
+Evidence: 本机忽略目录Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/voxel-qc-20260930-01/report.json；SHA-256=0f068a644e797c6a6644f8cd3c3c79fc1ec6292f98771945a74cd509924f958d。来源header报告SHA-256=51cf09d410484ef50ba788ec9fb98c630fc7afa5da7d47b01583b66e0e494501。命令 /opt/miniconda3/envs/dicom_gui/bin/python Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/voxel_qc_20260930.py → exit0；磁盘JSON读回确认input_reference_technical_qc_passed。既有nibabel5.4.2/numpy2.2.6，无安装。
+Official task semantics: 作者完整论文 https://pmc.ncbi.nlm.nih.gov/articles/PMC12948943/ （2026-01-27，Target volume definition）说明GTV包含完整/术后脑膜瘤，可能包括术后切除腔、残余强化及多个病灶；不能一概视作术前完整肿瘤轮廓。该来源只确认集合级语义，不证明固定3例的个体术后状态或临床标注正确。报告执行时official_label_semantics_verified=false保持原样，后续文献证据由本记录补充，未改写原始回执。
+Entrypoint audit: experiments/raidionics_case_runner.py的真实受监护入口要求DICOM SourceIntent与来源UID/role绑定；不能为BraTS NIfTI伪造DICOM身份。experiments/raidionics_volume_worker_probe.py明确仅为synthetic/fake链，不支持患者真实推理。尚未找到能直接用于这3组的受监护真实NIfTI入口。
+Known limits: 内容QC不是模型效果、病灶类型、患者独立性或训练不重叠证明。该公开training数据只能先作探索性GTV重叠研究；个体术前/术后分层与训练来源交叉核验未完成。NIfTI研究不能验收产品DICOM导入。产品准入状态不变。
+Decision requested: none for completed QC；这批病例真实前向仍需对应运行授权，不复用ReMIND单例授权。
+Next safe task: 先设计并补独立NIfTI研究输入契约，绑定来源文件哈希/原始affine、固定既有模型与预处理；用合成反例验证身份、几何、取消与资源监护，不运行患者模型。真实运行包准备好后，统一提出固定3组CPU探索运行范围及900秒/例、16GiB采样RSS停止线，避免逐小步骤询问。效果仅报告冻结输出与GTV的空间重叠，并单列术后语义与训练重叠限制；不据此开放自动分类。
 ```
 
 ```text
 Feedback for review
-Commit: 本交接文件的最新提交（git log -1 -- docs/AGENT_SYNC.md）；base a633681。
-Scope completed: 固定随机3组、<=1GiB选择性解压与头信息/空间一致性核验。
-Files changed: docs/AGENT_SYNC.md；脚本和所有患者级证据仅在忽略目录。
-Validation: 上述真实执行exit0；3/3几何通过；6文件持久化bytes/SHA-256一致；未读取体素或运行模型；git diff --check。
-Known limits / failures: 无本轮执行失败；未作内容/标签/训练重叠或模型效能验证。
-Decision requested: 后续体素内容QC授权，随后另行冻结并授权真实CPU推理。
-Next safe task: 固定这3组的输入/参考内容QC；不扩展患者、不调模型、不全解压。
+Commit: 本文件最新提交（git log -1 -- docs/AGENT_SYNC.md）；base feadb60。
+Scope completed: 固定3组体素内容技术QC、官方GTV语义核对与现有真实推理入口边界检查。
+Files changed: docs/AGENT_SYNC.md；所有逐病例证据/脚本仅在忽略目录。
+Validation: QC真实执行exit0，3/3通过；磁盘报告读回与SHA-256；代码入口只读核对；git diff --check。文档-only，无需重复GUI回归。
+Known limits / failures: 无本轮执行失败；未推理、未验证效果/类型/个体临床状态/独立性；缺独立受监护真实NIfTI入口。
+Decision requested: none for QC milestone；真实模型运行需在具体运行包就绪后确认范围。
+Next safe task: 独立NIfTI研究入口与合成反例验证，保留产品DICOM门。
 ```
 
 ### 保留的历史技术上下文（截至2026-09-28；后续状态以当前交接为准）
