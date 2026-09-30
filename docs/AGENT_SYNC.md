@@ -99,7 +99,7 @@ Next safe task: <one bounded task>
 
 ```text
 Milestone: 固定3组 BraTS-MEN-RT 的研究用 NIfTI image-only 检查与静态输入兼容核对完成；另完成仅 synthetic/fake 的 NIfTI 预处理—候选 mask—独立核验 runner（2026-10-01）。不代表真实模型推理或模型效果。
-Base commit: `42956eb`（固定三组 NIfTI 检查交接）；当前 runner 尚未提交。
+Base commit: `42956eb`（固定三组 NIfTI 检查交接）；实现提交：`07c5e79`。
 Writer: Codex parent；本阶段只新增研究用 runner 与合成测试，不改产品 DICOM 准入、GUI 或现有 DICOM runner。真实病例文件、模型权重和运行产物均未纳入 Git。
 Authorization: 前一阶段用户授权只覆盖固定3组 image-only 来源检查；本阶段只用 synthetic NIfTI 与 fake session，未重新读取真实病例/GTV，未加载权重、创建真实 ORT session 或真实 forward，不训练、不用GPU、不下载、不上传。未来真实 CPU 推理须先完成单独实现与独立审查，再就明确病例数、时间/RSS预算、输出路径提出一次具体授权。
 Worker contract: `experiments/raidionics_nifti_worker_probe.py` 只提供隐藏子进程入口，没有外部影像 CLI。supervisor 只接收已冻结的 NIfTI image intent；通过 nonce-bound GO 后，经 stdin 传给子进程。job、receipt、summary 只存 intent 摘要；stdout/stderr 丢弃；运行目录必须位于既有研究产物根、全新且 mode 0700。compute 与独立 verify 各使用新 PID/PGID，在 GO 后分别重新验证来源并读取影像数组、复算内容与几何摘要；verify 在 GO 前拒绝复用 compute PID/PGID，成功后再次比较。每阶段必须采到 GO 后RSS样本，否则不接收。总截止最多900秒，采样RSS停止线最多16 GiB（不是硬内存上限）；取消、超时、监控失败、篡改或迟到结果都会拒绝并清理进程组。零模型会话/前向字段是协议一致性记录，不是操作系统级证明。
@@ -114,7 +114,7 @@ Next safe task: 新增独立的 research-only NIfTI CPU 执行路径，复用明
 
 ```text
 Feedback for review (2026-10-01)
-Commit: pending the local code checkpoint and immediate handoff-record checkpoint.
+Commit: `07c5e79` (`research: add synthetic NIfTI candidate runner`; this line is recorded in the immediate documentation checkpoint).
 Scope completed: 新增研究用 NIfTI fake-only runner；固定输入、官方预处理、source-grid 二类候选 mask 写出和独立校验均已用合成数据演练。fake 路径不能接受 RealSessionHandle。
 Files changed: experiments/raidionics_nifti_case_runner.py; tests/test_raidionics_nifti_case_runner.py; docs/AGENT_SYNC.md。未改产品入口。
 Validation: 定向39/39通过；Ruff、py_compile、git diff --check通过；精确命令见上。
