@@ -98,29 +98,30 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: BraTS-MEN-RT固定3组影像/GTV体素内容QC完成（2026-09-30）。
-Base commit: feadb604497a8ed73e54694d914964da8a67ed80（选择性解压与头信息几何核验）。
-Writer: Codex parent；产品代码未修改。所有逐病例信息、数据、脚本及产物仅在忽略目录，不提交或上传。
-Authorization: 用户明确授权读取此前固定的3组影像/GTV体素做输入与参考QC；不含这批病例的模型推理、训练、GPU或新下载。
-Prior verified scope: syn60085033 version2归档11311988527 bytes，MD5=5bd14a6794e5874b6dd2a09a64795a4c；seed20260930在读头前固定选择3组，解压6文件31611447 bytes。3/3头信息与image/GTV空间几何一致。500文件夹不等于已验证的500独立患者。
-Content QC: 3/3技术检查通过。全部影像有限、非恒定、非全零；GTV完整标签集均为0/1、非空、未触及影像边界；GTV内影像有限且非零。体积由完整mask计数和abs(det(affine))计算，聚合范围约10.58至28.45mL。强度分位数采用明确标记的固定步长样本（不冒充全体素分位数）；有限值、极值、标签计数与包围盒检查覆盖完整数组。读取前后6文件SHA-256均与头信息阶段一致。未归一化、改标签、选择最好病例或运行模型。
-Evidence: 本机忽略目录Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/voxel-qc-20260930-01/report.json；SHA-256=0f068a644e797c6a6644f8cd3c3c79fc1ec6292f98771945a74cd509924f958d。来源header报告SHA-256=51cf09d410484ef50ba788ec9fb98c630fc7afa5da7d47b01583b66e0e494501。命令 /opt/miniconda3/envs/dicom_gui/bin/python Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/voxel_qc_20260930.py → exit0；磁盘JSON读回确认input_reference_technical_qc_passed。既有nibabel5.4.2/numpy2.2.6，无安装。
+Milestone: 固定3组 BraTS-MEN-RT 的研究用 NIfTI 输入/参考契约原型完成（2026-09-30）。
+Base commit: 3e6db74a03bf0247771ab20ac8deb9c9b2d95c8f（固定3组体素内容技术QC）。
+Writer: Codex parent；只新增研究契约与合成测试，没有改产品 DICOM 准入或 GUI。逐病例路径和所有数据仍只在忽略目录。
+Authorization: 沿用用户对既有固定3组的输入/参考核验授权；不包含模型推理、训练、GPU、新下载或接纳为产品数据。
+Contract: image intent 与 evaluation-only GTV 分离；固定 header 报告摘要 51cf09d410484ef50ba788ec9fb98c630fc7afa5da7d47b01583b66e0e494501、seed 20260930、恰好3组和6个成员。源影像与GTV都必须绑定同一组的完整 ZIP 路径、SHA-256、字节数和CRC；检查 NIfTI 空间单位、qform/sform、完整 affine、斜切、体素类型/缩放及几何一致性。ZIP EOCD/ZIP64 条目数与目录大小在 `ZipFile` 解析前检查；同一 `O_NOFOLLOW` 打开的文件描述符供预检、解析及成员读取使用，并在结束时复核 fd/path 身份。限界为最多2048项、中央目录1 MiB。
+Current real-data smoke: 在该固定样本范围内，3/3图像 intent 建立并复验，6/6归档成员按清单路径/hash/bytes/CRC 流式校验，ZIP目录1501项；只读文件字节与头信息，本轮未解码病例体素。整包11GB归档没有重算MD5；证据范围仅是固定6个成员，不应描述为整包当前内容重新认证。header 报告与采集回执均按固定摘要校验。
+Evidence: `experiments/raidionics_nifti_intent.py` 与 `tests/test_raidionics_nifti_intent.py`；固定源报告SHA同上。命令 `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_nifti_intent -v` → 21/21；既有 `tests.test_raidionics_case_runner` → 13/13，`tests.test_raidionics_volume_worker_probe` → 11/11；`ruff check` 与 `git diff --check` 通过。实际归档 smoke 的脱敏聚合值：3组、6成员、1501项、exit0。
 Official task semantics: 作者完整论文 https://pmc.ncbi.nlm.nih.gov/articles/PMC12948943/ （2026-01-27，Target volume definition）说明GTV包含完整/术后脑膜瘤，可能包括术后切除腔、残余强化及多个病灶；不能一概视作术前完整肿瘤轮廓。该来源只确认集合级语义，不证明固定3例的个体术后状态或临床标注正确。报告执行时official_label_semantics_verified=false保持原样，后续文献证据由本记录补充，未改写原始回执。
-Entrypoint audit: experiments/raidionics_case_runner.py的真实受监护入口要求DICOM SourceIntent与来源UID/role绑定；不能为BraTS NIfTI伪造DICOM身份。experiments/raidionics_volume_worker_probe.py明确仅为synthetic/fake链，不支持患者真实推理。尚未找到能直接用于这3组的受监护真实NIfTI入口。
-Known limits: 内容QC不是模型效果、病灶类型、患者独立性或训练不重叠证明。该公开training数据只能先作探索性GTV重叠研究；个体术前/术后分层与训练来源交叉核验未完成。NIfTI研究不能验收产品DICOM导入。产品准入状态不变。
-Decision requested: none for completed QC；这批病例真实前向仍需对应运行授权，不复用ReMIND单例授权。
-Next safe task: 先设计并补独立NIfTI研究输入契约，绑定来源文件哈希/原始affine、固定既有模型与预处理；用合成反例验证身份、几何、取消与资源监护，不运行患者模型。真实运行包准备好后，统一提出固定3组CPU探索运行范围及900秒/例、16GiB采样RSS停止线，避免逐小步骤询问。效果仅报告冻结输出与GTV的空间重叠，并单列术后语义与训练重叠限制；不据此开放自动分类。
+Critical review: 独立只读复审未发现其它阻断项。复审发现的路径替换 TOCTOU 已改为同一 fd；新增“中央目录超限时解析器不得启动”与“预检后路径替换仍解析既有 fd”反例并通过。仍有明确边界：有写权限的其它进程可原地修改同一 inode，最后文件戳只能事后发现；代码不是 OS 隔离。全归档内容摘要未重算。
+Entrypoint audit: `experiments/raidionics_case_runner.py` 的真实受监护入口仍要求 DICOM SourceIntent 与来源 UID/role 绑定；不能为 BraTS NIfTI 伪造 DICOM 身份。`experiments/raidionics_volume_worker_probe.py` 仍是 synthetic/fake 链；当前 NIfTI intent 尚未进入任何受监护 worker，也没有模型执行。
+Known limits: 输入契约测试不代表分割效果、病灶类型、患者独立性或训练不重叠。当前固定训练集样本仅可用于探索性比较；GTV可能是放疗靶区，不能等同术前全肿瘤语义。个体术前/术后分层、训练来源交叉核验未完成。NIfTI研究不验收产品DICOM导入。产品准入状态不变。
+Decision requested: none for this synthetic/research-contract milestone；固定样本模型前向仍需对应授权。
+Next safe task: 将此契约接入单独的研究型受监护 NIfTI worker，先以合成fixture验证读入发生在GO后、真实数组确由 worker 消费、独立复验、取消/超时/RSS停止与清理；不改变产品 DICOM gate，不运行固定3组模型。
 ```
 
 ```text
 Feedback for review
 Commit: 本文件最新提交（git log -1 -- docs/AGENT_SYNC.md）；base feadb60。
-Scope completed: 固定3组体素内容技术QC、官方GTV语义核对与现有真实推理入口边界检查。
-Files changed: docs/AGENT_SYNC.md；所有逐病例证据/脚本仅在忽略目录。
-Validation: QC真实执行exit0，3/3通过；磁盘报告读回与SHA-256；代码入口只读核对；git diff --check。文档-only，无需重复GUI回归。
-Known limits / failures: 无本轮执行失败；未推理、未验证效果/类型/个体临床状态/独立性；缺独立受监护真实NIfTI入口。
-Decision requested: none for QC milestone；真实模型运行需在具体运行包就绪后确认范围。
-Next safe task: 独立NIfTI研究入口与合成反例验证，保留产品DICOM门。
+Scope completed: 固定3组NIfTI源身份/几何/GTV成员合同、合成反例、真实固定6成员绑定 smoke、独立只读 critical review。
+Files changed: experiments/raidionics_nifti_intent.py；tests/test_raidionics_nifti_intent.py；docs/AGENT_SYNC.md。患者数据与逐例路径未纳入版本控制。
+Validation: NIfTI合同21/21、DICOM case runner 13/13、synthetic volume worker 11/11；ruff 与 diff-check通过；实际限定读取结果见当前交接中的脱敏聚合值。
+Known limits / failures: 整包当前内容未重算摘要；具有写权限的并发进程仍可原地修改同一归档 inode；未解码新增病例体素、未调用模型、未验证性能或类型；尚未接入受监护 NIfTI worker。
+Decision requested: none;固定样本模型前向/训练/GPU/下载不在当前授权内。
+Next safe task: 独立研究 worker 合成集成，验证后再判断是否已具备提出固定3组CPU推理申请的条件。
 ```
 
 ### 保留的历史技术上下文（截至2026-09-28；后续状态以当前交接为准）
