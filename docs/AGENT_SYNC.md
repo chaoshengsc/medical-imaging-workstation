@@ -98,28 +98,28 @@ Next safe task: <one bounded task>
 ## 当前交接
 
 ```text
-Milestone: BraTS-MEN-RT 官方训练压缩包获取与完整性验收完成（2026-09-30）。
-Base commit: 1b0eda0。
-Writer: Codex parent；本轮只更新本交接文件，不修改产品代码。
-Authorization: 用户确认 Synapse 数据条款已接受，并授权使用本机配置的 Synapse 认证、隔离官方客户端及本地下载；条款状态依据用户确认，不声称取得平台协议回执。下载限所选原始压缩包和既有20GB上限；不解压、解码患者影像、运行模型或上传数据。
-Authentication: synapseclient 4.13.0 位于 /private/tmp/mui-synapseclient.ewnMP6；官方CLI联网 login exit0。token由用户在终端自行配置，本轮未显示其内容、未改认证配置。受限沙箱最初连接失败，联网检查后通过，不能把原网络错误判作无效token。
-Source metadata: 官方SDK get('syn60085033', version=2, downloadFile=False)确认 FileEntity、parent syn59059779、BraTS2024-MEN-RT-TrainingData.zip；contentSize=11311988527 bytes（10.54GiB/11.31GB），file handle 141876188，MD5=5bd14a6794e5874b6dd2a09a64795a4c。仅该文件的大小已确认，未列出整个数据项目或核实患者分组。
-Local acquisition: Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/BraTS2024-MEN-RT-TrainingData.zip；官方SDK直接下载到该目录。启动命令 /private/tmp/mui-synapseclient.ewnMP6/bin/python /private/tmp/mui-download-menrt-20260930.py → exit0。acquisition.json status=downloaded_verified，实际11311988527 bytes、完整文件MD5=5bd14a6794e5874b6dd2a09a64795a4c，与官方预期均一致。client-output.log、下载脚本和单下载锁仅留本机，不含提交凭据。
-Validation: 目标路径被.gitignore的Annotation_Projects/覆盖；git ls-files Annotation_Projects为空。下载前独立确认名称/版本/bytes/MD5，空间预算保留5GiB。下载后实际大小和完整MD5均匹配，进程exit0；再次读取本地回执和文件stat确认。仅用zipfile.infolist读取中央目录：1501项、1000个.nii.gz文件、500个文件父目录；解压后的文件字节总计11389837763（gzip仍保留压缩），无绝对/上级路径、加密项或符号链接。没有读取payload；500个目录不等同已核实的500名独立患者。聚合证据在本机archive_inventory.json。git diff --check通过。GitHub API确认private-backup isPrivate=true，实际推送与ref核验另以命令结果为准。
-Known limits: 本阶段只有原包获取，未解压、读取NIfTI头/像素或推理。该NIfTI候选不能替代DICOM导入、病灶类型或模型效果验收。数据、缓存、凭据和患者级记录均不提交Git/私有备份。
-Decision requested: 下载阶段完成；进一步选择性解压并读取NIfTI头需要对应授权。
-Next safe task: 当前剩余约11.48GiB，全量解压会新增约10.61GiB，不能直接全解压。推荐下一阶段仅选择性解压少量病例，总新增文件不超过1GiB，并先核NIfTI头、图像/mask配对及标签语义；此步骤待授权，不启动像素解码或模型推理。进一步推理需先冻结病例、输入与资源边界。当前文档提交后按AGENTS.md备份private-backup，数据及忽略产物不上传。
+Milestone: BraTS-MEN-RT 小样本选择性解压与NIfTI头信息几何核验完成（2026-09-30）。
+Base commit: a633681ed4e515a3904167587f4d4c4dea1f0990。
+Writer: Codex parent；产品代码未修改，患者级路径/记录只在忽略目录。
+Authorization: 用户在“选择性解压不超过1GiB并核验影像与mask头信息、空间对应”请求后明确要求继续。本轮不读取体素数组、不运行模型。前一阶段Synapse条款依据用户确认、官方CLI认证exit0；凭据不显示、不提交。
+Acquired archive: syn60085033 version2，BraTS2024-MEN-RT-TrainingData.zip；11311988527 bytes，完整MD5=5bd14a6794e5874b6dd2a09a64795a4c，与官方一致。归档下载与完整性验收见上一提交a633681；原包与回执仍在Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/。
+Selection: ZIP中央目录中500个父目录各包含一个_t1c.nii.gz和一个_gtv.nii.gz，无重复角色或未知文件角色。按父目录排序，以random.Random(20260930).sample固定选3组，先选择再读头，没有按几何或已知结果择优；500目录不是已验证的500独立患者。实际仅提取6文件，共31611447 bytes（约30.1MiB），低于1GiB预算。拒绝绝对/上级路径、加密项、符号链接、既有输出目录及预算不足；文件流读到末尾完成ZIP CRC验证，保存每文件SHA-256，原包不变。
+Header validation: 使用现有dicom_gui环境nibabel5.4.2/numpy2.2.6，仅nib.load头信息与ArrayProxy元数据，不访问dataobj数组或get_fdata。3组均为3D、mm、有限可逆affine、有效空间form和正间距；image/GTV shape相同、affine逐元素最大差0、角点最大距离0。预先固定affine元素容差1e-5与角点1e-3mm；qform/sform若同时有效也核对角点一致性。3/3通过。图像/GTV header dtype均int16；形状依次512x512x191、256x256x184、256x256x124。未核像素强度、GTV标签值、空mask或解剖内容。
+Evidence: 忽略目录header-preflight-20260930-01/report.json记录选择、路径、CRC/SHA-256、完整头信息与几何结果；header_preflight_20260930.py为本机执行脚本。命令 /opt/miniconda3/envs/dicom_gui/bin/python Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/header_preflight_20260930.py →exit0。独立从磁盘重读JSON、6文件stat及SHA-256一致；无像素数组读取、推理、调参或下载新模型。原包中央目录1000个.nii.gz，总提取字节11389837763；仍不全量解压。
+Known limits: 仅3组文件头的输入配对与几何证据；不能证明mask语义正确、患者独立、训练不重叠、模型分割有效、病灶分类或DICOM导入通过。GTV与全肿瘤轮廓的任务差异仍待核；病例/站点/术前术后分组未核。所有患者级记录、数据及凭据不纳入Git/备份。
+Decision requested: 下一阶段读取这3组影像与GTV体素内容做输入/参考QC的授权；模型推理尚不在本轮范围。
+Next safe task: 授权后先检查固定3组强度、有限值、GTV标签和非空范围，并核定任务语义与可能的训练来源重叠。通过输入QC再制定单例冻结模型CPU运行包及资源停止线，取得对应运行授权；不通过则明确拒绝，不修标签或调参数迎合结果。
 ```
 
 ```text
 Feedback for review
-Commit: 本交接文件的最新提交（git log -1 -- docs/AGENT_SYNC.md）；base 1b0eda0。
-Scope completed: 官方BraTS-MEN-RT训练原包本地下载、大小/完整MD5验收及ZIP中央目录聚合清点。
-Files changed: docs/AGENT_SYNC.md；数据/本地回执均在忽略目录，不纳入Git。
-Validation: 官方SDK版本2元数据匹配；下载命令exit0；实际bytes/MD5与官方相同；中央目录清点未读取payload；git check-ignore和git ls-files边界检查、git diff --check通过。
-Known limits / failures: 最初受限沙箱ProxyError/PermissionError，联网认证后解决；未解压/读影像头或像素/推理；患者分组、训练重叠及GTV语义仍未逐例核验。500文件父目录不是独立患者验证。
-Decision requested: 下一阶段选择性解压和头信息读取授权；不需要重复下载授权。
-Next safe task: 小样本输入/参考头信息核验，新增空间<=1GiB；先取得对应授权，原模型与阈值保持冻结。
+Commit: 本交接文件的最新提交（git log -1 -- docs/AGENT_SYNC.md）；base a633681。
+Scope completed: 固定随机3组、<=1GiB选择性解压与头信息/空间一致性核验。
+Files changed: docs/AGENT_SYNC.md；脚本和所有患者级证据仅在忽略目录。
+Validation: 上述真实执行exit0；3/3几何通过；6文件持久化bytes/SHA-256一致；未读取体素或运行模型；git diff --check。
+Known limits / failures: 无本轮执行失败；未作内容/标签/训练重叠或模型效能验证。
+Decision requested: 后续体素内容QC授权，随后另行冻结并授权真实CPU推理。
+Next safe task: 固定这3组的输入/参考内容QC；不扩展患者、不调模型、不全解压。
 ```
 
 ### 保留的历史技术上下文（截至2026-09-28；后续状态以当前交接为准）
