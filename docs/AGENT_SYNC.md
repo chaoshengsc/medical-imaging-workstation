@@ -112,7 +112,7 @@ Next safe task: 若用户授权，使用本机固定 Raidionics Meningioma v12 Z
 
 ```text
 Feedback for review
-Commit: pending documentation checkpoint for the fixed three-sample supervised T1c ingestion.
+Commit: `64eb7c0` (this document checkpoint for the fixed three-sample supervised T1c ingestion).
 Scope completed: 以固定、已授权的三个T1c样本实测受监护worker的来源复核、数组读取、独立校验和清理；完成与固定meningioma模型输入的静态序列/几何兼容比对。
 Files changed: docs/AGENT_SYNC.md。产品代码未改；病例/逐例路径、模型权重和运行产物均未加入 Git。
 Validation: worker对3/3样本通过，独立审计通过；定向54测试/Ruff/py_compile在底层实现提交 `bf73cd0` 已通过。精确本机回执路径与SHA见“当前交接”。
