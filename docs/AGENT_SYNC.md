@@ -105,8 +105,8 @@ Authorization: 本阶段只用合成fixture证明 worker 协议，不读固定3�
 Worker contract: `experiments/raidionics_nifti_worker_probe.py` 只提供隐藏子进程入口，没有外部影像 CLI。supervisor 只接收已冻结的 NIfTI image intent；通过 nonce-bound GO 后，经 stdin 传给子进程。job、receipt、summary 只存 intent 摘要；stdout/stderr 丢弃；运行目录必须位于既有研究产物根、全新且 mode 0700。compute 与独立 verify 各使用新 PID/PGID，在 GO 后分别重新验证来源并读取影像数组、复算内容与几何摘要；verify 在 GO 前拒绝复用 compute PID/PGID，成功后再次比较。每阶段必须采到 GO 后RSS样本，否则不接收。总截止最多900秒，采样RSS停止线最多16 GiB（不是硬内存上限）；取消、超时、监控失败、篡改或迟到结果都会拒绝并清理进程组。零模型会话/前向字段是协议一致性记录，不是操作系统级证明。
 Privacy review: 独立只读 critical review 两轮均未发现未解决阻断项。新增反例主动让子进程把合成源路径写到 stdout/stderr，持久化报告不包含该路径且不生成原始日志；新增 PID 重用反例确认在发 GO 和采样前拒绝。
 Validation: `/opt/miniconda3/envs/dicom_gui/bin/python` 环境中，`PYTHONPATH=tests /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_raidionics_nifti_intent test_raidionics_nifti_worker_probe test_raidionics_case_runner test_raidionics_volume_worker_probe -v` → 54/54。`RUFF_CACHE_DIR=/private/tmp/mui-ruff-cache /opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/raidionics_nifti_worker_probe.py tests/test_raidionics_nifti_worker_probe.py`、对应两个文件的 `py_compile` 均通过。测试数据全部为合成fixture。
-Known limits / failures: 默认真实RSS采样器 `/bin/ps` 在当前受限环境抛 `PermissionError`；用合成 fixture 探测时在 GO 前 fail-closed、未读像素并清理进程。因而当前仅证明注入采样器下的监督逻辑，不证明此沙箱可对真实 worker 采样，也不能开始固定3组读取或模型运行。RSS为采样值，不能保证捕获采样间隔内峰值；极快退出而无法取得GO后采样的任务会保守拒绝。整个阶段没有病例体素读取和模型推理。
-Next safe task: 只读查找本机已具备、无需下载的 macOS 进程组 RSS 采样方式，并仅以合成 worker 验证；不改共享模型 sampler、不更改 DICOM gate。若无可用路径，报告需要在有权限的本地终端环境验证；之后仍须单独评估是否提出固定3组CPU推理申请。
+Known limits / failures: 普通受限执行环境中的真实 RSS 采样器 `/bin/ps` 抛 `PermissionError`；通过受审查的提权命令对合成 fixture 运行同一真实采样器后，worker 完整通过，两阶段各采到4个RSS样本、各有2个GO后样本，两个进程组均清理。该结果说明此前失败来自受限执行上下文，不是主机采样器不可用。RSS仍是采样值，不能保证捕获采样间隔内峰值；极快退出而无法取得GO后采样的任务会保守拒绝。病例体素仍未由此阶段读取，且没有模型推理。
+Next safe task: 在已授权的固定3个 BraTS-MEN-RT 样本上，仅通过该受监护 worker 读取 T1c 影像数组并独立复核字节、几何与体素摘要；不读取 GTV、不运行模型、不训练、不用GPU、不下载、不上传，也不接纳为产品数据。使用现有 900 秒/例与16 GiB采样 RSS停止线；逐例保留忽略目录中的最小技术回执。完成后再讨论是否需要单独授权模型推理。
 ```
 
 ```text
@@ -114,10 +114,10 @@ Feedback for review
 Commit: 本阶段实现与本交接同一提交（当前基点 956e5af）。
 Scope completed: 新建受监护的研究用双进程 NIfTI worker；修复 stdout/stderr 路径泄漏、PID/PGID 重用、运行目录边界和 GO 后 RSS 采样不足；加入合成反例。
 Files changed: experiments/raidionics_nifti_worker_probe.py；tests/test_raidionics_nifti_worker_probe.py；docs/AGENT_SYNC.md。未提交病例或运行产物。
-Validation: 相关四套测试54/54；ruff、py_compile通过；当前真实 `/bin/ps` sampler synthetic preflight 在 GO 前因 `PermissionError` 拒绝，按限制明确记录。
-Known limits / failures: 只验证合成数组；真实RSS采样环境限制尚未解除；没有模型运行、真实分割效果或病灶分类结论。
+Validation: 相关四套测试54/54；ruff、py_compile通过。普通沙箱真实 `/bin/ps` 采样器 preflight 在 GO 前因 `PermissionError` 拒绝；随后通过受审查提权上下文对合成 worker 完整运行并通过，真实 sampler 两阶段各4次采样（其中各2次在GO后），清理通过，模型会话/前向均为0。
+Known limits / failures: 本阶段只验证合成数组；尚未经受监护 worker 复核真实 T1c 像素；没有模型运行、真实分割效果或病灶分类结论。采样RSS不是硬内存上限。
 Decision requested: none for this bounded synthetic engineering milestone;固定3组模型运行仍不在本轮许可内。
-Next safe task: 查找无需下载的本地macOS进程组RSS方案并用合成worker验证。
+Next safe task: 通过受监护 worker 对用户已授权的固定3个 BraTS-MEN-RT 样本执行 image-only T1c 输入检查；不读取参考标签、不运行模型。完成后阶段性复核 worker 的真实数据回执，再决定是否另行请求模型推理授权。
 ```
 
 ### 保留的历史技术上下文（截至2026-09-28；后续状态以当前交接为准）
