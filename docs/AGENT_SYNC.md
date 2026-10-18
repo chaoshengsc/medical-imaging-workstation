@@ -97,7 +97,29 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前阶段：固定三例真实 CPU 技术闭环已完成（2026-10-18）
+### 当前阶段：三例 GTV 探索性比较已完成（2026-10-18）
+
+Authorization: 用户在上一轮明确申请“读取这三例已有GTV、计算探索性指标、不下载不重推理”后回复“授权”。本轮读取固定sample1/2/3 GTV及既有候选mask，未读源MRI或权重、未运行模型、未改阈值/后处理/预处理、未排除病例；仅本地忽略输出。先前不读GTV限制只对上一推理批次成立，本轮以本次明确授权为准。
+Writer / scope: 父会话单写docs；产品代码保持 `7e08b2c`。上阶段结果记录 `d06f292` 已确认private-backup/main和两个版本tag与本地一致。GTV结果、脚本和图均在本机忽略目录，不纳入Git或上传。
+Question / endpoint: 固定原始候选与RT GTV在同一原图网格上的重叠；不是多瘤种分类、未知患者泛化或正式挑战赛成绩。不设事后通过阈值、不挑例、不用已知参考再调模型；训练重叠、病例独立性、逐例术前/术后状态均未知。
+Provenance / geometry: 锁定旧batch/manifest SHA与样本索引；从batch→supervisor→compute/verify固定候选SHA，manifest固定GTV SHA/bytes；prepare来源影像SHA绑定同一T1c。解码前校验，核对shape/mm/identity scaling、qform/sform和RAS affine(1e-5)/8角位移≤.001mm；严格有限0/1，拒绝错网格，不重采样。NIfTI数组ijk转zyx用transpose(2,1,0)，RAS→LPS affine左乘diag(-1,-1,1,1)，复用既有 `experiments/vs_seg_t1_metrics.py`。
+Metric definition: Dice=2TP/(预测+GTV)；HD95为6邻接表面体素中心的物理mm双向最近邻距离合并后的线性95百分位（非方向百分位最大值、非表面积加权）。覆盖率=TP/GTV；参考内比例=TP/预测。26邻接组件仅描述，不当作临床病灶检出。空mask按既有helper显式记录，HD95缺失不补0。三例等权宏均值，无剔除；全部指标已定义。
+
+| 固定样本 | Dice | HD95(mm) | GTV覆盖率 | 预测中位于GTV内 | GTV未覆盖/预测在GTV外体素 |
+|---|---:|---:|---:|---:|---|
+| 1 | 0.901646 | 3.462437 | 88.668% | 91.712% | 2209 / 1562 |
+| 2 | 0.927473 | 2.494952 | 90.682% | 94.909% | 2383 / 1244 |
+| 3 | 0.845828 | 4.153547 | 77.971% | 92.419% | 2287 / 664 |
+
+Result: 3/3评价完成，等权Dice均值0.891649、中位数0.901646、范围0.845828–0.927473；HD95均值3.370312mm、范围2.494952–4.153547mm。每例预测/GTV各1个26邻接组件；不能据此宣称无病灶漏检或假阳性。第3例较弱，GTV未覆盖22.029%（3.538541mL），完整保留；不能把这部分直接归为漏分肿瘤或自动归因于术腔。
+Validation: `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_vs_seg_t1_metrics -q` →6/6通过；随后 `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/brats-menrt-real-cpu-20261018-01/evaluate_fixed_gtv.py` →退出0，约2.001秒，`completed_exploratory_gtv_comparison`。仅计算已有文件，无session/forward。指标图经实际打开检查，数值/轴单位/三例和限制标注正确；本轮无产品更改，未声称跑GUI回归。
+Independent review: rr_critical_reviewer只读直接读取3个候选+3个GTV，在原ijk/RAS物理坐标实现表面距离复算，不依赖父侧transpose后的结果；三例Dice/HD95、TP/覆盖率/参考内比例、体积/26组件、宏汇总及全部文件/代码摘要一致。错SHA、错shape、错affine合成负例均拒绝。策略1.4.1；配置/请求gpt-6-sol/high，实际代理runtime模型/强度元数据未知，重试0。审查未读源MRI/模型、未推理。哈希只在解码前检查，存在并发修改窗口；事后独立当前文件SHA与数据复算吻合，未发现本轮结果错误。后续通用评价工具应补解码后身份再校验；不为此重跑模型。
+Semantics: 2026-10-18复核原论文全文“Target volume definition”及“Annotation protocol”：GTV包含适用的肿瘤增强成分/结节状硬膜尾、术后切除腔，部分初稿由模型辅助后人工修订及神经放射科终审。原文 https://www.nature.com/articles/s41597-026-06649-x 。三例的具体术前/术后标识与训练重叠尚未核实；不能因本轮分数倒推样本类别、独立性或肿瘤本体准确度。
+Evidence (local ignored): 上阶段证据根下 `evaluate_fixed_gtv.py` SHA256 `16c9cfd5c713a0312b55fea1243bac27c26a14a52d05bd3bcd0246ab9a9c7a36`；`gtv-evaluation-01/evaluation.json` SHA256 `197000e1517e5dcdc37d6a801a721d2353a095bfd9b161ba39f311f1bdc22d3c`；图 `gtv-evaluation-01/gtv_metrics.png` SHA256 `bf4600ed6da950c86797bb965475aef0377e8a347fc79518c63bb6fd11e3824b`。完整计数、体积、代码SHA、参考/候选SHA及定义均在评价JSON中。
+Decision / next safe task: 该固定模型路径具备进一步验证价值，仍不开放正式产品准入或病灶类型识别。下一阶段先只读核查已有病例元数据的术前/术后、患者分组和模型训练数据来源；先确定评价目标及独立验证子集，再提出具体扩样范围/运行预算。新病例读取/推理、下载或模型调整不由本次三例GTV授权自动包含；不反复优化这三例。
+Backup: 本阶段仅提交本交接文档，并按站立授权推全部本地分支/tag到private-backup，提交后核验远端refs；不推公开origin，不上传病例/标签/权重/忽略产物。
+
+### 上一阶段：固定三例真实 CPU 技术闭环（历史记录）
 
 Writer: Codex 父会话，产品代码检查点 `7e08b2c37465839f9f8438baff3c482f3d5df225`；本轮只更新本记录，病例、权重、运行脚本和产物均在忽略目录，未纳入 Git。
 Authorization: 用户对紧邻提案回复“继续”，授权固定 header manifest sample 1/2/3 T1c 与既有 Raidionics meningioma 模型 CPU 推理：每例最多一次，共享900秒预算，16GiB sampled process-group RSS停止线、0.5秒采样，失败即停、无重试。仅本地候选/回执；不读GTV、不算指标、不训练、不用GPU、不下载/上传。该次批次现已用完，不自动重跑或扩大到参考标签/新病例。
