@@ -78,8 +78,13 @@ def _prepare(intent):
 
 def _prepare_claim(prepared):
     """Bind the compute input to every scientific field in the prepare receipt."""
-    _, _, _, _, resampled, normalized, binding, source_digest = prepared
+    _, image, foreground, bbox, resampled, normalized, binding, source_digest = prepared
     return {"binding": binding, "resampled_shape": list(resampled.shape),
+            "source_shape": list(image.shape), "source_affine_ras": image.affine.tolist(),
+            "crop_bbox": list(bbox), "foreground_shape": list(foreground.shape),
+            "foreground_affine_ras": foreground.affine.tolist(),
+            "resampled_affine_ras": resampled.affine.tolist(),
+            "resampled_spacing_mm": [float(value) for value in resampled.header.get_zooms()[:3]],
             "normalized_sha256": _digest_bytes(normalized),
             "pinned_source_sha256": source_digest}
 
@@ -98,11 +103,11 @@ def _parameters():
 
 
 def _candidate(intent, output, *, session=None, expected_prepare=None):
+    if session is not None and type(session) is not pinned.FakeSession:
+        raise ValueError("NIfTI candidate runner is exact-fake-only")
     import nibabel as nib
     import numpy as np
 
-    if isinstance(session, pinned.RealSessionHandle):
-        raise ValueError("NIfTI candidate runner is fake-only")
     prepared = _prepare(intent)
     functions, image, foreground, bbox, resampled, normalized, binding, source_digest = prepared
     preparation = _prepare_claim(prepared)

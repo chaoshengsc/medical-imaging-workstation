@@ -71,12 +71,10 @@ class NativeCandidateTests(unittest.TestCase):
             runner._verify_candidate(case.intent, case.root / "candidate-2", changed)
 
     def test_provider_metadata_and_exact_conversion_reject(self):
-        with self.assertRaisesRegex(ValueError, "CPU provider"):
-            class WrongProvider(runner.pinned.FakeSession):
-                def get_providers(self):
-                    return ["CUDAExecutionProvider"]
-
-            runner._candidate(self.fixture.intent, self.fixture.root / "bad-provider", session=WrongProvider())
+        fake = runner.pinned.FakeSession()
+        with patch.object(fake, "get_providers", return_value=["CUDAExecutionProvider"]):
+            with self.assertRaisesRegex(ValueError, "CPU provider"):
+                runner._candidate(self.fixture.intent, self.fixture.root / "bad-provider", session=fake)
         wrong = self.fixture.write("precision_t1c.nii.gz",
             np.arange(12 * 14 * 10, dtype=np.int32).reshape(12, 14, 10) + 2**25)
         intent = self.fixture.capture(wrong)
@@ -93,19 +91,44 @@ class NativeCandidateTests(unittest.TestCase):
         self.assertEqual(fake.calls, [])
         self.assertFalse((self.fixture.root / "forbidden").exists())
 
+        class ForwardOverride(runner.pinned.FakeSession):
+            def run(self, outputs, feeds):
+                raise AssertionError("overridden forward must never run")
+
+        subclass = ForwardOverride()
+        with patch.object(runner, "_prepare", side_effect=AssertionError("must not read source")):
+            with self.assertRaisesRegex(ValueError, "exact-fake-only"):
+                runner._candidate(self.fixture.intent, self.fixture.root / "subclass-forbidden",
+                                  session=subclass)
+        self.assertEqual(subclass.calls, [])
+        self.assertFalse((self.fixture.root / "subclass-forbidden").exists())
+
     def test_compute_rejects_every_changed_prepare_field_before_forward(self):
         prepared = runner._prepare(self.fixture.intent)
         receipt = runner._prepare_claim(prepared)
-        for field in ("resampled_shape", "normalized_sha256", "pinned_source_sha256"):
+        for field in ("resampled_shape", "normalized_sha256", "pinned_source_sha256",
+                      "crop_bbox", "foreground_affine_ras", "resampled_affine_ras"):
             with self.subTest(field=field):
                 changed = list(prepared)
                 if field == "resampled_shape":
-                    changed[4] = SimpleNamespace(shape=(1, 2, 3))
+                    changed[4] = SimpleNamespace(shape=(1, 2, 3), affine=prepared[4].affine,
+                                                 header=prepared[4].header)
                 elif field == "normalized_sha256":
                     changed[5] = prepared[5].copy()
                     changed[5][0, 0, 0] += np.float32(0.125)
-                else:
+                elif field == "pinned_source_sha256":
                     changed[7] = "0" * 64
+                elif field == "crop_bbox":
+                    changed[3] = [prepared[3][0] + 1, *prepared[3][1:]]
+                elif field == "foreground_affine_ras":
+                    affine = prepared[2].affine.copy()
+                    affine[0, 3] += 1
+                    changed[2] = SimpleNamespace(shape=prepared[2].shape, affine=affine)
+                else:
+                    affine = prepared[4].affine.copy()
+                    affine[1, 3] += 1
+                    changed[4] = SimpleNamespace(shape=prepared[4].shape, affine=affine,
+                                                 header=prepared[4].header)
                 fake = runner.pinned.FakeSession()
                 with patch.object(runner, "_prepare", return_value=tuple(changed)):
                     with self.assertRaisesRegex(ValueError, "preparation differs"):
