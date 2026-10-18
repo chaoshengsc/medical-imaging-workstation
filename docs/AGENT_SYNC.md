@@ -108,7 +108,10 @@ Runtime meaning: 成功状态 accepted_mock_contract_only。MockCpuRuntime 的 p
 Spatial evidence: uint8二值 candidate.nii 保存原生 ijk / RAS affine、mm单位、identity scaling、coded qform/sform。独立写盘oracle覆盖RAS、LAS、轴交换、(2,1,3)mm及非零crop offset，对已知格点标记逐体素比较落盘mask；未证明任意亚体素插值或真实病例回映效果。
 Validation: PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_nifti_case_runner tests.test_raidionics_nifti_intent tests.test_raidionics_nifti_worker_probe tests.test_raidionics_nifti_cpu_runner -q → 51/51，10.791s，退出0。改动的4个Python文件Ruff、py_compile与git diff --check通过。测试包括精确类型拒绝、prepare逐字段篡改、provider/元数据、来源几何、candidate/receipt篡改、三独立进程闭环、缺GO后样本、监控/超时/清理失败，以及禁止ORT导入/模型暂存的spy，以及同步更新哈希后的错误affine/qform/label/dtype拒绝。新增坏例起初因非C连续fixture在验证前失败，已修正为C连续并由父会话联合复跑及独立审查单测确认。
 Known limits: 模型仅预选meningioma的Background/Tumor二类分割，不能据此识别未知瘤种。真实ORT适配器、真实mask与指标仍未完成；GTV语义、患者独立性和训练重叠仍未证实。RSS是采样停止线而非硬上限。新mock协议独立复审未发现阻断；三进程正例使用注入RSS sampler，不证明真实ps监控。
-Next safe task: 本轮独立复审已关闭；提交/私有备份后实现NIfTI专用真实CPU session适配器（延迟ORT导入、固定资产、单线程CPU、禁fallback），只用mock ORT/合成资产测试其入口与失败边界，不执行真实权重或病例。适配器审查通过后再请求固定3例、每例单次、900秒总时限、16GiB RSS采样停止线、0.5秒采样、无重试的实际CPU运行授权。病例和产物保留在忽略目录。
+CPU adapter checkpoint (2026-10-18): experiments/raidionics_nifti_cpu_adapter.py 已实现上下文/intent/纯科学prepare claim绑定、fresh source再验、固定资产暂存与延迟ORT导入、CPU单线程/顺序执行/禁fallback、四输出元数据及factory-qualified handle；production_facade拒绝test_injected handle并复读actual options。只有合成ZIP、prepared tuple及mock ORT运行；未执行真实staging/ORT分支或病例forward。独立critical复审无阻断；8项adapter测试不依赖本机backend源码缓存。
+Adapter validation: 上述4模块加 tests.test_raidionics_nifti_cpu_adapter 联合59/59，10.788s，退出0；新adapter两文件Ruff/py_compile、diff-check通过。旧51项科学测试仍依赖本机pinned backend source缓存，未纳入CI；不把本机通过当clean-clone/CI通过。
+Actual monitor smoke: 用MockCpuTests生成临时合成intent，以默认sample_rss和synthetic worker command运行supervise_mock(timeout=30)。普通沙箱在GO前PermissionError并清理；相同命令获准在沙箱外执行后accepted_mock_contract_only，prepare/compute/verify的GO后样本数1/2/1，最大采样RSS分别25772032/379125760/25870336 bytes，三进程组均清理。临时fixture测试后清除；该单次监控演练不是模型性能或硬内存上限证明。
+Next safe task: 将adapter接到独立research-only NIfTI real CPU入口，复用三阶段机械监督和科学写盘/verify；mock入口保持exact门。GO后才建立compute context，real与test-injected receipts/计数严格分离。仅用合成资产/mock ORT做接线测试并独立审查；尚未接线前不能申请“直接跑三例”。完成后再请求固定3例、每例单次、900秒共享总时限、16GiB RSS采样停止线、0.5秒采样、无重试的实际CPU运行授权（读取GTV/计算指标另列）。病例/权重/产物均不进Git。
 ```
 
 ```text
