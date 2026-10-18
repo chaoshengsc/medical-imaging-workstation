@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +43,8 @@ class NiftiCpuSessionHandle:
     test_injected: bool
     sequential_mode: object = None
     _qualification: object = None
+    staging_directory: Path | None = None
+    staging_identity: tuple[int, int] | None = None
 
 
 def _check_context(intent, expected_prepare, context):
@@ -54,6 +57,23 @@ def _check_context(intent, expected_prepare, context):
             or context.intent_sha256 != intent.sha256
             or context.prepare_sha256 != scientific._json_digest(expected_prepare)):
         raise ValueError("matching monitored NIfTI compute context required")
+
+
+def _directory_identity(directory):
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError("staging directory identity changed")
+    return info.st_dev, info.st_ino
+
+
+def _cleanup_owned_staging(directory, identity):
+    directory = pinned.safe_path(Path(directory))
+    if _directory_identity(directory) != identity:
+        raise ValueError("staging directory ownership changed; refusing cleanup")
+    model = directory / "model.onnx"
+    if model.is_file() or model.is_symlink():
+        model.unlink()
+    directory.rmdir()
 
 
 def create_nifti_cpu_session(intent, expected_prepare, context, directory, *,
@@ -79,6 +99,17 @@ def create_nifti_cpu_session(intent, expected_prepare, context, directory, *,
     if directory.exists() or directory.is_symlink():
         raise ValueError("fresh model staging directory required")
     directory.mkdir(mode=0o700)
+    identity = _directory_identity(directory)
+    try:
+        return _create_staged_session(intent, observed_prepare, directory, identity,
+                                      test_injected, ort_module, stage_model, zip_path)
+    except BaseException:
+        _cleanup_owned_staging(directory, identity)
+        raise
+
+
+def _create_staged_session(intent, observed_prepare, directory, identity,
+                           test_injected, ort_module, stage_model, zip_path):
     stage = stage_model if test_injected else control.stage_model
     model = pinned.safe_path(Path(stage(zip_path, directory)))
     if model != directory / "model.onnx" or not model.is_file():
@@ -122,7 +153,17 @@ def create_nifti_cpu_session(intent, expected_prepare, context, directory, *,
     return NiftiCpuSessionHandle(session, runtime, observed_runtime, intent.sha256,
                                  scientific._json_digest(observed_prepare),
                                  dict(pinned.ASSET), model_sha256, test_injected,
-                                 ort.ExecutionMode.ORT_SEQUENTIAL, _HANDLE_QUALIFIED)
+                                 ort.ExecutionMode.ORT_SEQUENTIAL, _HANDLE_QUALIFIED,
+                                 directory, identity)
+
+
+def release_staged_model(handle):
+    """Remove only the fixed model file in the directory this factory created."""
+    if (type(handle) is not NiftiCpuSessionHandle or handle._qualification is not _HANDLE_QUALIFIED
+            or not isinstance(handle.staging_directory, Path)
+            or type(handle.staging_identity) is not tuple):
+        raise ValueError("factory-owned staging handle required")
+    _cleanup_owned_staging(handle.staging_directory, handle.staging_identity)
 
 
 def production_facade(handle, intent, expected_prepare):

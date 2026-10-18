@@ -81,15 +81,23 @@ def run_mock_candidate(intent, output, *, runtime, expected_prepare=None):
     _mock_gate(runtime)
     if not isinstance(intent, nifti.NiftiSourceIntent):
         raise ValueError("frozen NIfTI image intent required")
-    import nibabel as nib
-    import numpy as np
-
     prepared = scientific._prepare(intent)
-    functions, image, foreground, bbox, resampled, normalized, _, _ = prepared
     preparation = _preparation(prepared)
     if expected_prepare is not None and preparation != expected_prepare:
         raise ValueError("compute preparation differs before mock forward")
     facade = pinned.SessionFacade(runtime)
+    written = _candidate_from_prepared(intent, output, prepared, facade)
+    return {"preparation": preparation, "model_asset": pinned.ASSET,
+            "runtime": {"kind": "mock", "exact_type": "MockCpuRuntime", "provider": "CPUExecutionProvider",
+                        "real_session_count": 0, "real_forward_count": 0}, **written}
+
+
+def _candidate_from_prepared(intent, output, prepared, facade):
+    """Official patch/reconstruction and native-ijk RAS candidate writer."""
+    import nibabel as nib
+    import numpy as np
+
+    functions, image, foreground, bbox, resampled, normalized, _, _ = prepared
     probabilities = functions["__run_predictions_patch"](
         normalized[None, ..., None], facade, scientific._parameters())
     if (probabilities.shape != resampled.shape + (2,)
@@ -114,10 +122,7 @@ def run_mock_candidate(intent, output, *, runtime, expected_prepare=None):
     candidate.set_sform(affine, code=1)
     path = output / "candidate.nii"
     nib.save(candidate, path)
-    return {"preparation": preparation, "model_asset": pinned.ASSET,
-            "runtime": {"kind": "mock", "exact_type": "MockCpuRuntime", "provider": "CPUExecutionProvider",
-                        "real_session_count": 0, "real_forward_count": 0},
-            "patch_count": facade.patch_count, "candidate_bytes_sha256": nifti._sha256_file(path)[0],
+    return {"patch_count": facade.patch_count, "candidate_bytes_sha256": nifti._sha256_file(path)[0],
             "mask_sha256": _digest_array(mask), "mask_nbytes": int(mask.nbytes),
             "shape_ijk": list(mask.shape), "affine_ras": affine.tolist(),
             "labels": [0, 1]}
@@ -127,9 +132,6 @@ def verify_mock_candidate(intent, output, expected):
     """Fresh source/preprocessing and on-disk candidate read, in verify worker."""
     if not isinstance(intent, nifti.NiftiSourceIntent) or type(expected) is not dict:
         raise ValueError("frozen source and compute receipt required")
-    import nibabel as nib
-    import numpy as np
-
     prepared = scientific._prepare(intent)
     preparation = _preparation(prepared)
     expected_keys = {"preparation", "model_asset", "runtime", "patch_count",
@@ -142,6 +144,15 @@ def verify_mock_candidate(intent, output, expected):
             or type(expected["patch_count"]) is not int or expected["patch_count"] < 1
             or expected["labels"] != [0, 1]):
         raise ValueError("compute receipt contract differs from current source/runtime")
+    _verify_candidate_file(intent, output, expected)
+    return dict(expected)
+
+
+def _verify_candidate_file(intent, output, expected):
+    """Independent on-disk binary mask and native RAS geometry check."""
+    import nibabel as nib
+    import numpy as np
+
     path = Path(output) / "candidate.nii"
     if (path.is_symlink() or not path.is_file() or path.stat().st_size > nifti.MAX_FILE_BYTES
             or nifti._sha256_file(path)[0] != expected["candidate_bytes_sha256"]):
@@ -168,7 +179,6 @@ def verify_mock_candidate(intent, output, expected):
             or expected["mask_nbytes"] != mask.nbytes
             or expected["mask_sha256"] != _digest_array(mask)):
         raise ValueError("candidate labels, voxels, or mask hash differ")
-    return dict(expected)
 
 
 def _read_json(path):
@@ -292,7 +302,8 @@ def _worker(job_path):
 
 
 def _stage(job, root, intent, python, deadline, rss_limit, interval, sampler, prior_pgids,
-           command_factory):
+           command_factory, *, worker_script=None, receipt_checker=None, post_cleanup=None):
+    receipt_checker = _check_receipt if receipt_checker is None else receipt_checker
     stage = job["stage"]
     path = root / f"{stage}-job.json"
     _write_json(path, job)
@@ -304,7 +315,7 @@ def _stage(job, root, intent, python, deadline, rss_limit, interval, sampler, pr
     next_sample = time.monotonic()
     try:
         command = (command_factory(stage, path) if command_factory else
-                   [python, str(Path(__file__).absolute()), "--hidden-worker", str(path)])
+                   [python, str(Path(worker_script or __file__).absolute()), "--hidden-worker", str(path)])
         env = dict(os.environ, **THREAD_ENV, PYTHONDONTWRITEBYTECODE="1", CUDA_VISIBLE_DEVICES="")
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, env=env, start_new_session=True, text=True,
@@ -361,7 +372,15 @@ def _stage(job, root, intent, python, deadline, rss_limit, interval, sampler, pr
         summary["cleanup"] = cleanup
     if not cleanup["process_group_absent"] or not cleanup["leader_reaped"]:
         summary["status"] = "blocked"
-    elif summary["status"] == "pending_receipt":
+        if post_cleanup is not None and stage == "compute":
+            summary["staging_cleanup"] = {"status": "skipped_unconfirmed_process_group"}
+    elif post_cleanup is not None and stage == "compute":
+        try:
+            summary["staging_cleanup"] = post_cleanup(root)
+        except Exception as error:
+            summary.update(status="blocked", staging_cleanup={
+                "status": "failed", "error": type(error).__name__})
+    if summary["status"] == "pending_receipt":
         try:
             if _file_sha256(path) != job_sha:
                 raise ValueError("job changed after dispatch")
@@ -373,7 +392,7 @@ def _stage(job, root, intent, python, deadline, rss_limit, interval, sampler, pr
                 if _file_sha256(previous_path) != job["previous"]:
                     raise ValueError("previous receipt changed after dispatch")
                 prior = _read_json(previous_path)
-            _check_receipt(receipt, job, job_sha, process.pid, prior=prior)
+            receipt_checker(receipt, job, job_sha, process.pid, prior=prior)
             if stage == "verify":
                 previous = _read_json(root / "compute-result.json")
                 if (_file_sha256(root / "compute-result.json") != job["previous"]
@@ -397,6 +416,18 @@ def supervise_mock(*, intent, run_dir, python, runtime_type=MockCpuRuntime,
     """Fresh prepare, mock compute and independent verify; no real runtime path."""
     if runtime_type is not MockCpuRuntime:
         raise ValueError("only exact mock runtime factory permitted before source read")
+    return _supervise_protocol(intent=intent, run_dir=run_dir, python=python,
+        timeout=timeout, rss_limit=rss_limit, interval=interval, sampler=sampler,
+        command_factory=command_factory, version=VERSION, success=SUCCESS,
+        contract_sha256=_contract_sha256(), runtime="mock", code_hashes=_code_hashes,
+        scope="research mock contract validation; no real model inference or product admission")
+
+
+def _supervise_protocol(*, intent, run_dir, python, timeout, rss_limit, interval,
+                        sampler, command_factory, version, success, contract_sha256,
+                        runtime, code_hashes, scope, worker_script=None, receipt_checker=None,
+                        post_cleanup=None):
+    """Shared three-stage process, monitor, GO, receipt and cleanup mechanics."""
     if (not isinstance(intent, nifti.NiftiSourceIntent) or os.name != "posix"
             or type(timeout) not in (int, float) or not 0 < timeout <= 900
             or type(rss_limit) is not int or not 0 < rss_limit <= 16 * 1024**3
@@ -407,24 +438,25 @@ def supervise_mock(*, intent, run_dir, python, runtime_type=MockCpuRuntime,
     root.mkdir(mode=0o700)
     start = time.monotonic()
     deadline = start + timeout
-    summary = {"version": VERSION, "status": "blocked", "attempt_count": 1, "stages": [],
-               "intent_sha256": intent.sha256, "contract_sha256": _contract_sha256(),
-               "runtime": "mock", "timeout_seconds": timeout,
+    summary = {"version": version, "status": "blocked", "attempt_count": 1, "stages": [],
+               "intent_sha256": intent.sha256, "contract_sha256": contract_sha256,
+               "runtime": runtime, "timeout_seconds": timeout,
                "rss_stop_line_bytes": rss_limit, "sample_interval_seconds": interval,
-               "rss_is_sampled_not_hard_cap": True,
-               "scope": "research mock contract validation; no real model inference or product admission"}
+               "rss_is_sampled_not_hard_cap": True, "scope": scope}
     previous = None
     prior_pgids = []
     with control.scoped_cancel_signals():
         try:
             for stage in STAGES:
-                job = {"version": VERSION, "stage": stage, "nonce": uuid.uuid4().hex,
+                job = {"version": version, "stage": stage, "nonce": uuid.uuid4().hex,
                        "python": python, "intent_sha256": intent.sha256,
-                       "code_sha256": _code_hashes(), "contract_sha256": _contract_sha256(),
-                       "runtime": "mock", "previous": _file_sha256(root / f"{previous['stage']}-result.json") if previous else None,
+                       "code_sha256": code_hashes(), "contract_sha256": contract_sha256,
+                       "runtime": runtime, "previous": _file_sha256(root / f"{previous['stage']}-result.json") if previous else None,
                        "prior_pid": prior_pgids[-1] if previous else None}
                 result = _stage(job, root, intent, python, deadline, rss_limit, interval,
-                                sampler, prior_pgids, command_factory)
+                                sampler, prior_pgids, command_factory,
+                                worker_script=worker_script, receipt_checker=receipt_checker,
+                                post_cleanup=post_cleanup)
                 summary["stages"].append(result)
                 if result["status"] != "stage_accepted":
                     summary["status"] = result["status"]
@@ -432,7 +464,7 @@ def supervise_mock(*, intent, run_dir, python, runtime_type=MockCpuRuntime,
                 prior_pgids.append(result["pgid"])
                 previous = result["receipt"]
             else:
-                summary["status"] = SUCCESS
+                summary["status"] = success
         except KeyboardInterrupt:
             summary["status"] = "cancelled"
         except Exception as error:
@@ -440,7 +472,7 @@ def supervise_mock(*, intent, run_dir, python, runtime_type=MockCpuRuntime,
     if time.monotonic() >= deadline:
         summary["status"] = "time_out"
     summary["wall_seconds"] = time.monotonic() - start
-    summary["overall_accepted"] = summary["status"] == SUCCESS
+    summary["overall_accepted"] = summary["status"] == success
     _write_json(root / "supervisor.json", summary)
     return summary
 
