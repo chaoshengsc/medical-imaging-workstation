@@ -97,6 +97,28 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前阶段：固定三例真实 CPU 技术闭环已完成（2026-10-18）
+
+Writer: Codex 父会话，产品代码检查点 `7e08b2c37465839f9f8438baff3c482f3d5df225`；本轮只更新本记录，病例、权重、运行脚本和产物均在忽略目录，未纳入 Git。
+Authorization: 用户对紧邻提案回复“继续”，授权固定 header manifest sample 1/2/3 T1c 与既有 Raidionics meningioma 模型 CPU 推理：每例最多一次，共享900秒预算，16GiB sampled process-group RSS停止线、0.5秒采样，失败即停、无重试。仅本地候选/回执；不读GTV、不算指标、不训练、不用GPU、不下载/上传。该次批次现已用完，不自动重跑或扩大到参考标签/新病例。
+Execution: `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python /Users/sc/01_Projects/MUI/Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/brats-menrt-real-cpu-20261018-01/run_authorized_batch.py`，退出0，状态 `completed_three_technical_candidates`；总墙钟286.653941959秒。3/3通过prepare→compute→verify，三例各1次session、8次patch forward，实际CPUExecutionProvider、ORT1.23.2、串行、intra/inter各1、fallback disabled，无mock注入/模拟计数。这里只是固定预选脑膜瘤模型的研究候选，不是自动瘤种识别或产品准入。
+
+| 固定样本 | 单例监督耗时(s) | 最大采样RSS(bytes) | 原图shape ijk | 候选前景体素 |
+|---|---:|---:|---|---:|
+| 1 | 100.024 | 5469913088 | 512×512×191 | 18847 |
+| 2 | 93.873 | 4771168256 | 256×256×184 | 24435 |
+| 3 | 91.943 | 4653088768 | 256×256×124 | 8759 |
+
+Validation: 父会话独立读取候选输出（未读源图/GTV/权重），复核batch/监督回执摘要、prepare/compute/verify一致性、原图shape/affine、uint8/0-1标签、qform/sform、文件SHA、真实runtime及计数、每阶段GO后RSS样本、退出0和进程组清理，全部通过；无暂存模型残留。最高采样RSS 5,469,913,088 bytes（约5.095GiB），不是瞬时峰值或硬限额。批次使用同一截止时间，最后剩余预算传入每例，未发生超时/失败/重试。
+Pre-run corrections: 独立critical审查发现source hash/header capture原本不受总预算中断、SIGTERM可能遗留采集进程；现capture隔离到受监护子进程，共享deadline和RSS停止线，取消转换KeyboardInterrupt，finally屏蔽再次取消并清理进程组。`mui_batch_capture_test.py`用合成子进程验证成功/超时/SIGTERM清理，用mock验证成功3例预算递减、第二例失败阻止第三例、deadline前拒绝capture、batch标记拒绝重跑；未通过重跑真实数据验证这些反例。
+Independent review: rr_critical_reviewer 完成执行前静态复查与终态独立证据复核，无剩余阻断。终态复核覆盖固定manifest/role绑定、batch→supervisor和各stage的job/nonce/intent/PID链、9个独立worker、9份job内9个代码文件hash、全部stage清理、候选文件/数组SHA及shape/affine/q/sform/mm、真实runtime/3个session共24个patch forward。未打开源图/GTV/模型或重跑推理；“无GTV读取”主要依据代码与回执而非系统调用追踪。配置/请求 gpt-6-sol/high，实际运行模型/强度元数据未知；policy1.4.1，重试0。工具可用性及静态复查不代替病例效果证据。
+Evidence root (local ignored): `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/brats-menrt-real-cpu-20261018-01/`。`batch.json` SHA256 `137951c1867b773893e11d410454da5acc602c33c5da0f01d2ed9690ad97c7bd`；执行driver SHA256 `2589a3dba424dd229b270a3c4f510c3255d44a787d8c2363a00f642afabec3d7`；`local-output-audit.json` SHA256 `66e2fa4afe99bc362f4a48195d16ce20776fcff670b2ee20ad03ade378994d29`。每例候选SHA见本地audit，监督回执SHA见batch；审计脚本和模拟检查脚本已复制到同一目录留存。
+Known limits: 本轮没有读取GTV或计算Dice/HD95、检出率/假阳性；未确认三例术前/术后状态或训练重叠，不能称独立性能验证。原图网格和空间变换合同通过不证明肿瘤范围正确。尚未接入产品DICOM/GUI，未验证通用输入或多瘤种分类；不改变原准入状态。
+Next safe task: 只读复核这些既有输出与日志并整理后续评价方案，无需重复推理。若要对三例计算探索性GTV重叠，须先明确授权读取固定三例GTV；核对GTV含术腔/硬膜尾等目标语义、分母和病例状态限制后再解释，不能按结果调整参数或称为独立验证。类型识别及产品准入分别验收。
+Backup: 本记录提交后按既有授权推送全部本地分支与版本tag到private-backup，核验远端refs后报告；不推origin，不上传忽略产物/研究数据或权重。
+
+### 上一检查点（运行前；历史记录）
+
 ```text
 Milestone (2026-10-18): 完成上次额度中断后的恢复、旧fake拒绝缺陷关闭、mock合同runner、NIfTI CPU adapter及独立受监护real能力入口接线。所有执行验证仍仅合成输入/mock ORT；没有真实病例/模型结果，不代表分割效果或瘤种识别完成。
 Checkpoints: b021910（mock+旧终审修复）、db31743（source-bound adapter）均已提交并验证private-backup/main；本交接所在提交包含最终监督接线。新检查点远端引用在提交后另行核验。
