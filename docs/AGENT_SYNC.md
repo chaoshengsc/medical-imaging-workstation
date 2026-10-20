@@ -97,7 +97,26 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前阶段：三例 GTV 探索性比较已完成（2026-10-18）
+### 当前阶段：病例与训练来源核查、扩样前工程方案（2026-10-20）
+
+Writer / authorization: 父会话单写当前记录。用户“继续”上轮病例分组/术前术后/训练来源核查；仅元数据与公开一手资料。按用户此前明确“20G以内不用问”的数据获取授权，另取官方临床表syn65415290版本2，仅91,390 bytes，不扩大到新影像、模型运行、GPU或远端数据写入。初次正文下载前因保守主机白名单停止；只读确认官方接口返回data.prod.sagebase.org后取得文件，未向下载主机转发Synapse认证头，未输出/保存凭据或签名URL。前阶段记录提交 `aa2e143` 的private-backup/main和两个tag已与本地核验。
+Clinical evidence: 官方表固定filehandle166357703；MD5 `422e57dfdceb7a22c81baba01453209d`，SHA256 `3121bee84a9f4f0ec5dfb14d299aec8c00457336ea5c84e56b0cd1bfd04359f0`。来源 https://www.synapse.org/Synapse:syn65415290 。Spreadsheets技能以bundled artifact-tool只读导入，未编辑/导出xlsx。Clinical Data表570行/22列，Data Dictionary一表；三例在第260/227/356行各精确唯一匹配，分辨率与原manifest逐项吻合(<3e-15mm)。无机构、术前/术后、稳定患者分组或采集日期字段；570个BraTS ID/前缀不同，只能证明表内ID唯一。字典称ID为unique subject/scan identifier，不能推断患者crosswalk。未根据Series Description或分级猜测手术状态，也不把已知参考病理当模型预测。
+Archive metadata check: 仅ZIP中央目录，500个case目录/1000个NIfTI，每case恰2文件，无额外临床元数据；全部后缀-1，前缀不同不等于患者不同。用旧seed20260930对相同排序目录重新random.sample，精确复现原3例选择；无影像/标签payload读取，不是分数后挑样。原三例保留为已看过结果的开发/探索病例，不再称未见测试集。
+Model provenance: scout限6个一手页面，检查release1.2.0、README、官方资产表及2022/2021模型论文、BraTS-MEN-RT数据论文。release/README将meningioma归于2022论文的术前肿瘤模型家族，确切ONNX SHA→训练病例清单/数据版本没有闭合。2022论文描述719增强T1 MRI、两个来源，主要来源St.Olavs明确，已查正文未明确第二来源；随机五折、没有独立测试集，未列出患者ID/折分清单。参考 https://www.frontiersin.org/journals/neurology/articles/10.3389/fneur.2022.932219/full 、https://github.com/raidionics/Raidionics-models/releases/tag/1.2.0 、https://github.com/raidionics/Raidionics-models/blob/main/README.md 。不把2023资产上传日期当扫描日期或训练截止日期。
+Target provenance: BraTS-MEN-RT论文全文Study population/Data splits报告750次检查/747患者，重复患者检查放在同一挑战赛分组；BraTS训练集不是Raidionics训练集的同义词，也不是其外部独立测试集。公开500训练case有GTV，七个参与中心在美/英，未列St.Olavs，但模型第二来源未知且精确训练病例未关联，不能据机构或发布时间宣称零重叠。RT GTV可含术腔/硬膜尾，逐例术前术后未知，仍不能当作术前肿瘤本体mask。来源 https://www.nature.com/articles/s41597-026-06649-x 。
+Decision: 三例GTV结果仍只支持固定检查级探索，不升级为患者独立验证或产品/类型准入。证据缺失不阻塞其余已授权的工程实现；停止对同三例调参，也不继续无界寻找作者私有病例清单。若未来做独立效能主张，必须补可比较的训练/患者来源或作者排除依据，不能用扩大同域样本数代替。
+
+Recommended next implementation (not a new real-run authorization):
+1. 当前 `experiments/raidionics_nifti_intent.py` 把manifest SHA、seed、count=3、sample_index1..3写死，故新6例尚不可执行。先建立独立的冻结cohort/允许成员合同，将cohort身份与manifest/role/intent、worker上下文和结果缓存绑定；保留原3例合同与回执可复核。不仅改3→6，不接纳运行时任意manifest，不以文件名猜序列/病种。
+2. 用合成fixture验证两cohort正例；错cohort/seed/成员/索引、manifest/role/intent交叉混用、字节和affine篡改都应在源payload/模型访问前拒绝（可在声明阶段拒绝的错误必须提前拒绝）。旧3例tests回归，mock/real计数隔离、取消/超时/清理合同保持。由critical只读独立审查，父侧复跑必要检查；不为接口工作读取新病例、权重或启session。
+3. 工程与独立复核完成后，再申请固定6例读取T1c/GTV和CPU单次批次授权。候选已只按ZIP成员元数据预先冻结：seed20261020，从排除旧3例的497目录中random.sample6，不看影像/标签/临床分级；只作为检查级RT-GTV探索和工程稳定性扩样。拟CPU单线程、16GiB sampled RSS/.5秒，共享900秒（含源核验/预处理/推理/验证）、每例最多一次、首失败即停，GTV仅在对应候选固定并验证后读取，不反向影响模型。无新模型/影像下载、GPU或参数调整；最终授权范围和脚本仍须在运行前冻结。
+
+Prospective metadata only: 6个新case中央目录成员共107,665,296 bytes（约102.68MiB解压量），未解压/读取新影像或GTV。清单 `prospective-six-metadata-20261020.json` SHA256 `ebad6f88554abd9876d4afe6a811033df9cfefd1ab0496f55f5ac6cd6541554b`。这不是运行资格、预检通过或授权回执；失败/未启动项不得从拟定6例分母消失，不能将开发3例与6例合称9例独立测试。
+Independent checks / routing: scout只读来源搜集与critical独立核查临床表摘要、精确三行及分辨率；critical复读固定三例入口限制和数据集分组规则，认可先工程后具体授权、探索主张不越界。scout配置/请求rr_scout gpt-6-luna/max；critical配置/请求rr_critical_reviewer gpt-6-sol/high；实际runtime模型/强度元数据均未知，policy1.4.1，重试0。训练精确资产关联仍只有模型组级官方引用；critical对2022论文只到检索/方法关键段，未把它写成独立逐病例训练排除复核。产品代码未改，无GUI/真实推理测试声明。
+Evidence local ignored: 上阶段run根下 `provenance-check-20261020.json` SHA256 `338cb82c77167f54c41e2aa74917079f358a817a5afcd12763aa434742fd317d`；临床表根 `Annotation_Projects/research_model_artifacts/brats-men-rt-20260928/clinical-metadata-syn65415290-v2/` 有原xlsx、acquisition.json、只读inspect-source.mjs及schema-and-three-case-check.json（精确表/行/字段与缺失项）。文件留本机，不纳入Git/上传；本轮仅本交接文档提交私有备份。
+Next safe task: 实施上述独立cohort合同与合成验证，再独立审查。真实6例当前仍未授权、未就绪，不启动。病灶类型识别的证据缺口保持单列，不把脑膜瘤专用模型查询名当自动识别结果。
+
+### 上一阶段：三例 GTV 探索性比较（2026-10-18；历史记录）
 
 Authorization: 用户在上一轮明确申请“读取这三例已有GTV、计算探索性指标、不下载不重推理”后回复“授权”。本轮读取固定sample1/2/3 GTV及既有候选mask，未读源MRI或权重、未运行模型、未改阈值/后处理/预处理、未排除病例；仅本地忽略输出。先前不读GTV限制只对上一推理批次成立，本轮以本次明确授权为准。
 Writer / scope: 父会话单写docs；产品代码保持 `7e08b2c`。上阶段结果记录 `d06f292` 已确认private-backup/main和两个版本tag与本地一致。GTV结果、脚本和图均在本机忽略目录，不纳入Git或上传。
