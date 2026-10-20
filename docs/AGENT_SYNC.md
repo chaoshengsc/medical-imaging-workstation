@@ -97,7 +97,45 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：真实六例预检及代码封存完成，模型批次待启动（2026-10-20）
+### 当前执行状态：固定六例真实 CPU 推理及 GTV 比较完成，效果不稳定（2026-10-20）
+
+Feedback for review
+Commit: 本节随 `docs: record fixed six-case CPU and GTV results` 提交；实际运行代码 checkpoint `ee15d127fbbd76a2460975dfa37bc35e4cf98738`。
+Scope completed: 用户“继续”已授权的固定六例预检→封存→独立审查→每例一次CPU→GTV比较完成。6/6派发、6/6技术候选接受、0失败、0重试、0未运行；效果有一例完全不重叠，保留完整六例分母。未开放GUI自动分割或瘤种识别。
+Files changed: 仅docs/AGENT_SYNC.md；影像、权重、候选、临时实验脚本、日志及图表继续留在忽略的本机研究目录，不入Git。
+Validation: 下方精确命令、文件SHA和六例指标；没有再次运行模型。封存阶段7模块87/87及独立cohort15/15仍为该代码checkpoint的验证，本次无源码变化、未新增GUI/clean-clone测试声明。
+Known limits / failures: 第2例0299-1与GTV交集为0；技术接受不表示效果合格。来源/输出shape、affine、q/sform、角点一致只证明保存网格绑定，不能排除内部预处理或重建错误，也不能据零分确定是哪一步错误。该例为oblique来源，仅是排查线索。患者独立性、训练重叠、逐例术前/术后状态仍未知；RT GTV可含硬膜尾/术后腔，不等于纯肿瘤标签；6例不能支持临床可靠性或多瘤种分类。
+Decision requested: none。现有一次性六例模型授权已用完，不重跑或扩样；后续实际模型运行需另有明确授权。
+Next safe task: 对0299-1零重叠先做只读根因核查，比较来源方向、官方预处理/重建实现及现存中间几何；不使用GTV调参，不改变原候选，不因“同网格”认定内部变换正确。完成后提出有明确停止条件的验证方案。
+
+#### 固定六例结果（全部保留）
+
+| sample | BraTS-MEN-RT case | Dice vs GTV | HD95 mm | GTV覆盖率 | 单次技术流程秒 | 最高采样RSS GiB |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | 0498-1 | 0.842821 | 1.135475 | 0.745865 | 98.192 | 5.879 |
+| 2 | 0299-1 | 0.000000 | 64.395136 | 0.000000 | 105.962 | 8.153 |
+| 3 | 0478-1 | 0.710900 | 2.207904 | 0.554734 | 105.176 | 7.855 |
+| 4 | 0422-1 | 0.937733 | 1.399999 | 0.982893 | 93.175 | 4.281 |
+| 5 | 0528-1 | 0.907164 | 1.015625 | 0.917899 | 92.397 | 4.247 |
+| 6 | 0200-1 | 0.939981 | 2.031250 | 0.979032 | 91.627 | 4.373 |
+
+- 六例等权Dice均值0.7230997451、中位数0.8749922367、范围0–0.9399806864；HD95均值12.0308982519mm、中位数1.7156246305mm、范围1.015625–64.3951359045mm。未排除零重叠例，不将旧三例合并成独立九患者测试。
+- 样本2参考2887体素、预测6551体素、交集0；预测有2个26连通分量，均不与参考重叠。连通分量仅描述，不解释为临床病灶数/检出率。样本3参考覆盖约55.5%，保留漏分事实。
+- 指标由既有experiments/vs_seg_t1_metrics.py计算；ijk数组转zyx、RAS affine左乘diag(-1,-1,1,1)转LPS；无重采样/阈值变更/删散块。HD95为6连通边界体素中心的双向最近物理距离合并后linear95分位，不是双方向95分位的最大值或表面积权重版本。
+
+#### 执行与证据
+
+本机根R=`Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/brats-menrt-six-real-cpu-20261020-01/`。
+
+- 实际批次命令：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python R/run_authorized_six.py`（R替换上述根）；进程退出0，终态completed_six_technical_candidates，wall588.009283秒，共享900秒内。每例单个真实CPU session、8 patch forwards，总6 sessions/48 forwards；回执观测ONNXRuntime1.23.2、CPUExecutionProvider、intra/inter threads均1、fallback关闭、无test injection或模拟session。最大采样RSS8,754,003,968bytes；16GiB是0.5秒采样停止线，不是硬内存上限。
+- 独立critical核对6 capture/6 dispatch/6 accepted、18阶段GO/exit0/cleanup、job→receipt SHA/nonce/intent/contract/code绑定及候选原始SHA/uint8/mm/q/sform/shape/affine；无模型重跑。回执观测不额外证明OS层外部环境。
+- 评价命令：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python R/supervise_evaluation.py`；单次、120秒/16GiB采样监护，退出0，5.786911秒，最高2,754,560,000bytes，进程组退出/reaped。评价脚本先检查真实运行/接受状态/来源与候选哈希/几何/二值性，再读对应GTV数组，解码后再次hash。终态completed_exploratory_gtv_comparison、6/6指标有定义。
+- SHA256：batch.json=`e63efe2c69163cafaa3d2a2ca736fd85541d4877f372c877758478f2bc0c02f4`；gtv-evaluation-01/evaluation.json=`b06e511c110a2972d615c593bf740e554521a61c84082a23f725916698046ad6`；evaluate_six.py=`1f1413722dc8c4224fe31cc80b95b53f607250ca0ffd6ab7fd29becc21609065`；evaluation-supervisor.json=`dd99108ae279a4d5ed2e4b453cfc52346d1ccfb017044da36af64ca10ca4234a`；supervise_evaluation.py=`ca187c44474e5eea7e641479e6616fc2409b3e524db09eebd84cf1e6d8726da6`。
+- six-case-metrics.png=`7405a0f3c27d9b1a3647035717d66552606d0f9732cf5cb7ab5f9c2f22c3c213`，Matplotlib双图已实际查看，六例数值及零重叠保持可见，仅本机产物。
+- 独立数组指标复算：critical另行实现6连通边界+双向KDTree合并linear95分位，未调用原metrics函数；逐例核对解码前后SHA/shape/affine/mm/identity scaling/二值，六例计数、Dice和HD95与上表逐项一致。3.63秒，macOS ru_maxrss峰值2,940,338,176bytes；阶段点检查120秒/16GiB。独立外部ps采样被沙箱拒绝后，原子进程在数组解码前已清理，安全替代为无持久写入只读重算；因此独立复算不声称具有外部0.5秒RSS连续监护。父评价的外部采样与cleanup已成功。
+- 路由policy1.4.1，复用rr_critical_reviewer只读，配置/请求gpt-6-sol/high；实际runtime模型/强度未知，重试0。parent唯一记录写入者。
+
+#### 历史：真实六例预检及代码封存阶段
 
 Feedback for review
 Commit: 本节与intent/test修改同提交，定位 `research: seal fixed six-case NIfTI cohort after preflight`；base403d368。下一批次driver记录实际committed HEAD和stage code hashes。
