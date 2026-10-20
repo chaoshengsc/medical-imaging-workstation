@@ -4,7 +4,7 @@ The image intent is independent of the product DICOM admission path. The GTV
 reference is bound separately and can never be part of the model input intent.
 The legacy three exact image/GTV members remain pinned by a prior header report.
 A second pinned synthetic cohort exercises the protocol. The prospective six
-are metadata-only and unsealed. No model is run here.
+require a separate sealed header report. No model is run here.
 """
 from __future__ import annotations
 
@@ -39,9 +39,10 @@ COHORT_PAIR_VERSION = "brats-men-rt-pair-record-v3"
 LEGACY_COHORT = "brats-men-rt-development-three-20260930"
 PROSPECTIVE_COHORT = "brats-men-rt-prospective-six-20261020"
 SYNTHETIC_COHORT = "synthetic-nifti-cohort-two-v1"
-# This is a declaration, not a sealed header report. No real six-case I/O is
-# permitted until a separately reviewed, fixed header/member digest exists.
+# The case-list proposal remains a separate metadata-only record. The header
+# report below seals the exact six image/reference members for this contract.
 PROSPECTIVE_METADATA_SHA256 = "ebad6f88554abd9876d4afe6a811033df9cfefd1ab0496f55f5ac6cd6541554b"
+PROSPECTIVE_MANIFEST_SHA256 = "b9e2b36867a9c89c8c60a49406d304c44427005b369d071dd0e9094dd1c8fb90"
 PROSPECTIVE_SEED = 20261020
 PROSPECTIVE_MEMBERS = (
     "BraTS-MEN-RT-0498-1", "BraTS-MEN-RT-0299-1", "BraTS-MEN-RT-0478-1",
@@ -54,6 +55,20 @@ PROSPECTIVE_ENTRY_METADATA = (
     ((4120916, 4140956973), (19583, 4133051502)),
     ((3932876, 2692190452), (18111, 968675119)),
     ((3773434, 1045660012), (18472, 184219787)),
+)
+PROSPECTIVE_MEMBER_SHA256 = (
+    ("4453cfe09865ca320b5f63a379ea7dc08b459817930565a334608a843382a789",
+     "f96b1873d733f8bcddaad5a638e2e2072befef1d139f9e10f65a85df39ee69e0"),
+    ("9e863d4df8420f8a5c2b93d8062c3c94bf6a44d15b8e2a7e6cb2db0c0f7cf82c",
+     "f4115831c07a7ec5eb3f15113cab731bd494ca3547ddc49b58a9dfbbe2d133b6"),
+    ("682e75ce8acaa1d4c990a47df4b8fd1e7f9525ec6f69a157b2b382c05da80eb0",
+     "721a4bc510b1f20d29d4ff549bf4d55bb54e5705c449cfe616cb52aa86c91928"),
+    ("f8366ef50a37396f3dc485756da948b67c27e4713d10a8062d109676206ad53d",
+     "158ef469c2f89be57b24cfddbdc4230c1105b8d1c232208414b0c01a83e03fd4"),
+    ("ee75f70310901dc356645487cfe9576e91d2f8ebec4cf989b4ad7bf6f149b852",
+     "53c8b9fe1879f363733acae82a210df23248b29176b57582eb5f34321f773f01"),
+    ("f88baf492757547ba0cf7ceb10c9d15079d559e3770635e68a90bad3509e5e56",
+     "7190468637d183e55216d591e793f86311c72b08f75a3f034f26c2b1a8a2e758"),
 )
 # A fixed, synthetic-only fixture. These pins are filled from deterministic
 # NIfTI/ZIP bytes in tests; they are never accepted by the real CPU path.
@@ -202,21 +217,28 @@ def _validate_member_path(member_path):
 
 
 def _cohort_spec(cohort_id):
-    """Return only code-pinned sealed identities; the proposed six stay blocked."""
+    """Return only code-pinned sealed identities; callers cannot supply pins."""
     if cohort_id == LEGACY_COHORT:
         return {"id": cohort_id, "manifest_sha256": HEADER_MANIFEST_SHA256,
                 "seed": HEADER_SAMPLE_SEED, "count": HEADER_SAMPLE_COUNT,
                 "archive_md5": ARCHIVE_MD5, "archive_bytes": ARCHIVE_BYTES,
                 "receipt_sha256": ACQUISITION_RECEIPT_SHA256, "members": None,
-                "synthetic": False}
+                "member_parent_prefix": None, "v2": False, "synthetic": False}
     if cohort_id == SYNTHETIC_COHORT:
         return {"id": cohort_id, "manifest_sha256": SYNTHETIC_MANIFEST_SHA256,
                 "seed": SYNTHETIC_SEED, "count": len(SYNTHETIC_MEMBERS),
                 "archive_md5": SYNTHETIC_ARCHIVE_MD5, "archive_bytes": SYNTHETIC_ARCHIVE_BYTES,
                 "receipt_sha256": SYNTHETIC_RECEIPT_SHA256,
-                "members": SYNTHETIC_MEMBERS, "synthetic": True}
+                "members": SYNTHETIC_MEMBERS, "member_parent_prefix": "Synthetic-Cohort",
+                "v2": True, "synthetic": True}
     if cohort_id == PROSPECTIVE_COHORT:
-        raise ValueError("prospective six-case cohort is unsealed; source I/O is blocked")
+        return {"id": cohort_id, "manifest_sha256": PROSPECTIVE_MANIFEST_SHA256,
+                "seed": PROSPECTIVE_SEED, "count": len(PROSPECTIVE_MEMBERS),
+                "archive_md5": ARCHIVE_MD5, "archive_bytes": ARCHIVE_BYTES,
+                "receipt_sha256": ACQUISITION_RECEIPT_SHA256,
+                "members": PROSPECTIVE_MEMBERS,
+                "member_parent_prefix": "BraTS-MEN-RT-Train-v2",
+                "v2": True, "synthetic": False}
     raise ValueError("unknown NIfTI cohort")
 
 
@@ -226,7 +248,7 @@ def prospective_member(sample_index, role):
         raise ValueError("unknown prospective cohort index or role")
     key = PROSPECTIVE_MEMBERS[sample_index - 1]
     size, crc32 = PROSPECTIVE_ENTRY_METADATA[sample_index - 1][0 if role == "t1c" else 1]
-    return {"cohort_id": PROSPECTIVE_COHORT, "status": "metadata_only_unsealed",
+    return {"cohort_id": PROSPECTIVE_COHORT, "status": "metadata_only_proposal",
             "seed": PROSPECTIVE_SEED, "sample_index": sample_index,
             "archive_parent": f"BraTS-MEN-RT-Train-v2/{key}",
             "member_path": f"BraTS-MEN-RT-Train-v2/{key}/{key}_{role}.nii.gz",
@@ -259,7 +281,7 @@ def verify_prospective_metadata(metadata_path):
             if (type(entry) is not dict or entry.get("bytes") != expected["bytes"]
                     or entry.get("crc32") != expected["zip_crc32"]):
                 raise ValueError("prospective cohort member declaration differs")
-    return {"cohort_id": PROSPECTIVE_COHORT, "status": "metadata_only_unsealed",
+    return {"cohort_id": PROSPECTIVE_COHORT, "status": "metadata_only_proposal",
             "seed": PROSPECTIVE_SEED, "sample_count": 6, "metadata_sha256": claim["sha256"]}
 
 
@@ -302,8 +324,8 @@ def _verify_header_manifest(manifest_path, cohort_id=LEGACY_COHORT):
             raise ValueError("header manifest archive parent is not canonical")
         if spec["members"] is not None:
             expected_key = spec["members"][pair["sample_index"] - 1]
-            if parent.as_posix() != f"Synthetic-Cohort/{expected_key}":
-                raise ValueError("synthetic cohort member differs from fixed index")
+            if parent.as_posix() != f"{spec['member_parent_prefix']}/{expected_key}":
+                raise ValueError("cohort member differs from fixed index")
         for role in ("t1c", "gtv"):
             entry = pair["files"][role]
             if not isinstance(entry, dict) or set(entry) != file_keys:
@@ -318,6 +340,21 @@ def _verify_header_manifest(manifest_path, cohort_id=LEGACY_COHORT):
                     or type(entry["sha256"]) is not str or not _SHA256.fullmatch(entry["sha256"])
                     or not isinstance(entry["header"], dict) or entry["archive_entry"] in seen_members):
                 raise ValueError("header manifest member identity or bounds are invalid")
+            if cohort_id == PROSPECTIVE_COHORT:
+                expected = prospective_member(pair["sample_index"], role)
+                expected_sha = PROSPECTIVE_MEMBER_SHA256[pair["sample_index"] - 1][
+                    0 if role == "t1c" else 1]
+                header = entry["header"]
+                if (entry["archive_entry"] != expected["member_path"]
+                        or entry["bytes"] != expected["bytes"]
+                        or entry["zip_crc32"] != expected["zip_crc32"]
+                        or entry["sha256"] != expected_sha
+                        or set(header) != {"shape_ijk", "dtype", "spatial_units", "time_units",
+                                           "qform_code", "sform_code", "affine_ras", "axis_codes",
+                                           "spacing_mm", "slope", "intercept"}
+                        or type(header["shape_ijk"]) is not list
+                        or type(header["affine_ras"]) is not list):
+                    raise ValueError("prospective header member differs from sealed allowlist")
             seen_members.add(entry["archive_entry"])
     if seen_samples != set(range(1, spec["count"] + 1)) or len(seen_members) != 2 * spec["count"]:
         raise ValueError("header manifest must uniquely describe the fixed image/GTV pairs")
@@ -329,6 +366,15 @@ def _manifest_pair(manifest, sample_index):
     if len(matches) != 1:
         raise ValueError("sample index is not uniquely present in the pinned header manifest")
     return matches[0]
+
+
+def _verify_sealed_geometry(geometry, entry, cohort_id):
+    """The six-case header report binds the source grid before voxel decode."""
+    if cohort_id == PROSPECTIVE_COHORT:
+        expected = entry["header"]
+        if (geometry["shape_ijk"] != expected["shape_ijk"]
+                or geometry["affine_ras"] != expected["affine_ras"]):
+            raise ValueError("NIfTI header differs from sealed cohort geometry")
 
 
 def _zip_directory_bounds(path):
@@ -478,8 +524,8 @@ def _role_cohort(record):
         return LEGACY_COHORT
     if record.get("version") == COHORT_ROLE_VERSION:
         cohort_id = record.get("cohort_id")
-        _cohort_spec(cohort_id)  # Unsealed and unknown declarations stop before source I/O.
-        if cohort_id != SYNTHETIC_COHORT:
+        spec = _cohort_spec(cohort_id)
+        if not spec["v2"]:
             raise ValueError("unrecognized sealed v2 cohort")
         return cohort_id
     raise ValueError("unsupported NIfTI role cohort or schema")
@@ -491,7 +537,7 @@ def _preflight_role_record(record, sampling, source_path=None):
     keys = {"version", "dataset", "synapse_entity", "synapse_version", "archive_md5", "archive_bytes",
             "archive_path", "receipt_path", "receipt_sha256", "member_path", "case_key", "member_sha256",
             "member_bytes", "manifest_path", "manifest_sha256", "sample_index", "role", "sequence", "paper"}
-    if spec["synthetic"]:
+    if spec["v2"]:
         keys.add("cohort_id")
     if set(record) != keys:
         raise ValueError("complete archive-bound role record required")
@@ -541,14 +587,14 @@ def _validate_role_record(record, source_path, source_sha, source_bytes, samplin
             "archive_path", "receipt_path", "receipt_sha256", "member_path", "case_key", "member_sha256",
             "member_bytes", "manifest_path", "manifest_sha256", "sample_index", "role", "sequence", "paper"}
     cohort_id, spec, pair = _preflight_role_record(record, sampling, source_path)
-    if cohort_id == SYNTHETIC_COHORT:
+    if spec["v2"]:
         keys = keys | {"cohort_id"}
     if not isinstance(record, dict) or set(record) != keys:
         raise ValueError("complete archive-bound role record required")
     member = _validate_member_path(record["member_path"])
     basename = Path(source_path).name
     case_key = basename.removesuffix("_t1c.nii.gz").removesuffix("_t1c.nii")
-    if (record["version"] != (COHORT_ROLE_VERSION if spec["synthetic"] else ROLE_RECORD_VERSION)
+    if (record["version"] != (COHORT_ROLE_VERSION if spec["v2"] else ROLE_RECORD_VERSION)
             or record["dataset"] != DATASET_NAME
             or record["synapse_entity"] != SYNAPSE_ENTITY or record["synapse_version"] != SYNAPSE_VERSION
             or record["archive_md5"] != spec["archive_md5"] or record["archive_bytes"] != spec["archive_bytes"]
@@ -596,7 +642,7 @@ class NiftiSourceIntent:
             raise ValueError("unsupported NIfTI source-intent schema")
         cohort_id = LEGACY_COHORT if version == INTENT_VERSION else value["cohort_id"]
         spec = _cohort_spec(cohort_id)
-        if (version == COHORT_INTENT_VERSION) != spec["synthetic"]:
+        if (version == COHORT_INTENT_VERSION) != spec["v2"]:
             raise ValueError("NIfTI cohort and intent version differ")
         source, geometry, claim, sampling = (value[k] for k in ("source", "geometry", "role_record", "sampling"))
         if (not isinstance(source, dict) or set(source) != {"path", "bytes", "sha256"}
@@ -645,10 +691,10 @@ def require_sealed_intent(intent, *, real=False):
 def capture_source_intent(image_path, *, role_record_path, sampling_seed, sample_index):
     """Capture header/hash only and verify the explicit source-manifest record."""
     role, role_claim = _read_record(role_record_path)
-    _role_cohort(role)  # Unknown/unsealed cohorts must precede even source lstat.
+    _role_cohort(role)  # Unknown cohorts must precede even source lstat.
     if Path(image_path).is_symlink():
         raise ValueError("source symlink is unsupported")
-    cohort_id, spec, _ = _preflight_role_record(
+    cohort_id, spec, pair = _preflight_role_record(
         role, {"seed": sampling_seed, "sample_index": sample_index}, image_path)
     path = _safe_file(image_path)
     before = _file_stamp(path)
@@ -656,14 +702,15 @@ def capture_source_intent(image_path, *, role_record_path, sampling_seed, sample
     _validate_role_record(role, path, source_sha, source_bytes,
                           {"seed": sampling_seed, "sample_index": sample_index})
     geometry = _nifti_header(path)
+    _verify_sealed_geometry(geometry, pair["files"]["t1c"], cohort_id)
     after_sha, after = _sha256_file(path), _file_stamp(path)
     if after_sha[0] != source_sha or after[2] != source_bytes or before != after:
         raise ValueError("NIfTI source changed during intent capture")
-    payload = {"version": COHORT_INTENT_VERSION if spec["synthetic"] else INTENT_VERSION,
+    payload = {"version": COHORT_INTENT_VERSION if spec["v2"] else INTENT_VERSION,
                "source": {"path": str(path), "bytes": source_bytes, "sha256": source_sha},
                "geometry": geometry, "role_record": role_claim,
                "sampling": {"seed": sampling_seed, "sample_index": sample_index}}
-    if spec["synthetic"]:
+    if spec["v2"]:
         payload["cohort_id"] = cohort_id
     return NiftiSourceIntent(_json_bytes(payload))
 
@@ -678,7 +725,7 @@ def verify_source_intent(intent):
     role, observed_claim = _read_record(claim["path"])
     if observed_claim != claim:
         raise ValueError("source-manifest bytes changed")
-    cohort_id, _, _ = _preflight_role_record(role, value["sampling"], source["path"])
+    cohort_id, _, pair = _preflight_role_record(role, value["sampling"], source["path"])
     if cohort_id != intent.cohort_id:
         raise ValueError("source role and intent cohort differ")
     path = _safe_file(source["path"])
@@ -688,6 +735,7 @@ def verify_source_intent(intent):
         raise ValueError("NIfTI source byte identity changed")
     _validate_role_record(role, path, source_sha, source_bytes, value["sampling"])
     geometry = _nifti_header(path)
+    _verify_sealed_geometry(geometry, pair["files"]["t1c"], cohort_id)
     after_sha, after = _sha256_file(path), _file_stamp(path)
     if before != after or after_sha[0] != source["sha256"] or geometry != value["geometry"]:
         raise ValueError("NIfTI source changed or geometry differs from frozen intent")
@@ -761,7 +809,7 @@ def _validate_pair_record(record, intent, mask_path, mask_sha, mask_bytes):
             "image_member_path", "image_sha256", "reference_member_path", "reference_sha256", "reference_bytes",
             "manifest_path", "manifest_sha256", "sample_index", "reference_role"}
     spec = require_sealed_intent(intent)
-    if spec["synthetic"]:
+    if spec["v2"]:
         keys = keys | {"cohort_id"}
     source = intent.payload["source"]
     role_claim = intent.payload["role_record"]
@@ -772,8 +820,8 @@ def _validate_pair_record(record, intent, mask_path, mask_sha, mask_bytes):
         raise ValueError("complete image/reference pair record required")
     member = _validate_member_path(record["reference_member_path"])
     case_key = Path(mask_path).name.removesuffix("_gtv.nii.gz").removesuffix("_gtv.nii")
-    if (record["version"] != (COHORT_PAIR_VERSION if spec["synthetic"] else PAIR_RECORD_VERSION)
-            or (spec["synthetic"] and record["cohort_id"] != intent.cohort_id)
+    if (record["version"] != (COHORT_PAIR_VERSION if spec["v2"] else PAIR_RECORD_VERSION)
+            or (spec["v2"] and record["cohort_id"] != intent.cohort_id)
             or record["dataset"] != DATASET_NAME
             or record["synapse_entity"] != SYNAPSE_ENTITY or record["synapse_version"] != SYNAPSE_VERSION
             or record["archive_md5"] != spec["archive_md5"] or record["archive_path"] != role["archive_path"]
@@ -795,6 +843,7 @@ def _validate_pair_record(record, intent, mask_path, mask_sha, mask_bytes):
         raise ValueError("reference member is not the selected GTV in the pinned header manifest")
     _verify_archive_member(role["archive_path"], record["reference_member_path"], mask_sha, mask_bytes,
                            entry["zip_crc32"], intent.cohort_id)
+    _verify_sealed_geometry(_nifti_header(mask_path), entry, intent.cohort_id)
     return record
 
 

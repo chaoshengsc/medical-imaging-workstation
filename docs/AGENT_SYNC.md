@@ -97,7 +97,29 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前阶段：独立清单协议与合成回归完成（2026-10-20）
+### 当前执行状态：真实六例预检及代码封存完成，模型批次待启动（2026-10-20）
+
+Feedback for review
+Commit: 本节与intent/test修改同提交，定位 `research: seal fixed six-case NIfTI cohort after preflight`；base403d368。下一批次driver记录实际committed HEAD和stage code hashes。
+Scope completed: 已获用户整段授权，固定六例真实原始字节/头预检6/6与独立核验完成；封存真实v2清单，旧v1三例不变，synthetic仍被真实路径拒绝。模型尚未启动；本段不是效果结果。
+Files changed: experiments/raidionics_nifti_intent.py、tests/test_raidionics_nifti_cohort.py、docs/AGENT_SYNC.md。忽略目录脚本/影像/报告不入Git。
+Validation: 外部preflight supervisor退出0，15.755秒，采样RSS最高96,763,904bytes、进程组退出/reaped；预检重新完整核对archive MD5，固定12成员共107,665,296bytes，成员CRC/size/SHA和头信息同网格，q/sform跨文件code均1、矩阵/角点差0。GTV仅原始压缩字节/hash/header，未解码体素；无模型。预检manifest SHA256 `b9e2b36867a9c89c8c60a49406d304c44427005b369d071dd0e9094dd1c8fb90`，script SHA256 `8c9e5692bf753e4e5149fff9d6850a6c7a6c27bbe5cc861c76e8ad57b0efaa90`。独立critical另行比对本地/ZIP12成员及头，通过。
+Code checks: 真六例v2 schema已与synthetic布尔值分离，固定manifest/member path/bytes/CRC/SHA和shape_ijk/affine_ras；role/pair/intent/snapshot/worker均绑定，同样读取原始archive来源；未引入任意runtime manifest信任。parent独立完整7模块87/87，22.915秒，退出0（同上工程阶段命令，新增3项真实清单分支合成测试）；builder87/87，22.375秒；Ruff和diff检查通过。critical独立新旧cohort15/15，5.67秒，旧golden632bytes/SHA4ec74577f7c8136510f4ffb337af2a0edf2bd0e2c8b1a377709c3d38a9dccba9相同；纯声明real6可过real gate，synthetic/unknown自封仍拒，无代码阻断。
+Execution package: 忽略根 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/brats-menrt-six-real-cpu-20261020-01/`；run_authorized_six.py SHA256 `682d31736e0746c8611c0765a6e093361864d5e8fd8ee789fa1299f02c378736`，固定上述manifest/indices1..6/v3role/cohort seed20261020，无GTV数组路径进入模型。父侧模拟检查成功6例剩余预算890/870/850/830/810/790、第二例失败停止后续、期限前禁止capture、batch标记拒重跑；capture继承已审查的超时/RSS/cancel清理，临时drivercritical静态复查通过。单一CPU deadline900s包含capture/prepare/compute/verify；16GiB sampled RSS/.5s为采样停止线非硬限额；每例一次、首失败停，不重跑旧3。
+Known limits: 本次源码只固化真实六例来源资格，不表示分割效果/类型/产品准入。预检没有检查GTV二值体素；将在对应候选固定验证后做评价。未知患者独立性/训练重叠/逐例术前术后不变。例2为oblique header，严格几何已通过，但仍须source-grid候选verify；不因后续效果改变它的输入或参数。工作树另有不属本阶段的未跟踪“示例病例”symlink，保留不提交。科研影像/权重/缓存不上传。
+Routing: policy1.4.1；senior_builder单写后交回parent，critical只读。配置/请求均gpt-6-sol/high，实际runtime模型/强度未知，重试0。
+Decision requested: none；当前完整六例读取/预检/封存复核/单次CPU/GTV授权有效，不再请求重复许可。
+Next safe task: 提交并核验private-backup后，由parent恰好启动run_authorized_six.py一次；后续仅等待/核查，不重试。全部候选接受后固定batch SHA运行GTV评价并独立复算；若运行失败，保留原6例分母及各失败/未启动状态，不伪称完整6例成功。
+
+
+### 当前授权增量（2026-10-20；真实六例阶段执行中）
+
+用户对“固定六例预检→封存复核→单次CPU推理→GTV比较；CPU批次共享900秒、16GiB采样停止线、每例一次、首失败停、旧三例不重跑”回复“继续”，视为完整该段的明确授权，不需逐小步重复询问。固定名单仍为seed20261020/metadata SHA ebad6f88554abd9876d4afe6a811033df9cfefd1ab0496f55f5ac6cd6541554b。仅本地既有archive/模型，不训练/GPU/下载/上传研究数据。预检可提取并校验固定12成员的字节和头信息；GTV体素解码和指标只在相应候选固定且验证后进行，不进入推理输入。下方“真实六例未授权”是上一检查点历史状态，已被本段当前授权取代；所有封存与复核门仍须通过。
+
+当前只执行有界预检，模型尚未启动；预检根 `Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/brats-menrt-six-real-cpu-20261020-01/`。preflight_six.py已获critical静态复查，无新阻断。预检采用另计120秒外部监督；模型900秒预算从后续推理批次启动起计入capture/prepare/compute/verify，不计代码封存/人工审查等待。
+
+
+### 上一阶段：独立清单协议与合成回归（2026-10-20；历史记录）
 
 Feedback for review
 Commit: 本节随实现一起提交；用包含本节的最新 `research: isolate NIfTI cohort identities and prospective allowlist` 提交定位。Base commit: `f90b0e11ca5f0e43d63e1104e5911ade97bf14ef`。最终提交hash在自动投递与Git refs中回报，文件不嵌入自身hash。
