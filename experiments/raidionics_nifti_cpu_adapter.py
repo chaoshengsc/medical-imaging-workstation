@@ -51,6 +51,7 @@ def _check_context(intent, expected_prepare, context):
     # This check precedes fresh source I/O, staging, and the lazy ORT import.
     if type(intent) is not nifti.NiftiSourceIntent:
         raise ValueError("NIfTI source intent required")
+    nifti.require_sealed_intent(intent)
     if type(expected_prepare) is not dict or type(context) is not NiftiComputeContext:
         raise ValueError("matching NIfTI compute context and prepare claim required")
     if (context is not _ACTIVE_COMPUTE_CONTEXT or context._qualification is not _COMPUTE_QUALIFIED
@@ -87,6 +88,7 @@ def create_nifti_cpu_session(intent, expected_prepare, context, directory, *,
     if (ort_module is None) != (stage_model is None):
         raise ValueError("test ORT and test staging must be injected together")
     test_injected = ort_module is not None
+    nifti.require_sealed_intent(intent, real=not test_injected)
     if test_injected and not callable(stage_model):
         raise ValueError("test stage callable required")
 
@@ -168,6 +170,7 @@ def release_staged_model(handle):
 
 def production_facade(handle, intent, expected_prepare):
     """Reject unqualified or injected handles before any model forward."""
+    nifti.require_sealed_intent(intent, real=True)
     if (type(handle) is not NiftiCpuSessionHandle or handle._qualification is not _HANDLE_QUALIFIED
             or handle.test_injected is not False or type(intent) is not nifti.NiftiSourceIntent
             or handle.intent_sha256 != intent.sha256

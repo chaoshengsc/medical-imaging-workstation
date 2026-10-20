@@ -348,6 +348,7 @@ def _stage(job, root, intent, python, deadline, start, rss_limit, interval, samp
 def supervise_fake(*, intent, run_dir, python, timeout=900., rss_limit=16 * 1024**3,
                    interval=.5, sampler=control.sample_rss, command_factory=None):
     """One fake attempt, three isolated stages, one shared bounded deadline."""
+    nifti.require_sealed_intent(intent)
     if (not isinstance(intent, nifti.NiftiSourceIntent) or os.name != "posix"
             or type(timeout) not in (int, float) or not 0 < timeout <= 900
             or type(rss_limit) is not int or not 0 < rss_limit <= 16 * 1024**3

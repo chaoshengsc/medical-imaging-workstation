@@ -416,6 +416,7 @@ def supervise_mock(*, intent, run_dir, python, runtime_type=MockCpuRuntime,
     """Fresh prepare, mock compute and independent verify; no real runtime path."""
     if runtime_type is not MockCpuRuntime:
         raise ValueError("only exact mock runtime factory permitted before source read")
+    nifti.require_sealed_intent(intent)
     return _supervise_protocol(intent=intent, run_dir=run_dir, python=python,
         timeout=timeout, rss_limit=rss_limit, interval=interval, sampler=sampler,
         command_factory=command_factory, version=VERSION, success=SUCCESS,

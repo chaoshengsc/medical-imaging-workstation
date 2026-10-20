@@ -145,6 +145,7 @@ def _check_receipt(receipt, job, job_sha, pid, *, prior=None):
 def _run_candidate(intent, output, expected_prepare, model_dir, *, test_hook=None):
     if type(intent) is not nifti.NiftiSourceIntent or type(expected_prepare) is not dict:
         raise ValueError("NIfTI source and prepare receipt required")
+    nifti.require_sealed_intent(intent, real=test_hook is None)
     mode = TEST_MODE if test_hook is not None else REAL_MODE
     go = _ACTIVE_WORKER_GO
     if (type(go) is not tuple or len(go) != 5 or go[0] != intent.sha256
@@ -307,6 +308,7 @@ def _supervise(intent, run_dir, *, python, mode, timeout, rss_limit, interval,
     if (type(intent) is not nifti.NiftiSourceIntent or mode not in (REAL_MODE, TEST_MODE)
             or (mode == REAL_MODE and command_factory is not None)):
         raise ValueError("invalid NIfTI CPU mode or worker command")
+    nifti.require_sealed_intent(intent, real=mode == REAL_MODE)
     if control.absolute_python(python) != sys.executable:
         raise ValueError("NIfTI CPU runtime requires the current Python executable")
     success = REAL_SUCCESS if mode == REAL_MODE else TEST_SUCCESS

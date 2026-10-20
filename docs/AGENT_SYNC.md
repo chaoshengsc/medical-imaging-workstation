@@ -97,7 +97,24 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前阶段：病例与训练来源核查、扩样前工程方案（2026-10-20）
+### 当前阶段：独立清单协议与合成回归完成（2026-10-20）
+
+Feedback for review
+Commit: 本节随实现一起提交；用包含本节的最新 `research: isolate NIfTI cohort identities and prospective allowlist` 提交定位。Base commit: `f90b0e11ca5f0e43d63e1104e5911ade97bf14ef`。最终提交hash在自动投递与Git refs中回报，文件不嵌入自身hash。
+Scope completed: 保留旧v1三例意图字节与含义，增加独立v2 cohort协议、固定合成二例演练、真实六例只读名单校验及未封存拒绝；完成必要监督/工厂接线与合成反例。未启用真实六例，未修改GUI、DICOM准入、模型参数或类型识别。
+Files changed: `experiments/raidionics_nifti_intent.py`、`experiments/raidionics_nifti_case_runner.py`、`experiments/raidionics_nifti_cpu_runner.py`、`experiments/raidionics_nifti_cpu_adapter.py`、`experiments/raidionics_nifti_real_runner.py`、新增 `tests/test_raidionics_nifti_cohort.py`、本交接文档。
+Authorization: 用户“继续”上轮已确认的清单接口/合成回归/审查阶段。仅合成NIfTI/ZIP/mock ORT及已获准的prospective metadata JSON读取；未读真实MRI/GTV/模型权重，未启真实ORT/session/forward，未下载/安装/使用GPU。私有Git备份沿用根AGENTS站立授权，不推origin或上传忽略研究数据。
+Implementation: v1仍是原5字段canonical JSON；v2显式cohort_id经code-pinned清单/manifest、role、intent、pair/reference绑定。旧三例生产封存状态保持；第二cohort是固定合成fixture，仅fake/mock/显式mock-ORT合同路径可用，production factory、facade与supervise_real提前拒绝synthetic。真实六例保留固定seed、成员路径、bytes/CRC与metadata SHA，`prospective_member`、`verify_prospective_metadata`仅读校验，不产生影像读取能力；缺正式header/member SHA时_cohort_spec始终unsealed拒绝，不接受调用方sealed标志或任意manifest。
+Propagation: intent SHA绑定cohort字段并贯穿snapshot、prepare、worker GO/context、job/receipt、factory和结果核对；更换cohort或病例不能复用旧绑定。对研究fake/mock/real路径增加封存检查。所有改变均在既有code_hashes覆盖的intent/runner/adapter文件中，无新增未纳入digest的运行模块。历史回执保留其原producer/code hash，仅可复核为历史结果，不将其重标为新实现运行。
+Corrections during review: parent发现role sample_index=True可先等于1后在源hash后拒绝，已补exact-int前置检查及spy；另将未知/未封存cohort拒绝移到源路径symlink/lstat前。其余声明不匹配在影像payload/hash/header或模型访问前拒绝（可能先做合法源路径的lstat）；不宣称所有坏声明都无任何文件系统元数据访问。
+Validation: parent独立运行 `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_raidionics_nifti_case_runner tests.test_raidionics_nifti_intent tests.test_raidionics_nifti_worker_probe tests.test_raidionics_nifti_cpu_runner tests.test_raidionics_nifti_cpu_adapter tests.test_raidionics_nifti_real_runner tests.test_raidionics_nifti_cohort -q` →84/84，20.083秒，退出0。builder先前83/83，20.252秒；parent修lstat前83/83，20.453秒。duplicate ZIP name警告来自重复成员拒绝反例，不是运行失败。Ruff覆盖本轮5实现文件+新test通过；`PYTHONPYCACHEPREFIX=/private/tmp/mui-pycache .../python -m py_compile`同6文件通过；`git diff --check`通过。未重复GUI或效能测试。
+Independent review: rr_critical_reviewer只读专项11/11（lstat修前），修后关键4/4（与专项重叠，不相加为15独立测试）；新构造/生产拒绝、worker角色绑定、code hashes与v1兼容未见剩余阻断。parent从修改前f90b0e1模块另行生成纯构造v1 golden，632 bytes、SHA256 `4ec74577f7c8136510f4ffb337af2a0edf2bd0e2c8b1a377709c3d38a9dccba9`，与新模块逐字节一致，critical亦独立核对。父侧对真实六例12条T1c/GTV metadata paths/bytes/CRC与已冻结JSON逐项复核，再运行verify_prospective_metadata得到metadata_only_unsealed/sample_count6/正确SHA；未读取成员payload。
+Routing: policy1.4.1；单写senior_builder后明确交回父会话，critical只读独立审查。两角色配置/请求均gpt-6-sol/high，实际runtime模型/强度元数据未知；重试0，不把角色名作运行证明。
+Known limits / failures: 真实六例仍无封存header/member SHA，当前代码不能执行它们。伪装synthetic为v1且改seed的请求可能先建空run目录/worker，但worker role preflight在影像/模型读取前拒绝；不声称此类伪造在supervisor声明门一律拒绝。正向监督使用合成数据、模拟sampler/mock ORT；非实际模型、硬内存限额或CPU资源证据。研究科学测试仍依赖本机pinned backend源码缓存，不代表clean-clone/CI通过。历史评估脚本/JSON/PNG留忽略目录，私有Git只备份受跟踪代码/文档；未因此将其说成可从Git完整还原的研究数据。
+Decision requested: 本工程阶段无需新授权；下一真实阶段需要固定六例T1c/GTV读取与CPU单次执行授权。应一次覆盖“有界预检→固定header/member SHA封存及独立复核→仅通过门槛后推理→固定原始输出GTV比较”，避免每小步重新请求，但授权不跳过门槛。
+Next safe task: 准备上述六例实际预检/封存执行包（名单已冻结，原3例不重跑）：现有本地archive只提取固定12成员，约107,665,296 bytes；预检检查来源字节/方向/spacing/q/sform等并记录固定SHA，封存后复核。后续拟CPU单线程，每例一次，共享900秒含源核验/预处理/推理/验证、16GiB sampled RSS/.5秒、首失败即停、不重试；GTV仅在对应候选固定验证后读，结果只留本地忽略目录，无GPU/新模型下载/调参。不把六个检查称患者独立外部验证；病灶类型识别仍未完成。未获该真实阶段授权前不解压或读取新病例、不启动模型。
+
+### 上一阶段：病例与训练来源核查、扩样前工程方案（2026-10-20；历史记录）
 
 Writer / authorization: 父会话单写当前记录。用户“继续”上轮病例分组/术前术后/训练来源核查；仅元数据与公开一手资料。按用户此前明确“20G以内不用问”的数据获取授权，另取官方临床表syn65415290版本2，仅91,390 bytes，不扩大到新影像、模型运行、GPU或远端数据写入。初次正文下载前因保守主机白名单停止；只读确认官方接口返回data.prod.sagebase.org后取得文件，未向下载主机转发Synapse认证头，未输出/保存凭据或签名URL。前阶段记录提交 `aa2e143` 的private-backup/main和两个tag已与本地核验。
 Clinical evidence: 官方表固定filehandle166357703；MD5 `422e57dfdceb7a22c81baba01453209d`，SHA256 `3121bee84a9f4f0ec5dfb14d299aec8c00457336ea5c84e56b0cd1bfd04359f0`。来源 https://www.synapse.org/Synapse:syn65415290 。Spreadsheets技能以bundled artifact-tool只读导入，未编辑/导出xlsx。Clinical Data表570行/22列，Data Dictionary一表；三例在第260/227/356行各精确唯一匹配，分辨率与原manifest逐项吻合(<3e-15mm)。无机构、术前/术后、稳定患者分组或采集日期字段；570个BraTS ID/前缀不同，只能证明表内ID唯一。字典称ID为unique subject/scan identifier，不能推断患者crosswalk。未根据Series Description或分级猜测手术状态，也不把已知参考病理当模型预测。
