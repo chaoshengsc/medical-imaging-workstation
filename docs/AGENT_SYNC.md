@@ -97,7 +97,39 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：0299-1 零重叠的有界定位检查完成，根因未定（2026-10-21）
+### 当前执行状态：0299-1 固定官方函数体预处理数值对照一致（2026-10-21）
+
+Feedback for review
+Commit: 本节随 `docs: record scoped official preprocessing parity` 提交；未修改产品、模型参数或推理源码。
+Scope completed: 对同一固定0299源图执行官方选定原函数体的预处理调度，SITK实际分类为Volume；裁剪/重采样几何及float32归一化数组SHA与六例运行前封存的sample02 prepare receipt一致。未创建模型session、未读权重/GTV、未改原六例输出或分母。
+Files changed: 仅docs/AGENT_SYNC.md；实验代码/报告和新取得的1094bytes官方分派源码保留本机忽略根P=`Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/preprocessing-parity-20261021-01/`，不上传。
+Validation: `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python P/supervise_parity.py`（P替换上根），单次退出0，status matched_frozen_preprocessing、mismatches=[]；监督wall5.739797秒、子计算4.814517秒，最高采样RSS2,226,520,064bytes，进程组退出/reaped。120秒/16GiB停止线、约0.5秒加采样耗时的间隔，非硬上限。5项读取前坏例全部拒绝，未触发科学callback事件。本轮无产品变化，不重跑GUI、不将该检查计为新分割病例。
+Known limits / failures: 只证明这一固定输入、冻结参数及选取官方函数体路径的输入数值一致；未完整import官方包、未执行ConfigResources解析/完整模型调度/TTA/ensemble/writer，也未证明模型效果、类型或病例独立性。不能说“所有预处理都好了”或“零分根因已确定”。此前6例Dice均值0.723100及0299零重叠保留。
+Decision requested: none。本轮CPU仅预处理，不重用旧模型运行授权。
+Next safe task: 按已登记准入条件整理该模型的剩余证据缺口与产品边界，复用现有六例、训练来源/术前目标和MEN-RT资料，不重开已封顶的候选模型大搜索。停止在0299上调预处理/阈值/删块来抬分；若现有逐例术前状态、训练排除或类型依据不能闭合，保持研究候选和类型待确认，不打开自动采用/诊断门。仅在存在可隔离的实质接入差异或合格的新验证设计时，才提出新的有界真实推理包及授权，不能“再跑看看”。
+
+#### 数值对照与边界
+
+| 对照项 | 原运行prepare receipt | 本次官方函数体路径 | 结论 |
+|---|---|---|---|
+| 原图字节身份 | 37,484,339bytes / SHA9e863d4d… | 处理前后同SHA | 一致 |
+| 类别 | 固定Volume契约 | 官方SITK判定Volume | 符合 |
+| 裁剪bbox | [43,8,0,467,450,212] | 相同 | 一致 |
+| 前景shape | [424,442,212] | 相同 | 一致 |
+| 重采样shape/spacing | [219,208,231] / 1mm | 相同 | 一致 |
+| source/foreground/resampled affine及spacing | 已封存字段 | rtol0/atol1e-8逐项比较 | 无差异 |
+| 最终归一化数组 | SHA68c046bd5b10a9210620720f64b2af204b4f8d3f29de602ddf2063e5484ac149 | 完全相同SHA、float32、相同shape且finite | 一致 |
+
+- 读取前先pin manifest SHA `b9e2b36867a9c89c8c60a49406d304c44427005b369d071dd0e9094dd1c8fb90`、sample02 supervisor SHA `91622062cc14cad64a1bd18129259cf034643df5bbd2974cddbf7603f097b1ac`及原图SHA `9e863d4df8420f8a5c2b93d8062c3c94bf6a44d15b8e2a7e6cb2db0c0f7cf82c`；不重跑既有局部prepare，仅与已接受真实运行的固定输入摘要比对。
+- 固定官方版本仍为dbouget/raidionics_seg_lib@18670d7909898b78879e31cd75c963bf5dd879e3。按精确文件SHA只提取load_nifti_volume、input_file_category_disambiguation、crop_MR_background、extract_foreground、get_resampler、run_pre_processing原AST函数体；裁剪/插值/归一化函数继续使用已封存数值源码。执行node的AST SHA逐项存report.json；没有执行模块顶层导入。ConfigResources/ImagingModalityType以显式命名空间表达固定参数，不声称验证了原配置解析器。
+- 额外取得foreground_selection.py为1094bytes/SHA3df6c5a52ea41a6369215e1f023fcd88eb2fd5502c2cf0bc88231cc0fcae24dc，先校验再提取。所有提取函数体保持原样；get_resampler中唯一torch import仅在验证副本中白名单处理，实际编译原node，提取函数的runtime __import__被拒。既有pinned数值函数不靠该新builtin门证明权限，其已钉原函数无该runtime import；所有门均为过程控制，不是OS sandbox。
+- 冻结MRI/minimum/preprocessed=False、spacing[1,1,1]、插值order1、default normalization、clip[0,99.995]、new_axial_size=None、swap=False、CPU；参数deepcopy快照不得变化。任何skull_stripping/CT crop/resize回调及提取函数runtime import都拒绝，不执行模型/下载分支。5反例分别为错源文件、非CPU、runtime import、brain_mask配置变异、意外resize配置变异；在调用实际科学函数前拒绝，事件表不增长，恢复参数后才读固定源图。
+- 正常事件为load_nifti_volume→SITK类别Volume→crop_background_minimum/crop_MR_background/extract_foreground→get_resampler→intensity_clipping→intensity_normalization（事件在返回时记录，裁剪嵌套先内后外）。Python3.10.20/numpy2.2.6/nibabel5.4.2/SimpleITK2.5.3；SimpleITK默认线程在此进程设为1，其余CPU库线程环境为1；报告onnxruntime_imported=false，无模型前向。
+- 独立critical：执行前已复核6份源码SHA、AST/global回调、反例与隔离边界；结果后独立核对脚本/报告/监护SHA、固定manifest与既有prepare JSON逐字段相等，并使用相同Python3.10.20重新计算6个原函数AST SHA全部相同，认可上述限定结论。AST序列化随Python版本变化，系统Python3.13初算不同不能当源码变化；实际版本已保留。未独立重算真实影像数组，脚本过程控制不提供OS层副作用证明。
+- SHA256：check_parity.py=`9bd9274b8af0991c0b6d08596055f6c285d6bc9c14ec42ba17e965d3ebf9bdb0`；report.json=`a320787637c5b523636ca22dd6346361a557ad45ffbda6eb61f0420b33997c7e`；supervise_parity.py=`11bee0a74339272ef2012b5497fd46781631bcb8a7fdd171db5ce5442b4de9e5`；supervisor.json=`b095589f3c23496b04be8b5eaa0cf42242c2af5616dddf219f64ca1807fc39d4`。
+- 路由policy1.4.1，复用rr_critical_reviewer，配置/请求gpt-6-sol/high，实际runtime模型/强度未知，重试0；parent唯一写入者。无关“示例病例”symlink未提交。
+
+#### 历史：0299-1有界定位检查（2026-10-21）
 
 Feedback for review
 Commit: 本节随 `docs: record bounded case2 geometry and localization audit` 提交；产品和推理源码仍为此前版本，未修模型参数。
