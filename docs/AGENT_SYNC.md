@@ -97,7 +97,32 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：固定六例真实 CPU 推理及 GTV 比较完成，效果不稳定（2026-10-20）
+### 当前执行状态：0299-1 零重叠的有界定位检查完成，根因未定（2026-10-21）
+
+Feedback for review
+Commit: 本节随 `docs: record bounded case2 geometry and localization audit` 提交；产品和推理源码仍为此前版本，未修模型参数。
+Scope completed: 用冻结case2头/回执构造完整尺寸人工标记，走现有预处理/重建源索引回环；对既有case2原图/候选/GTV作原生网格叠加，确认预测与参考位置明显分离。只读数据分析，无模型forward、权重读取、训练/GPU、新病例下载或产品入口变化。
+Files changed: 仅docs/AGENT_SYNC.md；本机忽略实验根A=`Annotation_Projects/research_model_artifacts/raidionics-meningioma-v12-95775129/oblique-audit-20261021-01/`。脚本/局部图/研究数据未上传。
+Validation: 下方两项受监护命令均单次退出0、进程组退出/reaped；critical独立只读检查脚本、回执及图/JSON，认可限定结论。无产品代码变化，未重跑GUI或宣称新增模型效果测试。
+Known limits / failures: 没有找到足以定位零重叠根因的代码缺陷，未以无证据“修复”改动输出。人工标记正常不证明实际病灶定位或全部输入契约正确；完整官方run_pre_processing/完整推理入口的数值对照仍未完成。六例既有指标及完整分母保持不变，旧模型运行授权不被重用。
+Decision requested: none。本轮无需真实模型运行，不申请扩样或重跑。
+Next safe task: 仅核对同一固定0299输入的官方完整预处理入口与已封存局部实现数值是否一致（源图身份、输入类别、裁剪、重采样、归一化/交换轴），不创建模型session、不读取GTV进入预处理。先固定官方版本/依赖和全部参数，确保调度不会调用额外Brain模型或下载；能安全隔离才执行，仍用120秒/16GiB采样监护。若官方输入与现有normalized hash及几何逐项一致，停止把该例作为调参对象，不为提高Dice改阈值/位置/删块；若不一致，先定位唯一差异并独立复核，任何新真实forward另列明确授权，不自动重跑六例。
+
+#### 本轮证据与结论
+
+- 人工回环命令：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python A/supervise_geometry.py`，A替换上方根；监督退出0，wall11.013855秒，最高采样RSS3,156,672,512bytes。120秒/16GiB为停止线，约0.5秒加采样命令耗时的间隔，不是硬上限/严格周期。
+- 只从SHA封存的preflight/report.json和sample-02/supervisor.json读取JSON；人工体积为完整512×512×212，使用实际affine/bbox[43,8,0,467,450,212]，固定三处11³标记中心(90,80,30)/(230,200,100)/(410,390,180)。现有pinned.preprocess_image→固定pointwise surrogate→pinned.reconstruct_post_predictions，没有session/模型/真实影像或GTV数组。重现回执的219×208×231/1mm网格；独立质心源索引回环误差0.242025/0.027266/0.075860mm，均≤预先2mm容差；人为索引平移约20.45–20.51mm、翻转最小23.887mm均被拒。
+- 限制更正：脚本negative_controls.omitted_crop_offset使用np.roll（带wrap），只算“模拟索引平移”，不是精确复现上游缺陷；resampled corner oracle基于原点未平移的foreground affine，只验证该网格角点自洽。保留原始脚本/报告哈希，补clarifications.json澄清，不改原始实验结论。
+- 固定官方crop_background_minimum保留原origin，对case2裁剪位移范数20.504308mm；inverse resample到相同foreground affine后bbox插回，人工源索引回环可抵消。既不能仅凭保留origin断言bug，也不能凭此阳性测试证明中间患者空间完全正确。固定源码官方writer的方向正交化仅按其SVD公式纯metadata计算（该writer未在本轮或已完成NIfTI CPU路径执行），case2原始8角最大变化仅0.000001237mm；这项writer差异本身不足以解释64mm级分离，不推广到其他病例/shear。
+- 实图命令：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python A/supervise_visual.py`，监督退出0、wall12.570038秒、最高采样RSS1,696,530,432bytes；既有原图先后核SHA，candidate/GTV沿用严格SHA、q/sform、shape、affine、mm、二值检查。只读固定0299三文件，未改数据。
+- 主要候选6548体素，bbox i239–272/j169–206/k111–122；GTV2887体素，bbox i295–321/j189–217/k53–61，i/k方向均分离，交集0；另一候选3体素另列，没有删除。主要候选与GTV的RAS质心距离63.771535mm（不是HD95）。图使用各组件质心处不同native i/j/k切片，非患者正交MPR；空间距离来自完整affine计算，不从图片量取。图/位置记录可支持“明显分离而非仅边界欠分”，不识别组织、诊断或术后状态。
+- 独立critical分别只读审查人工脚本/结果/监护及visual脚本/哈希/图/JSON，确认上述范围；未独立重跑人工体积或读取真实数组，不把审阅当独立数值重复运行。
+- 输入调度静态追加：按source_manifest的准确repo `dbouget/raidionics_seg_lib@18670d7909898b78879e31cd75c963bf5dd879e3`只读取foreground_selection.py，1094bytes、SHA3df6c5a52ea41a6369215e1f023fcd88eb2fd5502c2cf0bc88231cc0fcae24dc，符合已有历史固定值，MR/minimum/preprocessed=False分派未见新的静态差异；未执行该下载文本或完整入口。最初误用Raidionics-Seg URL得到404，后依据既有source_manifest校正，不把404当模型故障。
+- SHA256：check_geometry.py=`2f2e987fef884f95f6e97aad0c651f975f286d8c0e792231e7f821fa45b80785`；report.json=`339ccc5fbf77f9ac54f68b9f4ed517df91e724e43fde19c37ccf5bfc8737dda6`；supervisor.json=`5b91c0eb7ca821392464b75b9b965a084da7e69cba08f5e951488288739a7e5c`；clarifications.json=`099622fa4aa34c4f2f6304de99cf9a95ec85875baec904eb7039766b633e6d4c`。
+- SHA256：visualize_existing.py=`dfc80353d7b5bac9598f95fcf78e7b7a29737b47a033c207a1ea240d2c67d2ec`；visual/localization.json=`2e21cbf7a48427ea434bd6d58f159fba7dea215d88383e0d39033f408daeb14d`；visual/native-overlays.png=`a4d8c38bba7f1ff1267ca065e5972139e271f09e64292a62f3504a61d8325247`；visual-supervisor.json=`0fc02d9885b638fadf5d0f42919bdb0fb1f8ab175106a499500a272e5615aa08`。
+- 路由policy1.4.1，复用rr_critical_reviewer，配置/请求gpt-6-sol/high，实际runtime模型/强度未知，模型路由重试0；parent唯一写入者。无关“示例病例”symlink保留未提交。
+
+#### 历史：固定六例真实 CPU 推理及 GTV 比较（2026-10-20）
 
 Feedback for review
 Commit: 本节随 `docs: record fixed six-case CPU and GTV results` 提交；实际运行代码 checkpoint `ee15d127fbbd76a2460975dfa37bc35e4cf98738`。
