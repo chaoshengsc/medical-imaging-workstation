@@ -37,7 +37,7 @@ class VSWorkerHandle:
         self._cancel_event = threading.Event()
         self._cancel_reason = None
         self._peak_rss_bytes = None
-        self._deadline = time.monotonic() + supervisor.timeout_seconds
+        self._deadline = supervisor._clock() + supervisor.timeout_seconds
         self._terminate_grace_seconds = supervisor.terminate_grace_seconds
 
     def cancel(self):
@@ -89,6 +89,7 @@ class VSWorkerSupervisor:
         self.terminate_grace_seconds = float(terminate_grace_seconds)
         self.max_rss_bytes = max_rss_bytes
         self.rss_poll_interval_seconds = float(rss_poll_interval_seconds)
+        self._clock = time.monotonic
         self._lock = threading.RLock()
         self._process_slot = threading.Lock()
         self._generation = 0
@@ -136,7 +137,8 @@ class VSWorkerSupervisor:
             return handle
 
     def _is_current_locked(self, handle):
-        return (self._active is handle and self._generation == handle.generation
+        return (not self._closed and self._active is handle
+                and self._generation == handle.generation
                 and self._case_token == handle.case_token and handle._cancel_reason is None)
 
     def is_current(self, handle):
@@ -213,8 +215,11 @@ class VSWorkerSupervisor:
         return total_kib * 1024
 
     def _stop_process(self, process, grace_seconds):
+        if process.poll() is not None and not self._process_group_exists(process):
+            return
         deadline = time.monotonic() + grace_seconds
-        self._signal_process(process, "SIGTERM")
+        if self._process_group_exists(process):
+            self._signal_process(process, "SIGTERM")
         try:
             process.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
@@ -227,13 +232,17 @@ class VSWorkerSupervisor:
             time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
         # Also kill the process group after a successful leader exit so a
         # worker child cannot keep mutating the job directory after success.
-        self._signal_process(process, "SIGKILL")
-        try:
-            if process.poll() is None:
-                process.wait(timeout=1.0)
-        except subprocess.TimeoutExpired:
+        if process.poll() is not None and not self._process_group_exists(process):
+            return
+        if self._process_group_exists(process):
             self._signal_process(process, "SIGKILL")
-            process.wait()
+        kill_deadline = time.monotonic() + 1.0
+        while time.monotonic() < kill_deadline:
+            if process.poll() is not None and not self._process_group_exists(process):
+                return
+            time.sleep(min(0.02, max(0.0, kill_deadline - time.monotonic())))
+        if process.poll() is None or self._process_group_exists(process):
+            raise RuntimeError("worker process group did not stop after SIGKILL")
 
     def cancel(self, handle=None):
         process = None
@@ -284,15 +293,20 @@ class VSWorkerSupervisor:
 
     def _run(self, handle):
         process = None
-        try:
-            with self._process_slot:
+        status = "failed"
+        exit_code = None
+        failure_code = "supervisor_error"
+        with self._process_slot:
+            try:
                 with self._lock:
-                    if not self._is_current_locked(handle):
-                        self._finish_locked(handle, "cancelled")
+                    if self._closed or not self._is_current_locked(handle):
+                        status = "cancelled"
+                        failure_code = None
                         return
-                    if time.monotonic() >= handle._deadline:
+                    if self._clock() >= handle._deadline:
                         self._request_cancel_locked(handle, "timed_out")
-                        self._finish_locked(handle, "timed_out", failure_code="timeout")
+                        status = "timed_out"
+                        failure_code = "timeout"
                         return
                 env = os.environ.copy()
                 env.pop("PYTHONPATH", None)
@@ -313,15 +327,15 @@ class VSWorkerSupervisor:
                         if stop_reason is None and not self._is_current_locked(handle):
                             self._request_cancel_locked(handle, "stale")
                             stop_reason = handle._cancel_reason
-                    remaining = handle._deadline - time.monotonic()
+                    remaining = handle._deadline - self._clock()
                     if stop_reason is None and remaining <= 0:
                         with self._lock:
                             self._request_cancel_locked(handle, "timed_out")
                             stop_reason = handle._cancel_reason
                     if stop_reason is not None:
-                        self._stop_process(process, handle._terminate_grace_seconds)
-                        with self._lock:
-                            self._finish_locked(handle, stop_reason, process.poll())
+                        status = stop_reason
+                        exit_code = process.poll()
+                        failure_code = None
                         return
                     now = time.monotonic()
                     if now >= next_rss_sample:
@@ -347,34 +361,43 @@ class VSWorkerSupervisor:
                         continue
                     exit_code = process.poll()
                     if exit_code is not None:
-                        self._stop_process(process, handle._terminate_grace_seconds)
-                        self._finish(handle, "succeeded" if exit_code == 0 else "failed",
-                                     exit_code,
-                                     None if exit_code == 0 else "worker_exit_nonzero")
+                        status = "succeeded" if exit_code == 0 else "failed"
+                        failure_code = None if exit_code == 0 else "worker_exit_nonzero"
                         return
                     until_sample = max(0.0, next_rss_sample - time.monotonic())
                     handle._cancel_event.wait(min(0.05, remaining, until_sample))
-        except OSError:
-            if process is not None:
-                self._stop_process(process, handle._terminate_grace_seconds)
-            self._finish(handle, "failed", None,
-                         "worker_launch_failed" if process is None else "supervisor_error")
-        except Exception:
-            if process is not None:
-                self._stop_process(process, handle._terminate_grace_seconds)
-            self._finish(handle, "failed", None, "supervisor_error")
-        finally:
-            if (process is not None and
-                    (process.poll() is None or self._process_group_exists(process))):
-                self._stop_process(process, handle._terminate_grace_seconds)
-            with self._lock:
-                handle._process = None
-                self._handles.discard(handle)
+            except OSError:
+                status = "failed"
+                exit_code = None
+                failure_code = "worker_launch_failed" if process is None else "supervisor_error"
+            except Exception:
+                status = "failed"
+                exit_code = None
+                failure_code = "supervisor_error"
+            finally:
+                if process is not None:
+                    try:
+                        self._stop_process(process, handle._terminate_grace_seconds)
+                        if exit_code is None:
+                            exit_code = process.poll()
+                    except Exception:
+                        status = "failed"
+                        exit_code = process.poll()
+                        failure_code = "worker_cleanup_failed"
+                        # An unconfirmed group may still run. Refuse queued launches.
+                        with self._lock:
+                            self._closed = True
+                with self._lock:
+                    handle._process = None
+                    self._finish_locked(handle, status, exit_code, failure_code)
+                    self._handles.discard(handle)
 
     def _finish_locked(self, handle, status, exit_code=None, failure_code=None):
         if handle._outcome is not None:
             return handle._outcome
-        if handle._cancel_reason is not None:
+        if failure_code == "worker_cleanup_failed":
+            status = "failed"
+        elif handle._cancel_reason is not None:
             status = handle._cancel_reason
             if status == "timed_out":
                 failure_code = "timeout"
@@ -409,9 +432,15 @@ class VSWorkerSupervisor:
             self._signal_process(process, "SIGTERM")
         if wait:
             for handle in handles:
+                # RSS sampling can spend 2s in /bin/ps before cancellation is
+                # observed; group termination then has grace plus 1s to settle.
+                deadline = time.monotonic() + 3.5 + handle._terminate_grace_seconds
+                if not handle._done.wait(max(0.0, deadline - time.monotonic())):
+                    raise TimeoutError("VS-Seg worker did not finish during shutdown")
                 if handle._thread is not None and handle._thread.ident is not None:
-                    remaining = max(0.0, handle._deadline - time.monotonic())
-                    handle._thread.join(remaining + handle._terminate_grace_seconds + 1)
+                    handle._thread.join(max(0.0, deadline - time.monotonic()))
+                    if handle._thread.is_alive():
+                        raise TimeoutError("VS-Seg worker cleanup did not finish during shutdown")
 
 
 __all__ = ["VSWorkerOutcome", "VSWorkerHandle", "VSWorkerSupervisor"]

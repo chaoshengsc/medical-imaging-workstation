@@ -36,7 +36,7 @@ model_card.py      model card: reads experiments/results/ live and renders prove
 tumor_model_admission.py  fail-closed evidence-card gates for candidate tumor models; does not authorize model execution
 vs_seg_t1_adapter.py  evidence-gated KCL VS-Seg T1 image-only RAS preprocessing and source-grid mask inversion; currently accepts identity MR rescale only and does not run inference
 vs_seg_t1_worker.py  isolated CPU worker CLI, digest-bound NPY/JSON protocol, fixed Gaussian sliding-window settings, and source-bound candidate return; product execution remains closed
-vs_seg_t1_supervisor.py  one-at-a-time subprocess lifecycle, explicit interpreter, cancellation/timeout/case-generation safety; process success is not mask verification or adoption
+vs_seg_t1_supervisor.py  one-at-a-time subprocess lifecycle, explicit interpreter, cancellation/timeout/case-generation safety; process success is not mask verification or adoption; completion and slot release follow bounded group cleanup, unconfirmed cleanup fails and closes the supervisor, shutdown(wait=True) confirms completion/thread exit or raises TimeoutError
 constants.py       tool / plane constants + multi-organ palette
 —— resources ——
 style.qss          dark theme

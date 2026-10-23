@@ -97,7 +97,22 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：目标模式active，P0已复现时序不稳定（2026-10-24）
+### 当前执行状态：P0稳定性修复通过，目标继续P1（2026-10-24）
+
+Feedback for review
+Commit: 本节与 `fix: finalize worker cleanup before publishing completion` 同提交。
+Scope completed: 将启动前过期和运行中超时分开验证；监督器单槽覆盖最终清理，确认leader回收及进程组消失后才发布完成。清理无法确认时优先报告worker_cleanup_failed并关闭实例，阻止排队/新任务启动。shutdown(wait=True)等待结果及线程退出，超过每handle的3.5秒+TERM宽限则明确TimeoutError；已确认消失的组不再发送TERM/KILL。
+Files changed: vs_seg_t1_supervisor.py、tests/test_vs_seg_t1_supervisor.py、docs/ARCHITECTURE.md、docs/annotation_tumor_plan.md、docs/AGENT_SYNC.md。计划仅纠正唯一进度入口指向本文件。
+Validation: 最终快照固定3个独立进程各24/24通过；命令PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -q。完整QT_QPA_PLATFORM=offscreen SKIP_REAL_DATA=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py → 1497/1497。受监护实际入口为PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python /private/tmp/mui_p0_verify_final.py targeted及gui；同字节runner存下方证据根verify.py，先固定三次定向再一次完整GUI，来源/测试SHA运行前后相同。Ruff两源码文件及git diff --check通过。没有真实影像读取、模型forward、安装或下载。
+Evidence: 忽略根E=Annotation_Projects/goal-20261024/P0-verification-02；targeted/summary.json SHA256 61b8f609bf824e0cacbb8d6604af17a45c0164bce79bc23ece64deac60d9680f；gui/summary.json SHA256 b67cdbc72fd0b481b7e1390537c14ced356a550f872be5b7bd9bef83c825c902；verify.py SHA256 eba34991fef9271927d29a6ead32a0e789c83c5a8f340ee656cae3376933d969。源码SHA256：supervisor=59701ae71909e1c6fefb77c7e1f4ae756b924e9df09b8bcae9d3e2cfc1a212f6，test=7291de6e2a9865894f9bfe82a78e92649ab0412fd70613affea402c6e4e28962。三次监护wall14.798/14.792/14.803秒，最高采样RSS107053056bytes；完整GUI43.429秒/1472020480bytes，所有受监护组退出并回收。定向120秒、完整600秒、16GiB采样停止线；仅测试主进程组RSS，假worker独立组由被测监督器控制，不是整树硬内存限制。
+Red evidence / preserved failures: 原17项基线exit1/0/0；首轮0.5秒启动标记假设失败不等于超时终止失效。新增清理阻塞反例在旧代码因wait未抛TimeoutError而失败；follow-up两个反例在旧代码分别发现已消失组收到信号及shutdown返回时_done未置位，修复后通过。P0-baseline-01与P0-verification-01日志保留，后者22项三次/GUI1497通过仅属中间版本，不替代最终24项证据。
+Independent review: policy1.4.1复用rr_senior_builder实现、rr_critical_reviewer独立只读审最终diff，无阻断；配置/请求均gpt-6-sol/high，运行时模型/强度未知，重试0。critical独立复验无ps依赖的2项shutdown/absent-group测试通过；其完整组被子代理沙箱拒绝/bin/ps，不能称独立全组全绿。parent在获准进程表访问环境完成最终3次24/24与完整1497/1497。
+Known limits: PGID检查与发信号仍有复用竞态，不是OS强身份保证；RSS监护可能超调、漏掉脱离进程组的后代。shutdown超时明确报错，不能据此认定所有后台活动已消失。工程回归绿色不证明CT/多序列MRI完整覆盖、自动分割效果或病灶类型识别。
+Goal state: active；P0完成，P1–P6仍未完成；不将阶段通过标为整个目标完成。
+Decision requested: none。
+Next safe task: P1先只读清点本机已授权CT/多序列MRI头信息，记录真实覆盖与缺口；补累计漂移/角点失配/非有限坐标经read_series_directory→StudyDocument→界面能力门的合成集成反例，保留来源网格标注及CT HU合同。不复用旧真实推理授权，不下载新病例。
+
+### 历史：目标开启与P0时序基线（2026-10-24）
 
 Feedback for review
 Commit: 本节随 `docs: define goal execution route and authorization gates` 提交。

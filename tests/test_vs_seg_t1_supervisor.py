@@ -6,6 +6,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -169,16 +170,161 @@ class VSWorkerSupervisorTests(unittest.TestCase):
             f"Path({str(started)!r}).touch()\n"
             "time.sleep(10)\n"
             f"Path({str(finished)!r}).touch()\n")
-        self.supervisor.timeout_seconds = 0.5
+        clock_lock = threading.Lock()
+        clock_now = [0.0]
+
+        def controlled_clock():
+            with clock_lock:
+                return clock_now[0]
+
+        self.supervisor._clock = controlled_clock
+        self.supervisor.timeout_seconds = 2
         handle = self.supervisor.start(self.job, case_token="case-a")
 
-        outcome = handle.wait(timeout=3)
-        time.sleep(0.1)
+        launch_deadline = time.monotonic() + 2
+        while not started.exists() and time.monotonic() < launch_deadline:
+            time.sleep(0.01)
+        self.assertTrue(started.exists(), "fake worker must start before runtime timeout")
+        with clock_lock:
+            clock_now[0] = 3.0
 
-        self.assertTrue(started.exists())
+        outcome = handle.wait(timeout=3)
+
         self.assertEqual(outcome.status, "timed_out")
         self.assertEqual(outcome.failure_code, "timeout")
         self.assertFalse(finished.exists())
+
+    def test_expired_before_launch_does_not_start_worker(self):
+        clock_lock = threading.Lock()
+        clock_now = [0.0]
+
+        def controlled_clock():
+            with clock_lock:
+                return clock_now[0]
+
+        self.supervisor._clock = controlled_clock
+        self.supervisor._process_slot.acquire()
+        try:
+            handle = self.supervisor.start(self.job, case_token="case-a")
+            with clock_lock:
+                clock_now[0] = self.supervisor.timeout_seconds + 1
+        finally:
+            self.supervisor._process_slot.release()
+
+        outcome = handle.wait(timeout=3)
+        self.assertEqual(outcome.status, "timed_out")
+        self.assertEqual(outcome.failure_code, "timeout")
+        self.assertFalse(self.python_launch_marker.exists())
+
+    def test_wait_and_next_launch_hold_until_final_cleanup_finishes(self):
+        second_job = stage_vs_t1_worker_job(self.prepared, self.root / "job-after-cleanup")
+        cleanup_entered = threading.Event()
+        release_cleanup = threading.Event()
+        original_stop = self.supervisor._stop_process
+
+        def held_cleanup(process, grace_seconds):
+            cleanup_entered.set()
+            if not release_cleanup.wait(2):
+                raise RuntimeError("test cleanup gate expired")
+            return original_stop(process, grace_seconds)
+
+        try:
+            with patch.object(self.supervisor, "_stop_process", side_effect=held_cleanup):
+                first_handle = self.supervisor.start(self.job, case_token="case-a")
+                self.assertTrue(cleanup_entered.wait(2), "final cleanup must be reached")
+                second_handle = self.supervisor.start(second_job, case_token="case-a")
+                with self.assertRaises(TimeoutError):
+                    first_handle.wait(timeout=0.05)
+                self.assertEqual(self.python_launch_marker.read_text(), "launched",
+                                 "next worker must not launch during cleanup")
+                release_cleanup.set()
+                self.assertEqual(first_handle.wait(timeout=3).status, "cancelled")
+                self.assertEqual(second_handle.wait(timeout=3).status, "succeeded")
+        finally:
+            release_cleanup.set()
+
+    def test_unconfirmed_cleanup_fails_closed_and_blocks_queued_launch(self):
+        second_job = stage_vs_t1_worker_job(self.prepared, self.root / "job-after-failure")
+        cleanup_entered = threading.Event()
+        release_cleanup = threading.Event()
+
+        def failed_cleanup(_process, _grace_seconds):
+            cleanup_entered.set()
+            if not release_cleanup.wait(2):
+                raise RuntimeError("test cleanup gate expired")
+            raise RuntimeError("worker group still exists")
+
+        try:
+            with patch.object(self.supervisor, "_stop_process", side_effect=failed_cleanup):
+                first_handle = self.supervisor.start(self.job, case_token="case-a")
+                self.assertTrue(cleanup_entered.wait(2))
+                second_handle = self.supervisor.start(second_job, case_token="case-a")
+                release_cleanup.set()
+                first_outcome = first_handle.wait(timeout=3)
+                second_outcome = second_handle.wait(timeout=3)
+        finally:
+            release_cleanup.set()
+
+        self.assertEqual(first_outcome.status, "failed")
+        self.assertEqual(first_outcome.failure_code, "worker_cleanup_failed")
+        self.assertNotEqual(second_outcome.status, "succeeded")
+        self.assertEqual(self.python_launch_marker.read_text(), "launched")
+        with self.assertRaises(RuntimeError):
+            self.supervisor.start(second_job, case_token="case-a")
+
+    def test_cleanup_error_cannot_publish_success(self):
+        with patch.object(self.supervisor, "_stop_process",
+                          side_effect=RuntimeError("worker group still exists")):
+            outcome = self.supervisor.start(self.job, case_token="case-a").wait(timeout=3)
+
+        self.assertEqual(outcome.status, "failed")
+        self.assertEqual(outcome.failure_code, "worker_cleanup_failed")
+        self.assertFalse(self.supervisor.is_current(self.supervisor._active))
+
+    def test_stop_process_rejects_group_that_survives_kill_deadline(self):
+        process = SimpleNamespace(pid=999999, poll=lambda: 0, wait=lambda timeout: 0)
+
+        with (patch.object(self.supervisor, "_signal_process"),
+              patch.object(self.supervisor, "_process_group_exists", return_value=True)):
+            started = time.monotonic()
+            with self.assertRaisesRegex(RuntimeError, "did not stop after SIGKILL"):
+                self.supervisor._stop_process(process, 0)
+
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_stop_process_does_not_signal_an_already_absent_group(self):
+        process = SimpleNamespace(pid=999999, poll=lambda: 0, wait=lambda timeout: 0)
+
+        with (patch.object(self.supervisor, "_signal_process") as signal_process,
+              patch.object(self.supervisor, "_process_group_exists", return_value=False)):
+            self.supervisor._stop_process(process, 0)
+
+        signal_process.assert_not_called()
+
+    def test_shutdown_waits_for_inflight_rss_sample_and_final_cleanup(self):
+        sample_entered = threading.Event()
+        release_sample = threading.Event()
+        self.supervisor._clock = lambda: 0.0
+        self.supervisor.timeout_seconds = 0.01
+
+        def held_sample(_process):
+            sample_entered.set()
+            if not release_sample.wait(3):
+                raise RuntimeError("test RSS gate expired")
+            return 0
+
+        try:
+            with patch.object(self.supervisor, "_sample_process_group_rss_bytes",
+                              side_effect=held_sample):
+                handle = self.supervisor.start(self.job, case_token="case-a")
+                self.assertTrue(sample_entered.wait(2))
+                release_timer = threading.Timer(1.5, release_sample.set)
+                release_timer.start()
+                self.supervisor.shutdown(wait=True)
+                self.assertTrue(handle._done.is_set(), "shutdown must confirm outcome")
+                self.assertFalse(handle._thread.is_alive(), "shutdown must join cleanup")
+        finally:
+            release_sample.set()
 
     def test_cancellation_stops_the_active_worker(self):
         started = self.root / "cancel-started"
