@@ -97,7 +97,21 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：DICOM 整卷患者空间网格校验补强（2026-10-23）
+### 当前执行状态：目标模式active，P0已复现时序不稳定（2026-10-24）
+
+Feedback for review
+Commit: 本节随 `docs: define goal execution route and authorization gates` 提交。
+Scope completed: 按用户“设计plan然后开启目标模式”请求，将当前执行路线P0–P6并入唯一计划docs/annotation_tumor_plan.md。原人工标注/Undo/全部切片保存恢复/3D与自动分割、病灶类型识别目标保留，完成口径与权限分开；未把研究unknown或技术候选当作最终功能完成。
+Files changed: docs/annotation_tumor_plan.md、docs/AGENT_SYNC.md。
+Validation: parent核当前HEAD b200147、现有指令与近期交接，独立critical只读核计划方向及验收边界，建议的唯一记录归属、每里程碑即时私有备份、工程/科学完成门均已吸收；git diff --check。此记录不是新工程测试或模型运行结果。
+Known limits: 最新完整GUI1496/1497仍未解决；单组17/17不能替代全套。真实CT/多序列MRI覆盖、候选Qt链路及病灶类型/独立验证缺口以计划分支逐项验收。当前没有新增下载/forward/训练/GPU授权，已消耗的批次不重用。
+Goal state: 目标工具已返回status=active；threadId=01a06be1-b6e4-7b82-a346-2e83216deafd，objective指向唯一计划中的P0–P6；用户未指定token预算，未设置预算。此状态由工具返回确认，不是仅写文件。
+Routing: policy1.4.1，复用rr_critical_reviewer只读计划审查；配置/请求gpt-6-sol/high，运行时实际模型/强度未知，重试0；parent唯一写入者。
+Decision requested: none。
+Next safe task: P0已完成预定3次新进程基线，结果exit1/0/0（每次17项，首轮test_timeout_stops_a_worker_that_keeps_running在tests/test_vs_seg_t1_supervisor.py:178启动标记断言失败，后两轮17/17）。不能称稳定通过；下一步区分启动时序假设与真实supervisor缺陷，最小修复后再按计划定向/完整回归，不放宽结果门、不启动真实肿瘤模型。
+P0 evidence: 命令PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_vs_seg_t1_supervisor -q；既有环境，必要进程表访问，CPU库线程环境1；三次预声明运行无真实模型，耗时12.254/10.338/10.201秒，均未超120秒。日志根Annotation_Projects/goal-20261024/P0-baseline-01/，summary.json SHA256 05ff3b0994349895c1d2cd1c537c635ebc8ea66428a40f57405b70c5bdbca7b5；失败与成功日志全部保留，未选最好结果。此为P0基线证据，不是P0完成。
+
+### 历史：DICOM 整卷患者空间网格校验补强（2026-10-23）
 
 Feedback for review
 Commit: 本节与 `fix: validate full-grid DICOM geometry` 同提交；未修改模型、原始影像或既有工程文件。
