@@ -224,12 +224,16 @@ def series_fingerprint(datasets, volume_shape):
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def analyze_series(datasets) -> SeriesGeometry:
+def analyze_series(datasets, *, frame_shape=None) -> SeriesGeometry:
     """Return the patient-space capabilities proven by ``datasets``.
 
     Sorting uses ``dot(ImagePositionPatient, slice_normal)`` rather than the
     third patient coordinate, so a valid sagittal/coronal stack remains ordered
     correctly without being misrepresented as canonical axial.
+
+    ``frame_shape`` is the decoded (rows, columns) matrix.  When supplied,
+    patient-space readiness also requires every source-frame corner to fit the
+    single affine used by the product, not just the slice origins.
     """
     if not datasets:
         return SeriesGeometry(False, False, False, False, None, None, None)
@@ -289,10 +293,52 @@ def analyze_series(datasets) -> SeriesGeometry:
                 sorted_origins = np.asarray(positions)[order_array]
                 deltas = np.diff(sorted_origins, axis=0)
                 inplane_residual = deltas - gaps[:, None] * normal[None, :]
+                # A small error at every adjacent slice can accumulate across
+                # the stack.  The single affine built by _source_affine uses
+                # the first origin and one spacing, so check every origin
+                # against that same grid before enabling patient-space tools.
+                expected_origins = (sorted_origins[0] +
+                                    np.arange(len(sorted_origins))[:, None] *
+                                    spacing * normal[None, :])
+                full_stack_residual = np.linalg.norm(
+                    sorted_origins - expected_origins, axis=1)
                 uniform_z_geometry_valid = bool(
                     np.allclose(gaps, spacing, rtol=SPACING_RTOL, atol=SPACING_ATOL_MM)
                     and np.all(np.linalg.norm(inplane_residual, axis=1) <= POSITION_ATOL_MM)
+                    and np.all(full_stack_residual <= POSITION_ATOL_MM)
                 )
+                if (uniform_z_geometry_valid and inplane_spacing_valid
+                        and frame_shape is not None):
+                    rows, columns = frame_shape
+                    if rows < 1 or columns < 1:
+                        uniform_z_geometry_valid = False
+                    else:
+                        first = int(order_array[0])
+                        corners = ((0, 0), (0, columns - 1),
+                                   (rows - 1, 0), (rows - 1, columns - 1))
+                        for index, source_index in enumerate(order_array):
+                            iop = orientations[source_index]
+                            pixel_spacing = pixel_spacings[source_index]
+                            origin = positions[source_index]
+                            expected_origin = expected_origins[index]
+                            for row_index, column_index in corners:
+                                with np.errstate(over='ignore', invalid='ignore'):
+                                    actual = (origin + column_index * iop[:3] * pixel_spacing[1]
+                                              + row_index * iop[3:] * pixel_spacing[0])
+                                    expected = (expected_origin
+                                                + column_index * orientations[first][:3]
+                                                * pixel_spacings[first][1]
+                                                + row_index * orientations[first][3:]
+                                                * pixel_spacings[first][0])
+                                    error = np.linalg.norm(actual - expected)
+                                if (not np.all(np.isfinite(actual))
+                                        or not np.all(np.isfinite(expected))
+                                        or not np.isfinite(error)
+                                        or error > POSITION_ATOL_MM):
+                                    uniform_z_geometry_valid = False
+                                    break
+                            if not uniform_z_geometry_valid:
+                                break
 
     return SeriesGeometry(
         hu_calibrated=hu_calibrated,

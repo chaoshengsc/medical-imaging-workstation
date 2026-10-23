@@ -166,7 +166,7 @@ class SeriesVolume:
         frames = [np.asarray(ds.pixel_array) for ds in datasets]
         if any(raw.ndim != 2 or raw.shape != frames[0].shape for raw in frames):
             raise ValueError('A source grid requires consistent single-frame matrices')
-        geometry = analyze_series(datasets)
+        geometry = analyze_series(datasets, frame_shape=frames[0].shape)
         # HU 证明仅在 CT 入口有效：MRI 中的 rescale 标签不能开放 CT consumers。
         if str(datasets[0].Modality).upper() != 'CT':
             geometry = replace(geometry, hu_calibrated=False)

@@ -124,13 +124,80 @@ class BoundedMRGridTests(unittest.TestCase):
                 datasets = make_stack(mode=mode, **kwargs)
                 geometry = analyze_series(datasets)
                 if mode == "drift":
-                    # Per-step residuals satisfy the legacy 0.001 mm gate, but
-                    # cumulative in-plane drift must still fail the full-stack fit.
-                    self.assertTrue(geometry.uniform_z_geometry_valid)
+                    # Per-step residuals pass, but the product's single affine
+                    # must reject their cumulative displacement too.
+                    self.assertFalse(geometry.uniform_z_geometry_valid)
                 if geometry.sort_indices is not None:
                     datasets = [datasets[index] for index in geometry.sort_indices]
                 with self.assertRaisesRegex(ValueError, message):
                     bounded_mr_grid_fit(datasets, (96, 256, 224))
+
+    def test_cumulative_drift_disables_patient_space_but_preserves_source_grid(self):
+        datasets = make_stack(count=12, rows=8, columns=9, mode="drift")
+        positions = np.asarray([item.ImagePositionPatient for item in datasets])
+        normal = np.cross(ROW, COLUMN)
+        steps = np.diff(positions, axis=0)
+        inplane_steps = steps - np.dot(steps, normal)[:, None] * normal[None, :]
+        self.assertLess(np.max(np.linalg.norm(inplane_steps, axis=1)), POSITION_ATOL_MM)
+        self.assertGreater(np.linalg.norm(positions[-1] - positions[0] -
+                                          1.5 * (len(datasets) - 1) * normal),
+                           POSITION_ATOL_MM)
+        source = SeriesVolume.from_datasets(datasets)
+        self.assertIsNotNone(source.source_binding)
+        self.assertEqual(source.volume.shape, (12, 8, 9))
+        self.assertFalse(source.geometry.uniform_z_geometry_valid)
+        self.assertIsNone(source.affine)
+        self.assertIsNone(source.geometry_binding)
+
+        exact = SeriesVolume.from_datasets(
+            make_stack(count=12, rows=8, columns=9, mode="exact"))
+        self.assertTrue(exact.geometry.uniform_z_geometry_valid)
+        self.assertIsNotNone(exact.affine)
+
+    def test_decoded_grid_rejects_slice_corner_drift_with_valid_origins(self):
+        from copy import deepcopy
+
+        datasets = make_stack(count=3, rows=256, columns=224, mode="exact")
+        baseline = SeriesVolume.from_datasets(datasets)
+        self.assertIsNotNone(baseline.affine)
+
+        spacing_changed = deepcopy(datasets)
+        spacing_changed[1].PixelSpacing = (1.1, 0.9005)
+        self.assertTrue(analyze_series(spacing_changed).inplane_spacing_valid)
+        self.assertTrue(analyze_series(spacing_changed).uniform_z_geometry_valid)
+
+        angle = 1e-5
+        orientation_changed = deepcopy(datasets)
+        changed_row = np.cos(angle) * ROW + np.sin(angle) * COLUMN
+        changed_column = -np.sin(angle) * ROW + np.cos(angle) * COLUMN
+        orientation_changed[1].ImageOrientationPatient = tuple(
+            np.concatenate((changed_row, changed_column)))
+        self.assertTrue(analyze_series(orientation_changed).uniform_z_geometry_valid)
+
+        for changed in (spacing_changed, orientation_changed):
+            with self.subTest(change=changed[1].PixelSpacing):
+                source = SeriesVolume.from_datasets(changed)
+                self.assertEqual(source.source_binding, baseline.source_binding)
+                self.assertEqual(source.volume.shape, baseline.volume.shape)
+                self.assertFalse(source.geometry.uniform_z_geometry_valid)
+                self.assertIsNone(source.affine)
+                self.assertIsNone(source.geometry_binding)
+
+        small_change = deepcopy(datasets)
+        small_change[1].PixelSpacing = (1.1, 0.900001)
+        tolerated = SeriesVolume.from_datasets(small_change)
+        self.assertTrue(tolerated.geometry.uniform_z_geometry_valid)
+        self.assertIsNotNone(tolerated.affine)
+
+    def test_finite_dicom_spacing_with_nonfinite_corner_is_rejected(self):
+        datasets = make_stack(count=3, rows=3, columns=3, mode="exact")
+        for dataset in datasets:
+            dataset.PixelSpacing = (1e308, 1e308)
+        source = SeriesVolume.from_datasets(datasets)
+        self.assertIsNotNone(source.source_binding)
+        self.assertFalse(source.geometry.uniform_z_geometry_valid)
+        self.assertIsNone(source.affine)
+        self.assertIsNone(source.geometry_binding)
 
     def test_tiny_orientation_change_is_rejected_even_on_small_matrix(self):
         datasets = make_stack(count=12, rows=8, columns=9, mode="orientation_change")

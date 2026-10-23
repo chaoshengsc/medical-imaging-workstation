@@ -97,7 +97,19 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：0299-1 固定官方函数体预处理数值对照一致（2026-10-21）
+### 当前执行状态：DICOM 整卷患者空间网格校验补强（2026-10-23）
+
+Feedback for review
+Commit: 本节与 `fix: validate full-grid DICOM geometry` 同提交；未修改模型、原始影像或既有工程文件。
+Scope completed: `analyze_series` 在相邻层距与面内偏差之外，将每层 IPP 与首层原点/中位层距/IOP 法向构成的产品 affine 逐层比较；解码后用实际矩阵尺寸进一步对每片四角核验 IOP/PixelSpacing 与同一 affine 的偏差，拒绝溢出/非有限坐标。超过既有 0.001 mm 预算时关闭患者空间几何，仍保留可解码的来源体素和来源绑定。
+Files changed: `dicom_geometry.py`、`study_data.py`、`tests/test_dicom_geometry_rounding.py`、`docs/AGENT_SYNC.md`。
+Validation: `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests.test_dicom_geometry_rounding -q` → 12/12；`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_milestone_a_mri_workflow.py` → VS-SEG-002/003 共 38/38；合成 GUI 定向 `test_patient_space_geometry_contract`、`test_study_candidate_loading`、`test_signed_dicom_orientation_chain` → 23/23 检查、其中 24/24 方向组合通过；`ruff check dicom_geometry.py study_data.py tests/test_dicom_geometry_rounding.py` 与 `git diff --check` 通过。完整数据无关 GUI 本轮两次均 1496/1497：受限运行由 fake-child supervisor 的进程监视触发，允许进程表访问后的重跑只剩同组的一项 worker 启动时序断言失败；该 17 项 supervisor 随后独立重跑 17/17。未运行模型或临床验证。
+Known limits / failures: 新坏例每步面内漂移约 0.0006 mm，12 层累计超过 0.001 mm，旧逻辑会错误开放 3D affine；小于逐片容差的 IOP/PixelSpacing 改变也可在大矩阵边角累积越界，现均拒绝。四角检查限于已解码帧的单片线性 DICOM 映射，不证明缺失帧、非线性畸变或所有扫描协议；真实 MRI 回归限本机两例。完整 GUI 本轮不能称全绿；失败位置在未修改的 supervisor 组，仍需独立稳定复验。缺患者空间时保留原位阅片/来源网格，不以插值修正数据。
+Independent review: policy1.4.1 的 rr_critical_reviewer 只读复核两轮，配置/请求 gpt-6-sol/high，实际 runtime 模型/强度未知，重试0；先指出四角失配和非有限溢出两个缺口，修复后核当前 diff、独立运行定向12/12与 `git diff --check`，无剩余阻断；未独立运行完整 GUI 或真实 CT。
+Decision requested: none。
+Next safe task: 对更多真实 CT 与多序列 MRI 做只读来源/几何抽查，并将坏例经 `read_series_directory` 到界面能力门的关闭行为做合成集成回归；supervisor 时序测试单独稳定复验，不以模型测试失败推断几何失败。
+
+### 历史：0299-1 固定官方函数体预处理数值对照一致（2026-10-21）
 
 Feedback for review
 Commit: 本节随 `docs: record scoped official preprocessing parity` 提交；未修改产品、模型参数或推理源码。
