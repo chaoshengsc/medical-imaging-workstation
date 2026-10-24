@@ -106,6 +106,15 @@ class VSWorkerSupervisor:
         return path.resolve() if resolve_symlinks else path.absolute()
 
     def start(self, staged_job: StagedVSWorkerJob, *, case_token):
+        """Start a supervised worker job, superseding any currently active job.
+
+        Note on shared supervisor semantics: if an active job is still in flight
+        when ``start()`` is called, ``start()`` does NOT reject the new job; it
+        cancels/invalidates the previous job (recording ``'stale'`` when
+        ``case_token`` changed, or ``'cancelled'`` when ``case_token`` is the
+        same), signals its process group with ``SIGTERM``, increments the
+        generation counter, and schedules the new job.
+        """
         if not isinstance(staged_job, StagedVSWorkerJob):
             raise TypeError("staged_job must be a StagedVSWorkerJob")
         if not isinstance(case_token, str) or not case_token:

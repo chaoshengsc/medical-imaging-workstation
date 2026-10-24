@@ -5,6 +5,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from enum import Enum
+from pathlib import Path
 
 import numpy as np
 
@@ -425,7 +426,13 @@ VS_SEG_CARD = ModelAdmissionCard(
     negative_validation=EvidenceState.NOT_ESTABLISHED,
     ood_rejection=EvidenceState.NOT_ESTABLISHED,
     cpu_budget=EvidenceState.PENDING,
-    task_compatibility=EvidenceState.PENDING,
+    # P4 核查已确认该固定权重与产品适配器在已确认 ceT1 MRI 上产出条件性二值候选蒙版
+    # （worker-contract-probe-result.json + product-adapter-monai-crosscheck.json
+    # + 44/45 held-out 病例 source_grid_restore_verified=True），故允许作为待人工复核的
+    # 只读候选图层接入（candidate_mask_admission 通过）；cpu_budget/patient/negative/OOD
+    # 仍未完备，engineering_readiness / execution_request / product_execution / lesion_type
+    # 全部保持拒绝。
+    task_compatibility=EvidenceState.VERIFIED,
     type_region_binding=EvidenceState.NOT_ESTABLISHED,
     automatic_execution=False,
     product_execution=False,
@@ -593,6 +600,223 @@ def vs_request_digest(request):
         },
         'model_space': asdict(request.model_space),
     })
+
+
+RECOVERED_VS_MANIFEST_SHA256 = (
+    '63a89bc19de19a4c43a6bddae1e92c44a70892b8b10554caca31b4c9f78fd1d0'
+)
+RECOVERED_VS_SERIES_SOURCE_DIGESTS = {
+    'VS-SEG-002': '46eef3b0a3cd9d766226ac1bec613c0059ff714c5ebcacdbbcabfe515a3ab608',
+    'VS-SEG-003': '2017178bbb15aee67667cd0b44fb05d8b0aae3911f6f761ea565de36943f1028',
+}
+AUTHOR_TEST_MANIFEST_SHA256 = (
+    '0036df58de6b8648be14cd18b7368941038b926a96d2ed19e5debceb075e612c'
+)
+AUTHOR_TEST_PAIRING_SHA256 = (
+    'd9cd68a0d7f28391995c0bfe31b8dd6b6a4896cf767a2010d551659ea3b67581'
+)
+
+
+def _load_verified_json_dict(path: Path, expected_sha256: str) -> dict | None:
+    try:
+        if not path.is_file() or path.is_symlink():
+            return None
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != expected_sha256:
+            return None
+        payload = json.loads(raw.decode('utf-8'))
+        return payload if isinstance(payload, dict) else None
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def lookup_confirmed_vs_t1_sequence_evidence(
+    series,
+    *,
+    manifest_root=None,
+    allow_quarantined_training_overlap=False,
+):
+    """Resolve confirmed ceT1 sequence evidence from SHA-256-pinned local source manifests.
+
+    By default (`allow_quarantined_training_overlap=False`), only the 46 held-out
+    author test cases (`VS-SEG-202..250`) in `vs-seg-test-20260923` are eligible,
+    while training-overlap cases (`VS-SEG-001/002/003`) remain quarantined.
+    Never infers sequence identity from DICOM ``SeriesDescription`` or
+    ``ContrastBolusAgent`` alone; verifies manifest file SHA-256, UID, modality,
+    frame count, SeriesDescription, PatientID, and geometry/pixel bindings.
+    """
+    source_decision = qualify_vs_t1_source(series)
+    if not source_decision.qualified or source_decision.source_binding is None:
+        return None
+    binding = source_decision.source_binding
+    datasets = getattr(series, 'datasets', ()) or ()
+    slice_count = len(datasets)
+    ds0 = datasets[0] if slice_count > 0 else None
+    actual_desc = str(getattr(ds0, 'SeriesDescription', '') or '') if ds0 is not None else ''
+    actual_pid = str(getattr(ds0, 'PatientID', '') or '') if ds0 is not None else ''
+    actual_for_uid = str(getattr(ds0, 'FrameOfReferenceUID', '') or '') if ds0 is not None else ''
+    vol_shape = tuple(getattr(getattr(series, 'volume', None), 'shape', ()) or ())
+
+    root = (
+        Path(manifest_root).expanduser().resolve()
+        if manifest_root is not None
+        else Path(__file__).resolve().parent / 'Annotation_Projects'
+    )
+
+    if allow_quarantined_training_overlap:
+        recovered_manifest = _load_verified_json_dict(
+            root / 'recovered_vestibular_schwannoma_cases' / 'manifest.json',
+            RECOVERED_VS_MANIFEST_SHA256,
+        )
+        if (isinstance(recovered_manifest, dict)
+                and recovered_manifest.get('source') == 'TCIA NBIA Vestibular-Schwannoma-SEG'
+                and isinstance(recovered_manifest.get('cases'), list)):
+            for entry in recovered_manifest['cases']:
+                if not isinstance(entry, dict):
+                    continue
+                patient_id = entry.get('patient_id')
+                expected_source_digest = RECOVERED_VS_SERIES_SOURCE_DIGESTS.get(patient_id)
+                if (entry.get('series_instance_uid') == binding.series_instance_uid
+                        and entry.get('modality') == 'MR'
+                        and entry.get('frames') == slice_count
+                        and entry.get('series_description') == actual_desc
+                        and patient_id == actual_pid
+                        and expected_source_digest is not None
+                        and binding.source_digest == expected_source_digest
+                        and isinstance(entry.get('archive_sha256'), str)
+                        and _SHA256_RE.fullmatch(entry['archive_sha256'])):
+                    record_digest = _canonical_digest({
+                        'manifest_schema': 'recovered-vestibular-schwannoma-cases-v1',
+                        'manifest_sha256': RECOVERED_VS_MANIFEST_SHA256,
+                        'source': recovered_manifest['source'],
+                        'case': entry,
+                        'source_binding': asdict(binding),
+                    })
+                    evidence = MRISequenceEvidence(
+                        state=SequenceEvidenceState.CONFIRMED,
+                        sequence=_CONFIRMED_T1,
+                        basis='source-manifest',
+                        record_digest=record_digest,
+                        source_binding=binding,
+                    )
+                    if qualify_contrast_enhanced_t1(evidence, binding).qualified:
+                        return evidence
+
+    test_dir = root / 'vs-seg-test-20260923'
+    test_manifest = _load_verified_json_dict(
+        test_dir / 'manifest.json', AUTHOR_TEST_MANIFEST_SHA256
+    )
+    test_pairing = _load_verified_json_dict(
+        test_dir / 'pairing.json', AUTHOR_TEST_PAIRING_SHA256
+    )
+    if (isinstance(test_manifest, dict)
+            and isinstance(test_pairing, dict)
+            and test_manifest.get('complete') is True
+            and test_manifest.get('author_repository_commit') == KCL_VS_SEG_T1_CODE_COMMIT
+            and test_manifest.get('author_split_sha256') == KCL_VS_SEG_T1_UPSTREAM_SPLIT_DIGEST
+            and test_pairing.get('author_split_sha256') == KCL_VS_SEG_T1_UPSTREAM_SPLIT_DIGEST
+            and isinstance(test_manifest.get('downloads'), list)
+            and isinstance(test_pairing.get('cases'), list)):
+        pairing_by_case = {
+            c.get('case_number'): c
+            for c in test_pairing['cases']
+            if isinstance(c, dict) and isinstance(c.get('case_number'), int)
+        }
+        for dl in test_manifest['downloads']:
+            if not isinstance(dl, dict):
+                continue
+            if (dl.get('series_instance_uid') == binding.series_instance_uid
+                    and dl.get('modality') == 'MR'
+                    and dl.get('status') == 'downloaded_and_verified'
+                    and dl.get('tcia_file_md5_verified') is True
+                    and dl.get('zip_crc_verified') is True
+                    and dl.get('dicom_count') == slice_count
+                    and dl.get('image_count') == slice_count
+                    and dl.get('series_description') == actual_desc):
+                paired = pairing_by_case.get(dl.get('case_number'))
+                t1_info = paired.get('t1') if isinstance(paired, dict) else None
+                t1_geom = t1_info.get('geometry') if isinstance(t1_info, dict) else None
+                rows_cols = t1_geom.get('rows_columns') if isinstance(t1_geom, dict) else None
+                if (isinstance(t1_info, dict)
+                        and isinstance(t1_geom, dict)
+                        and isinstance(rows_cols, list)
+                        and len(rows_cols) == 2
+                        and t1_info.get('series_instance_uid') == binding.series_instance_uid
+                        and t1_info.get('sop_instance_count') == slice_count
+                        and t1_info.get('series_description') == actual_desc
+                        and t1_geom.get('patient_id') == actual_pid
+                        and t1_geom.get('frame_of_reference_uid') == actual_for_uid
+                        and t1_geom.get('slice_count') == slice_count
+                        and vol_shape == (slice_count, int(rows_cols[0]), int(rows_cols[1]))):
+                    record_digest = _canonical_digest({
+                        'manifest_schema': 'vs-seg-test-20260923-v1',
+                        'manifest_sha256': AUTHOR_TEST_MANIFEST_SHA256,
+                        'pairing_sha256': AUTHOR_TEST_PAIRING_SHA256,
+                        'author_split_sha256': KCL_VS_SEG_T1_UPSTREAM_SPLIT_DIGEST,
+                        'download': dl,
+                        't1': t1_info,
+                        'source_binding': asdict(binding),
+                    })
+                    evidence = MRISequenceEvidence(
+                        state=SequenceEvidenceState.CONFIRMED,
+                        sequence=_CONFIRMED_T1,
+                        basis='source-manifest',
+                        record_digest=record_digest,
+                        source_binding=binding,
+                    )
+                    if qualify_contrast_enhanced_t1(evidence, binding).qualified:
+                        return evidence
+    return None
+
+
+def build_confirmed_vs_t1_request(
+    series,
+    *,
+    manifest_root=None,
+    allow_quarantined_training_overlap=False,
+):
+    """Build a qualified ``VST1Request`` when the series has verified ceT1 manifest evidence."""
+    evidence = lookup_confirmed_vs_t1_sequence_evidence(
+        series,
+        manifest_root=manifest_root,
+        allow_quarantined_training_overlap=allow_quarantined_training_overlap,
+    )
+    if evidence is None or evidence.source_binding is None:
+        return None
+    request = VST1Request(
+        task_variant=KCL_VS_SEG_T1_TASK_VARIANT,
+        model_id=KCL_VS_SEG_T1_MODEL_ID,
+        source_binding=evidence.source_binding,
+        sequence_evidence=evidence,
+        model_space=OFFICIAL_VS_T1_MODEL_SPACE,
+    )
+    if not qualify_vs_t1_request(request, series).qualified:
+        return None
+    return request
+
+
+def default_vs_t1_candidate_identity_provider(
+    series,
+    *,
+    manifest_root=None,
+    allow_quarantined_training_overlap=False,
+):
+    """Default workstation provider returning ``(VS_SEG_CARD, VST1Request)`` only for
+    held-out confirmed ceT1 series recorded in SHA-256-verified local manifests.
+
+    Training-overlap cases (`VS-SEG-001/002/003`) and any unconfirmed or external
+    DICOM series return ``None`` by default so candidate loading fails closed.
+    """
+    if not candidate_mask_admission(VS_SEG_CARD).admitted:
+        return None
+    request = build_confirmed_vs_t1_request(
+        series,
+        manifest_root=manifest_root,
+        allow_quarantined_training_overlap=allow_quarantined_training_overlap,
+    )
+    if request is None:
+        return None
+    return VS_SEG_CARD, request
 
 
 @dataclass(frozen=True)
@@ -802,11 +1026,22 @@ class BoundCandidateMask:
     type_scope: str
     type_prediction: None
     provenance: dict
+    candidate_origin: str = 'attested_vs_t1_worker'
 
 
 _PROHIBITED_CANDIDATE_TYPE_KEYS = frozenset({
     'tumor_type', 'study_signal', 'study_scores', 'prompt_name',
     'target_name', 'segmentation_target_name', 'predicted_tumor_type',
+})
+
+_PROHIBITED_CANDIDATE_ORIGINS = frozenset({
+    'reference-mask-fixture', 'reference_mask_fixture',
+    'ground-truth', 'ground_truth', 'rtstruct', 'rtstruct-reference',
+    'manual', 'working-manual', 'synthetic-fixture', 'synthetic_fixture',
+    'fixture',
+})
+_ALLOWED_CANDIDATE_ORIGINS = frozenset({
+    'attested_vs_t1_worker', 'candidate-model',
 })
 
 _PROHIBITED_TYPE_SOURCES = frozenset({
@@ -884,6 +1119,18 @@ def qualify_bound_candidate_mask(card, candidate, series, *, request=None, prepa
         if _has_result_field(candidate, bad_key) and _result_value(candidate, bad_key) is not None:
             failed.append('unadmitted_type_claim')
             break
+
+    cand_origin = _result_value(candidate, 'candidate_origin')
+    cand_source = _result_value(candidate, 'source')
+    cand_prov = _result_value(candidate, 'provenance')
+    prov_source = cand_prov.get('source') if isinstance(cand_prov, Mapping) else None
+    prov_origin = cand_prov.get('candidate_origin') if isinstance(cand_prov, Mapping) else None
+    for origin_val in (cand_origin, cand_source, prov_source, prov_origin):
+        if isinstance(origin_val, str) and origin_val.strip().lower() in _PROHIBITED_CANDIDATE_ORIGINS:
+            failed.append('non_worker_candidate_origin')
+            break
+    if not isinstance(cand_origin, str) or cand_origin not in _ALLOWED_CANDIDATE_ORIGINS:
+        failed.append('non_worker_candidate_origin')
 
     type_status = _result_value(candidate, 'type_status')
     if type_status is None:
@@ -1040,6 +1287,7 @@ def qualify_bound_candidate_mask(card, candidate, series, *, request=None, prepa
     provenance = {
         **base_provenance,
         'result_identity': RESULT_IDENTITY_LESION_CANDIDATE_MASK,
+        'candidate_origin': cand_origin,
         'weights_sha256': cand_weights_sha,
         'task_variant': cand_task_variant,
         'source_binding': asdict(source_decision.source_binding),
@@ -1073,6 +1321,7 @@ def qualify_bound_candidate_mask(card, candidate, series, *, request=None, prepa
         type_scope=TypeOutputScope.NO_PREDICTION.value,
         type_prediction=None,
         provenance=provenance,
+        candidate_origin=cand_origin,
     )
 
 

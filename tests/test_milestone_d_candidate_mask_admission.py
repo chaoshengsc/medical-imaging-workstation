@@ -71,17 +71,24 @@ def _fully_evidenced_candidate_card():
 
 
 def test_real_current_candidates_are_rejected():
-    print('[candidate_mask_admission：仓库里两个真实候选仍被拒绝]')
-    for card in (BIOMEDPARSE_CARD, VS_SEG_CARD):
-        decision = candidate_mask_admission(card)
-        check(not decision.admitted,
-              f'{card.model_id} 在候选 mask 准入下仍被拒绝（无真实可用权重/许可）')
-        try:
-            candidate_mask_provenance(card)
-            raised = False
-        except ValueError:
-            raised = True
-        check(raised, f'{card.model_id} 无法产出候选 provenance（准入未通过时拒绝生成）')
+    print('[candidate_mask_admission：BIOMEDPARSE_CARD 仍被拒绝，VS_SEG_CARD 仅获准作为待复核候选接入]')
+    bm_decision = candidate_mask_admission(BIOMEDPARSE_CARD)
+    check(not bm_decision.admitted,
+          f'{BIOMEDPARSE_CARD.model_id} 在候选 mask 准入下仍被拒绝（无真实可用权重/许可）')
+    try:
+        candidate_mask_provenance(BIOMEDPARSE_CARD)
+        raised = False
+    except ValueError:
+        raised = True
+    check(raised, f'{BIOMEDPARSE_CARD.model_id} 无法产出候选 provenance（准入未通过时拒绝生成）')
+
+    vs_decision = candidate_mask_admission(VS_SEG_CARD)
+    check(vs_decision.admitted and vs_decision.failed_gates == (),
+          f'{VS_SEG_CARD.model_id} 通过候选复核门槛（weights/code/license/input_contract/task_compatibility 已核实）')
+    vs_prov = candidate_mask_provenance(VS_SEG_CARD)
+    check(vs_prov['requires_review'] is True and vs_prov['auto_adopted'] is False
+          and 'tumor_type' not in vs_prov,
+          f'{VS_SEG_CARD.model_id} 产出的候选 provenance 仍强制 requires_review=True、auto_adopted=False、无瘤种声明')
 
 
 def test_candidate_gate_does_not_require_product_execution_evidence():

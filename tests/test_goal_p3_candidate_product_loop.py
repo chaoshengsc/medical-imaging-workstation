@@ -69,9 +69,7 @@ from project_store import ProjectError, capture_project_snapshot, load_working_m
 from study_data import StudyDocument
 from tumor_model_admission import (
     BIOMEDPARSE_CARD,
-    KCL_VS_SEG_T1_CODE_COMMIT,
     KCL_VS_SEG_T1_MODEL_ID,
-    KCL_VS_SEG_T1_SOURCE_IDENTITY,
     KCL_VS_SEG_T1_TASK_VARIANT,
     OFFICIAL_VS_T1_MODEL_SPACE,
     RESULT_IDENTITY_LESION_CANDIDATE_MASK,
@@ -79,11 +77,9 @@ from tumor_model_admission import (
     RESULT_IDENTITY_STUDY_SIGNAL,
     VS_SEG_CARD,
     CandidateAdmissionError,
-    EvidenceState,
     ModelAdmissionCard,
     MRISequenceEvidence,
     SequenceEvidenceState,
-    TypeOutputScope,
     VST1Request,
     admit_vs_t1_execution,
     candidate_mask_admission,
@@ -114,34 +110,16 @@ def check(cond: bool, label: str) -> None:
 
 
 def _admitted_test_vs_card() -> ModelAdmissionCard:
-    """仅用于测试 P3 候选接入协议的合成证据卡（不代表真实模型获批产品执行）。"""
-    return ModelAdmissionCard(
-        model_id=KCL_VS_SEG_T1_MODEL_ID,
-        version=KCL_VS_SEG_T1_CODE_COMMIT,
-        role='candidate-for-review',
-        task='synthetic test-only vestibular schwannoma candidate mask',
-        anatomy=' cerebellopontine angle / internal auditory canal',
-        modality='MRI',
-        required_sequences=('contrast-enhanced T1',),
-        output_scope='conditional candidate mask',
-        type_scope=TypeOutputScope.NO_PREDICTION,
-        weights=EvidenceState.VERIFIED,
-        code=EvidenceState.VERIFIED,
-        license=EvidenceState.VERIFIED,
-        input_contract=EvidenceState.VERIFIED,
-        task_compatibility=EvidenceState.VERIFIED,
-        patient_validation=EvidenceState.NOT_ESTABLISHED,
-        negative_validation=EvidenceState.NOT_ESTABLISHED,
-        ood_rejection=EvidenceState.NOT_ESTABLISHED,
-        cpu_budget=EvidenceState.PENDING,
-        type_region_binding=EvidenceState.NOT_ESTABLISHED,
-        automatic_execution=False,
-        product_execution=False,
-        source_identity=KCL_VS_SEG_T1_SOURCE_IDENTITY,
-    )
+    """返回真实 VS_SEG_CARD（仅通过 candidate_mask_admission，不获批产品自动执行或瘤种输出）。"""
+    return VS_SEG_CARD
 
 
 def _build_vs_request(series) -> VST1Request:
+    from tumor_model_admission import build_confirmed_vs_t1_request
+
+    manifest_req = build_confirmed_vs_t1_request(series)
+    if manifest_req is not None:
+        return manifest_req
     qualified = qualify_vs_t1_source(series)
     assert qualified.qualified and qualified.source_binding is not None
     evidence = MRISequenceEvidence(
@@ -169,6 +147,7 @@ def _attest(restored, request=None) -> dict:
         KCL_VS_SEG_T1_WEIGHT_DIGEST,
     )
     return {
+        'candidate_origin': 'attested_vs_t1_worker',
         'mask_zyx': restored.mask_zyx,
         'source_binding': restored.source_binding,
         'affine_lps': restored.affine_lps,
@@ -308,14 +287,20 @@ def _write_synthetic_mr_dicom_dir(
 
 def test_result_identities_and_admission_gates() -> None:
     print('\n[1. 三类结果身份严格分离与准入闸门核查]')
-    for real_card in (VS_SEG_CARD, BIOMEDPARSE_CARD):
-        cand_dec = candidate_mask_admission(real_card)
-        prod_dec = product_execution_admission(real_card)
-        type_dec = lesion_type_admission(real_card)
-        check(
-            not cand_dec.admitted and not prod_dec.admitted and not type_dec.admitted,
-            f'{real_card.model_id} 在候选/产品执行/逐病灶类型三道闸门下均保持拒绝',
-        )
+    bm_cand = candidate_mask_admission(BIOMEDPARSE_CARD)
+    bm_prod = product_execution_admission(BIOMEDPARSE_CARD)
+    bm_type = lesion_type_admission(BIOMEDPARSE_CARD)
+    check(
+        not bm_cand.admitted and not bm_prod.admitted and not bm_type.admitted,
+        f'{BIOMEDPARSE_CARD.model_id} 在候选/产品执行/逐病灶类型三道闸门下均保持拒绝',
+    )
+    vs_cand = candidate_mask_admission(VS_SEG_CARD)
+    vs_prod = product_execution_admission(VS_SEG_CARD)
+    vs_type = lesion_type_admission(VS_SEG_CARD)
+    check(
+        vs_cand.admitted and not vs_prod.admitted and not vs_type.admitted,
+        f'{VS_SEG_CARD.model_id} 通过待人工复核候选准入（candidate_mask_admission），但产品执行与逐病灶类型闸门保持拒绝',
+    )
 
     series = _make_synthetic_mr_series(_orientations()['oblique'])
     req = _build_vs_request(series)
@@ -327,8 +312,8 @@ def test_result_identities_and_admission_gates() -> None:
 
     test_card = _admitted_test_vs_card()
     check(
-        candidate_mask_admission(test_card).admitted,
-        '合成候选证据卡通过 candidate_mask_admission',
+        test_card is VS_SEG_CARD and candidate_mask_admission(test_card).admitted,
+        '真实 VS_SEG_CARD 通过 candidate_mask_admission（无需伪造测试准入卡）',
     )
     check(
         not product_execution_admission(test_card).admitted
@@ -582,17 +567,17 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
             viewer.show()
             QApplication.processEvents()
 
-            # 3.1 拒绝未过 candidate_mask_admission 的真实卡片启动 worker
+            # 3.1 拒绝未过 candidate_mask_admission 的真实卡片（BIOMEDPARSE_CARD）启动 worker
             sup_idle = _make_test_supervisor(root / 'sup0', slow_script)
             try:
                 active_src = viewer.study_document.series[viewer.active_series_uid].source
                 req_active = _build_vs_request(active_src)
                 started_unadmitted = viewer.start_candidate_mask_worker(
-                    VS_SEG_CARD, req_active, supervisor=sup_idle
+                    BIOMEDPARSE_CARD, req_active, supervisor=sup_idle
                 )
                 check(
                     not started_unadmitted and 'task_compatibility' in viewer._last_candidate_error,
-                    'start_candidate_mask_worker 拒绝未通过准入的真实 VS_SEG_CARD',
+                    'start_candidate_mask_worker 拒绝未通过 candidate_mask_admission 的真实 BIOMEDPARSE_CARD',
                 )
             finally:
                 sup_idle.shutdown(wait=True)
@@ -1112,7 +1097,7 @@ def _run_end_to_end_product_loop_for_case(
             restored_viewer.close()
             QApplication.processEvents()
 
-            # 8) 在全新会话中通过 load_candidate_mask_artifact 载入已保存的受控候选 .npz
+            # 8) 在全新会话中检验默认 provider 对合成/训练重叠病例拒绝，并校验显式身份参数载入
             fresh_viewer = MedicalViewer(
                 data_dir=str(dicom_dir),
                 project_dir=str(work_root / 'fresh_projects'),
@@ -1121,9 +1106,16 @@ def _run_end_to_end_product_loop_for_case(
             )
             fresh_viewer.show()
             QApplication.processEvents()
+            from tumor_model_admission import default_vs_t1_candidate_identity_provider
+            check(
+                fresh_viewer.candidate_identity_provider is default_vs_t1_candidate_identity_provider
+                and default_vs_t1_candidate_identity_provider(source) is None,
+                f'{label_prefix}: 默认 default_vs_t1_candidate_identity_provider 对未确认或训练集重叠序列拒绝返回身份（返回 None）',
+            )
             ver2, bound2 = fresh_viewer.load_candidate_mask_artifact(
                 bound_artifact_path, test_card, request=req, prepared=prepared
             )
+            bound2_sha = bound2.mask_sha256
             check(
                 isinstance(ver2, str)
                 and ver2.startswith('ai-')
@@ -1144,7 +1136,7 @@ def _run_end_to_end_product_loop_for_case(
                 'refined_voxels': after_erase_count,
                 'project_path': str(project_path),
                 'working_npz_sha256': loaded_working['file_sha256'],
-                'bound_candidate_mask_sha256': bound2.mask_sha256,
+                'bound_candidate_mask_sha256': bound2_sha,
                 'stl_file': stl_files[0].name,
             }
         finally:

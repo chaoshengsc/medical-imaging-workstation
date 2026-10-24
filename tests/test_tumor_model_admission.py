@@ -108,10 +108,11 @@ class TumorModelAdmissionTests(unittest.TestCase):
                 self.assertFalse(card.product_execution)
         self.assertIs(VS_SEG_CARD.weights, EvidenceState.VERIFIED)
         self.assertIs(VS_SEG_CARD.input_contract, EvidenceState.VERIFIED)
+        self.assertIs(VS_SEG_CARD.task_compatibility, EvidenceState.VERIFIED)
         denied = product_execution_admission(VS_SEG_CARD)
         self.assertNotIn('input_contract', denied.failed_gates)
+        self.assertNotIn('task_compatibility', denied.failed_gates)
         self.assertIn('cpu_budget', denied.failed_gates)
-        self.assertIn('task_compatibility', denied.failed_gates)
         self.assertIn('patient_validation', denied.failed_gates)
         self.assertEqual(BIOMEDPARSE_CARD.task_compatibility,
                          EvidenceState.NOT_ESTABLISHED)

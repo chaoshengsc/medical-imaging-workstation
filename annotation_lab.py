@@ -91,6 +91,7 @@ from tumor_model_admission import (
     CandidateAdmissionError,
     admit_vs_t1_execution,
     candidate_mask_admission,
+    default_vs_t1_candidate_identity_provider,
     product_execution_admission,
     qualify_bound_candidate_mask,
 )
@@ -850,7 +851,9 @@ class AnnotationMixin:
         """界面入口：选择候选产物 (.npz) 并以只读图层接入；缺模型卡/请求身份依据时明确拒绝。
 
         身份依据由 ``candidate_identity_provider(source) -> (card, request)`` 提供，
-        默认未配置：此时不会用默认值补成“已验证”，而是拒绝并说明缺口。
+        默认绑定 ``default_vs_t1_candidate_identity_provider``（仅对已在受控来源清单中
+        确认 ceT1 序列证据的序列返回真实 ``(VS_SEG_CARD, VST1Request)``；未确认序列返回
+        ``None``，绝不按默认值补成“已验证”）。
         """
         e = self.is_english
         title = 'Load candidate segmentation' if e else '载入候选分割结果'
@@ -1957,6 +1960,7 @@ class AnnotationMixin:
         self._candidate_generation = 0
         self._last_candidate_error = ''
         self._last_candidate_version = None
+        self.candidate_identity_provider = default_vs_t1_candidate_identity_provider
         self._autosave_idle = QTimer(self); self._autosave_idle.setSingleShot(True)
         self._autosave_idle.setInterval(2000)
         self._autosave_max = QTimer(self); self._autosave_max.setSingleShot(True)

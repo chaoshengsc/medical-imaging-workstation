@@ -572,6 +572,7 @@ def attested_candidate_record(staged, restored):
     if any(not isinstance(issued.get(name), str) or not issued.get(name) for name in needed):
         raise VSWorkerProtocolError(("issued_identity_missing",))
     return {
+        "candidate_origin": "attested_vs_t1_worker",
         "mask_zyx": restored.mask_zyx,
         "source_binding": restored.source_binding,
         "affine_lps": restored.affine_lps,
@@ -589,7 +590,7 @@ def attested_candidate_record(staged, restored):
 
 _CANDIDATE_ARTIFACT_SCHEMA = "bound-lesion-candidate-v1"
 _CANDIDATE_ARTIFACT_FIELDS = frozenset({
-    "schema", "result_identity", "requires_review", "auto_adopted",
+    "schema", "result_identity", "candidate_origin", "requires_review", "auto_adopted",
     "model_id", "model_version", "weights_sha256", "task_variant",
     "source_binding", "source_binding_dict", "geometry_binding", "affine_lps",
     "request_digest", "dicom_rescale_digest", "preprocess_digest",
@@ -615,9 +616,17 @@ def save_bound_candidate_npz(path, bound_candidate):
     if actual_mask_sha != bound_candidate.mask_sha256:
         raise CandidateAdmissionError(("mask_sha256",))
 
+    cand_origin = (
+        bound_candidate.provenance.get("candidate_origin")
+        if isinstance(bound_candidate.provenance, dict) else None
+    )
+    if cand_origin not in ("attested_vs_t1_worker", "candidate-model"):
+        raise CandidateAdmissionError(("non_worker_candidate_origin",))
+
     metadata = {
         "schema": _CANDIDATE_ARTIFACT_SCHEMA,
         "result_identity": RESULT_IDENTITY_LESION_CANDIDATE_MASK,
+        "candidate_origin": cand_origin,
         "requires_review": True,
         "auto_adopted": False,
         "model_id": bound_candidate.model_id,
@@ -720,6 +729,15 @@ def load_bound_candidate_npz(
             metadata = _strict_json_loads(raw_meta)
             if not isinstance(metadata, dict):
                 raise CandidateAdmissionError(("candidate_artifact_schema",))
+            for origin_key in ("source", "origin"):
+                if origin_key in metadata:
+                    val = str(metadata.get(origin_key) or "").strip().lower()
+                    if val not in ("attested_vs_t1_worker", "candidate-model"):
+                        raise CandidateAdmissionError(("non_worker_candidate_origin",))
+            if "source_binding" in metadata:
+                raw_origin = metadata.get("candidate_origin")
+                if not isinstance(raw_origin, str) or raw_origin not in ("attested_vs_t1_worker", "candidate-model"):
+                    raise CandidateAdmissionError(("non_worker_candidate_origin",))
             for bad_key in ("case_id", "patient_id", "nifti_path", "tumor_type",
                             "study_signal", "prompt_name", "target_name"):
                 if bad_key in metadata and "source_binding" not in metadata:
