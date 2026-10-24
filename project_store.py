@@ -58,6 +58,24 @@ class SaveReceipt:
     saved_at: str
 
 
+@dataclass(frozen=True)
+class WorkingMaskExportReceipt:
+    path: str
+    exported_at: str
+    study_uid: str
+    series_uid: str
+    document_id: str
+    revision: int
+    layer_id: str
+    kind: str
+    lesion_id: str | None
+    shape: tuple[int, int, int]
+    mask_sha256: str
+    file_sha256: str
+    voxel_count: int
+    labels_present: tuple[int, ...]
+
+
 def _json_bytes(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True,
                       separators=(',', ':')).encode('utf-8')
@@ -700,3 +718,254 @@ def load_project_snapshot(path, *, limits=None, recover_history=False):
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError,
             zipfile.BadZipFile, EOFError, zlib.error) as exc:
         raise ProjectError(f'Project could not be completely restored: {exc}') from exc
+
+
+_WORKING_MASK_SCHEMA = 'miw-working-mask-v1'
+_WORKING_MASK_FIELDS = {
+    'schema', 'exported_at', 'study_uid', 'series_uid', 'document_id', 'revision',
+    'layer_id', 'kind', 'lesion_id', 'readonly', 'array_order', 'dtype', 'shape',
+    'mask_sha256', 'voxel_count', 'labels_present', 'provenance',
+    'source_binding', 'geometry_binding',
+}
+
+
+def export_working_mask_npz(document, series_uid, path, *, layer_id=None, limits=None):
+    """导出指定或当前工作图层为独立单文件 .npz（含来源网格与可选几何绑定，不含 pickle）。"""
+    path = os.path.abspath(os.fspath(path))
+    limits = limits or ProjectLimits()
+    if not path.endswith('.npz'):
+        raise ProjectError('Working mask filename must end in .npz')
+    if document is None or not isinstance(document.study_uid, str) or not document.study_uid:
+        raise ProjectError('Working mask export requires a bound Study')
+    record = document.series.get(series_uid)
+    if record is None or record.source is None or not record.source_binding:
+        raise ProjectError('Working mask export requires a connected, source-bound series')
+    if (record.source_binding != record.source.source_binding
+            or record.geometry_binding != record.source.geometry_binding):
+        raise ProjectError('Connected source identity or geometry does not match the series binding')
+    target_layer_id = layer_id if layer_id is not None else record.active_layer_id
+    layer = record.layers.get(target_layer_id)
+    if layer is None:
+        raise ProjectError('Selected annotation layer is unavailable')
+    if layer.readonly:
+        raise ProjectError('Original AI layer is read-only; switch to or adopt a working layer before exporting')
+    if (type(layer.readonly) is not bool or not isinstance(layer.layer_id, str) or not layer.layer_id
+            or layer.kind not in ('organ', 'lesion') or not isinstance(layer.provenance, dict)
+            or (layer.kind == 'lesion' and (not isinstance(layer.lesion_id, str) or not layer.lesion_id))):
+        raise ProjectError('Invalid working layer metadata')
+    shape = _validate_binding(record.source_binding, record.geometry_binding,
+                              document.study_uid, series_uid, limits)
+    mask = layer.mask
+    if (not isinstance(mask, np.ndarray) or mask.dtype != np.uint8 or mask.shape != shape):
+        raise ProjectError('Working mask must be a 3-D uint8 array on the bound source grid')
+    mask_contig = np.ascontiguousarray(mask, dtype=np.uint8)
+    if mask_contig.nbytes + 8192 > limits.max_member_bytes or mask_contig.size > limits.max_voxels:
+        raise ProjectError('Working mask exceeds export capacity limits')
+    mask_sha256 = _hash(memoryview(mask_contig).tobytes())
+    voxel_count = int(np.count_nonzero(mask_contig))
+    labels_present = [int(v) for v in np.unique(mask_contig) if int(v) != 0]
+    exported_at = datetime.now(timezone.utc).isoformat()
+    metadata = {
+        'schema': _WORKING_MASK_SCHEMA,
+        'exported_at': exported_at,
+        'study_uid': document.study_uid,
+        'series_uid': series_uid,
+        'document_id': str(document.document_id),
+        'revision': int(document.revision),
+        'layer_id': layer.layer_id,
+        'kind': layer.kind,
+        'lesion_id': layer.lesion_id,
+        'readonly': False,
+        'array_order': 'zyx',
+        'dtype': 'uint8',
+        'shape': [int(s) for s in shape],
+        'mask_sha256': mask_sha256,
+        'voxel_count': voxel_count,
+        'labels_present': labels_present,
+        'provenance': deepcopy(layer.provenance),
+        'source_binding': deepcopy(record.source_binding),
+        'geometry_binding': deepcopy(record.geometry_binding),
+    }
+    metadata_bytes = _json_bytes(metadata)
+    if not metadata_bytes or len(metadata_bytes) > limits.max_metadata_bytes:
+        raise ProjectError('Working mask metadata exceeds export capacity limit')
+    metadata_arr = np.frombuffer(metadata_bytes, dtype=np.uint8)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix='.miwmask-', suffix='.tmp', dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, 'w+b') as output:
+            np.savez_compressed(output, mask=mask_contig, metadata_json=metadata_arr)
+            output.flush()
+            os.fsync(output.fileno())
+        load_working_mask_npz(temporary, limits=limits)
+        digest = hashlib.sha256()
+        with open(temporary, 'rb') as stream:
+            while block := stream.read(1024**2):
+                digest.update(block)
+        file_sha256 = digest.hexdigest()
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return WorkingMaskExportReceipt(
+        path=path,
+        exported_at=exported_at,
+        study_uid=document.study_uid,
+        series_uid=series_uid,
+        document_id=str(document.document_id),
+        revision=int(document.revision),
+        layer_id=layer.layer_id,
+        kind=layer.kind,
+        lesion_id=layer.lesion_id,
+        shape=shape,
+        mask_sha256=mask_sha256,
+        file_sha256=file_sha256,
+        voxel_count=voxel_count,
+        labels_present=tuple(labels_present),
+    )
+
+
+def load_working_mask_npz(path, *, limits=None):
+    """安全读取并校验独立工作图层 .npz（强制 allow_pickle=False 与头部/摘要边界）。"""
+    path = os.path.abspath(os.fspath(path))
+    limits = limits or ProjectLimits()
+    try:
+        digest = hashlib.sha256()
+        with open(path, 'rb') as stream:
+            while block := stream.read(1024**2):
+                digest.update(block)
+        file_sha256 = digest.hexdigest()
+        with zipfile.ZipFile(path) as package:
+            members = _archive_members(package, limits)
+            if members != {'mask.npy', 'metadata_json.npy'}:
+                raise ProjectError('Working mask NPZ must contain exactly mask.npy and metadata_json.npy')
+            meta_info = package.getinfo('metadata_json.npy')
+            if meta_info.file_size > limits.max_metadata_bytes + 8192:
+                raise ProjectError('Working mask metadata NPY exceeds limit')
+            with package.open(meta_info) as meta_stream:
+                version = np.lib.format.read_magic(meta_stream)
+                if version not in ((1, 0), (2, 0)):
+                    raise ProjectError('Unsupported metadata NPY header version')
+                reader = (np.lib.format.read_array_header_1_0 if version == (1, 0)
+                          else np.lib.format.read_array_header_2_0)
+                meta_shape, meta_fortran, meta_dtype = reader(meta_stream, max_header_size=8192)
+                if (len(meta_shape) != 1 or meta_shape[0] <= 0
+                        or meta_shape[0] > limits.max_metadata_bytes
+                        or meta_fortran or meta_dtype != np.uint8):
+                    raise ProjectError('Working mask metadata must be 1-D C-order uint8 UTF-8 bytes')
+                raw_meta = meta_stream.read(meta_shape[0] + 1)
+                if len(raw_meta) != meta_shape[0]:
+                    raise ProjectError('Truncated or oversized metadata NPY payload')
+            metadata = _read_json(raw_meta.decode('utf-8'))
+            if not isinstance(metadata, dict) or set(metadata) != _WORKING_MASK_FIELDS:
+                raise ProjectError('Invalid working mask metadata fields')
+            if (metadata['schema'] != _WORKING_MASK_SCHEMA
+                    or type(metadata['readonly']) is not bool or metadata['readonly'] is not False
+                    or metadata['array_order'] != 'zyx' or metadata['dtype'] != 'uint8'
+                    or not isinstance(metadata['study_uid'], str) or not metadata['study_uid']
+                    or not isinstance(metadata['series_uid'], str) or not metadata['series_uid']
+                    or not isinstance(metadata['document_id'], str) or not metadata['document_id']
+                    or type(metadata['revision']) is not int or metadata['revision'] < 0
+                    or not isinstance(metadata['layer_id'], str) or not metadata['layer_id']
+                    or metadata['kind'] not in ('organ', 'lesion')
+                    or (metadata['kind'] == 'lesion'
+                        and (not isinstance(metadata['lesion_id'], str) or not metadata['lesion_id']))
+                    or (metadata['kind'] == 'organ'
+                        and metadata['lesion_id'] is not None
+                        and (not isinstance(metadata['lesion_id'], str) or not metadata['lesion_id']))
+                    or not isinstance(metadata['provenance'], dict)
+                    or not _valid_hash(metadata['mask_sha256'])):
+                raise ProjectError('Invalid working mask metadata contract')
+            datetime.fromisoformat(metadata['exported_at'])
+            shape = _validate_binding(metadata['source_binding'], metadata['geometry_binding'],
+                                      metadata['study_uid'], metadata['series_uid'], limits)
+            declared_shape = metadata['shape']
+            if (not isinstance(declared_shape, list) or len(declared_shape) != 3
+                    or any(type(s) is not int or s <= 0 for s in declared_shape)
+                    or tuple(declared_shape) != shape):
+                raise ProjectError('Working mask shape does not match its source binding')
+            mask = _read_array(package, 'mask', shape, limits)
+        with np.load(path, allow_pickle=False) as verified_npz:
+            if set(verified_npz.files) != {'mask', 'metadata_json'}:
+                raise ProjectError('NPZ archive keys mismatch')
+            np_mask = verified_npz['mask']
+            if np_mask.dtype != np.uint8 or np_mask.shape != shape or not np.array_equal(np_mask, mask):
+                raise ProjectError('NPZ mask payload failed allow_pickle=False verification')
+        actual_sha256 = _hash(memoryview(mask).tobytes())
+        if actual_sha256 != metadata['mask_sha256']:
+            raise ProjectError('Working mask SHA-256 digest mismatch')
+        actual_voxels = int(np.count_nonzero(mask))
+        if type(metadata['voxel_count']) is not int or metadata['voxel_count'] != actual_voxels:
+            raise ProjectError('Working mask voxel_count does not match array contents')
+        actual_labels = [int(v) for v in np.unique(mask) if int(v) != 0]
+        labels_present = metadata['labels_present']
+        if (not isinstance(labels_present, list)
+                or any(type(v) is not int or not 1 <= v <= 255 for v in labels_present)
+                or labels_present != actual_labels):
+            raise ProjectError('Working mask labels_present does not match array contents')
+        return {'mask': mask, 'metadata': metadata, 'file_sha256': file_sha256}
+    except ProjectError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError,
+            UnicodeDecodeError, zipfile.BadZipFile, EOFError, zlib.error) as exc:
+        raise ProjectError(f'Working mask NPZ could not be safely loaded: {exc}') from exc
+
+
+def import_working_mask_npz(document, series_uid, path, *, layer_id=None, cursor=None,
+                            view_plane=None, limits=None):
+    """校验独立工作图层 .npz 并在匹配当前已连接来源时作为可撤销操作导入工作图层。"""
+    if document is None or not isinstance(document.study_uid, str) or not document.study_uid:
+        raise ProjectError('Working mask import requires a bound Study')
+    record = document.series.get(series_uid)
+    if record is None or record.source is None or not record.source_binding:
+        raise ProjectError('Source series must be connected and verified before importing a working mask')
+    if (record.source_binding != record.source.source_binding
+            or record.geometry_binding != record.source.geometry_binding):
+        raise ProjectError('Connected source identity or geometry is not verified')
+    target_layer_id = layer_id if layer_id is not None else record.active_layer_id
+    target_layer = record.layers.get(target_layer_id)
+    if target_layer is None or target_layer.readonly:
+        raise ProjectError('Import target must be an editable working layer, not a read-only AI layer')
+    loaded = load_working_mask_npz(path, limits=limits)
+    mask = loaded['mask']
+    meta = loaded['metadata']
+    if meta['study_uid'] != document.study_uid or meta['series_uid'] != series_uid:
+        raise ProjectError('Working mask belongs to a different Study or SeriesInstanceUID')
+    if meta['source_binding'] != record.source_binding:
+        raise ProjectError('Working mask source pixel/UID binding does not match the connected series')
+    if meta['geometry_binding'] != record.geometry_binding:
+        raise ProjectError('Working mask patient-space geometry binding does not match the connected series')
+    if tuple(mask.shape) != tuple(record.working_mask.shape):
+        raise ProjectError('Working mask shape does not match the connected series grid')
+    if meta['kind'] != target_layer.kind:
+        raise ProjectError(
+            f"Working mask kind ({meta['kind']}) does not match the selected working layer ({target_layer.kind})"
+        )
+    imported_at = datetime.now(timezone.utc).isoformat()
+    new_provenance = {
+        'origin': 'imported-working-mask',
+        'modified': True,
+        'import_sha256': loaded['file_sha256'],
+        'mask_sha256': meta['mask_sha256'],
+        'imported_at': imported_at,
+        'exported_at': meta['exported_at'],
+        'exported_document_id': meta['document_id'],
+        'exported_revision': meta['revision'],
+        'exported_layer_id': meta['layer_id'],
+        'exported_lesion_id': meta['lesion_id'],
+    }
+    ai_version = meta['provenance'].get('ai_version')
+    if isinstance(ai_version, str) and ai_version in record.layers and record.layers[ai_version].readonly:
+        if record.layers[ai_version].kind == target_layer.kind:
+            new_provenance['ai_version'] = ai_version
+    command = document.replace_mask(
+        series_uid,
+        mask,
+        None,
+        layer_id=target_layer_id,
+        cursor=cursor,
+        view_plane=view_plane,
+        description='Import working mask NPZ',
+        provenance=new_provenance,
+    )
+    return loaded, command

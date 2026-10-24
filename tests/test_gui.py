@@ -10406,6 +10406,118 @@ def test_viewer_recent_session_restore(app):
                 app.processEvents()
 
 
+def test_viewer_working_mask_npz_export(app):
+    import tempfile
+    from pathlib import Path
+    from unittest.mock import patch
+
+    from project_store import (
+        ProjectError,
+        _json_bytes,
+        export_working_mask_npz,
+        load_working_mask_npz,
+    )
+
+    print('[独立工作蒙版 NPZ：导出、安全重读与反例拦截]')
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        source_dir = root / 'source'; source_dir.mkdir(); _project_document_fixture(str(source_dir))
+        export_dir = root / 'exports'; export_dir.mkdir()
+        v = m.MedicalViewer(project_dir=str(root / 'projects'), autosave=False, restore_recent=False)
+        v.export_dir = str(export_dir)
+        v._kickoff_ai = lambda: None
+        try:
+            v.load_data(str(source_dir)); app.processEvents()
+            doc = v.study_document
+            sid = v.active_series_uid
+            record = doc.series[sid]
+
+            # 1) 空工作蒙版与多值/病灶工作蒙版导出及安全重读
+            empty_npz = export_dir / 'empty_organs.npz'
+            check(v.btn_export_mask.isEnabled() and v.export_working_mask(str(empty_npz))
+                  and empty_npz.is_file(),
+                  '有效空工作图层支持独立 .npz 导出')
+            loaded_empty = load_working_mask_npz(empty_npz)
+            check(loaded_empty['metadata']['voxel_count'] == 0
+                  and loaded_empty['metadata']['labels_present'] == []
+                  and loaded_empty['metadata']['source_binding'] == record.source_binding,
+                  '空工作蒙版 .npz 包含完整来源身份与几何绑定且 allow_pickle=False 校验通过')
+
+            v.cb_layers.setCurrentIndex(v.cb_layers.findData('working-manual')); app.processEvents()
+            doc.edit_mask(sid, [2, 11, 23], 255, layer_id='working-manual', cursor=(1, 1, 1))
+            v._sync_committed_edit()
+            expected_mask = v.volume_mask.copy()
+            lesion_npz = export_dir / 'working_manual.npz'
+            check(v.export_working_mask(str(lesion_npz)) and lesion_npz.is_file(),
+                  '当前病灶工作图层成功导出为独立 .npz')
+
+            # 清空后重读并验证 Ctrl+Z 撤销
+            with patch.object(QMessageBox, 'question', return_value=QMessageBox.Yes):
+                v.clear_mask_and_annotations(); app.processEvents()
+            check(not v.volume_mask.any(), '清空后当前工作蒙版全零')
+            check(v.import_working_mask(str(lesion_npz))
+                  and np.array_equal(v.volume_mask, expected_mask)
+                  and record.layers['working-manual'].provenance.get('origin') == 'imported-working-mask',
+                  '重读独立 .npz 精确恢复工作蒙版并更新 provenance')
+            v._undo_mask_edit(); app.processEvents()
+            check(not v.volume_mask.any(), '导入独立工作蒙版进入 Undo 历史，Ctrl+Z 可撤回')
+            v._undo_mask_edit(); app.processEvents()
+            check(np.array_equal(v.volume_mask, expected_mask), '再次 Undo 恢复清空前的绘制体素')
+
+            # 2) 只读原始 AI 图层严禁静默回退导出或导入
+            ai_mask = np.zeros_like(v.volume_mask); ai_mask.flat[4] = 3
+            ai_ver = doc.add_ai_result(sid, ai_mask, None, {'origin': 'runtime-ai', 'engine': 'test'})
+            v._refresh_layer_controls()
+            v.cb_layers.setCurrentIndex(v.cb_layers.findData(ai_ver)); app.processEvents()
+            readonly_target = export_dir / 'readonly_should_fail.npz'
+            check(not v.btn_export_mask.isEnabled() and not v.btn_import_mask.isEnabled()
+                  and not v.export_working_mask(str(readonly_target))
+                  and not readonly_target.exists()
+                  and not v.import_working_mask(str(lesion_npz)),
+                  '只读原始 AI 图层视图禁用并拒绝导出/导入，绝不静默导出其他工作图层')
+            v.cb_layers.setCurrentIndex(v.cb_layers.findData('working-manual')); app.processEvents()
+
+            # 3) 写入失败保持已有文件完好，恶意 pickle/篡改摘要被拒绝
+            original_bytes = lesion_npz.read_bytes()
+            with patch('project_store.os.replace', side_effect=OSError('simulated replace error')):
+                check(not v.export_working_mask(str(lesion_npz))
+                      and lesion_npz.read_bytes() == original_bytes,
+                      '导出中途失败采用临时文件原子替换，绝不破坏已有同名 .npz')
+
+            bad_pickle = export_dir / 'bad_pickle.npz'
+            good_meta = load_working_mask_npz(lesion_npz)['metadata']
+            np.savez_compressed(
+                bad_pickle,
+                mask=np.empty(expected_mask.shape, dtype=object),
+                metadata_json=np.frombuffer(_json_bytes(good_meta), dtype=np.uint8),
+            )
+            rejected_pickle = False
+            try:
+                load_working_mask_npz(bad_pickle)
+            except ProjectError:
+                rejected_pickle = True
+            check(rejected_pickle and not v.import_working_mask(str(bad_pickle)),
+                  '含 object/pickle 载荷的 .npz 被安全拒绝且不污染当前工作层')
+
+            # 4) 缺少 patient-space affine 但来源绑定有效的序列正常导出/重读，不伪造 affine
+            no_affine_mask = export_dir / 'no_affine.npz'
+            saved_geom = record.geometry_binding
+            saved_src_affine = record.source.affine
+            try:
+                object.__setattr__(record.source, 'affine', None)
+                record.geometry_binding = None
+                export_working_mask_npz(doc, sid, no_affine_mask, layer_id='working-manual')
+                loaded_na = load_working_mask_npz(no_affine_mask)
+                check(loaded_na['metadata']['geometry_binding'] is None
+                      and loaded_na['metadata']['source_binding'] == record.source_binding,
+                      '无 affine 的来源绑定序列正常导出重读且不伪造 patient-space 几何')
+            finally:
+                object.__setattr__(record.source, 'affine', saved_src_affine)
+                record.geometry_binding = saved_geom
+        finally:
+            v._autosave_enabled = False; v.close(); app.processEvents()
+
+
 def test_series_metadata_link():
     import tempfile
     from copy import deepcopy
@@ -10992,6 +11104,7 @@ def main_run():
     test_registration_storage_and_history()
     test_series_rigid_registration()
     test_series_metadata_link()
+    test_viewer_working_mask_npz_export(app)
     test_viewer_recent_session_restore(app)
     test_viewer_save_directory_collision(app)
     test_viewer_partial_project_preservation(app)

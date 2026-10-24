@@ -279,6 +279,8 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
             (self.btn_model_card, "Model Card: Provenance && Limits", "模型说明卡：出处与适用边界"),
             (self.btn_adopt_ai, "Use this AI version as working result", "采用此 AI 版本为工作结果"),
             (self.btn_new_lesion, "New lesion layer", "新建病灶图层"),
+            (self.btn_export_mask, "Export Working Mask (.npz)", "导出工作蒙版 (.npz)"),
+            (self.btn_import_mask, "Import Working Mask (.npz)", "导入工作蒙版 (.npz)"),
             (self.btn_undo, "Undo last operation (Ctrl+Z)", "撤销上一步 (Ctrl+Z)"),
             (self.btn_phantom, "Load Shepp-Logan Phantom", "载入 Shepp-Logan 模体"),
             # 英文原作 "Clear Mask" 漏了标注这一半，与中文不对等；此按钮两者都清，补齐
@@ -673,6 +675,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         clinical = not self.recon_mode_active
         independent = clinical and not self.compare_mode_active
         self._refresh_clear_target()
+        self._refresh_mask_io_controls()
         self.btn_clear_anno.setEnabled(loaded and independent and source_bound and self._display_layer_id is None)
         self.btn_cine.setEnabled(loaded and clinical and self.volume_hu.shape[0] > 1)
         self.cb_cine_speed.setEnabled(self.btn_cine.isEnabled())

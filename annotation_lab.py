@@ -79,6 +79,8 @@ from project_store import (
     HistoryRecoveryRequired,
     ProjectError,
     capture_project_snapshot,
+    export_working_mask_npz,
+    import_working_mask_npz,
     load_project_snapshot,
     save_project_snapshot,
 )
@@ -469,6 +471,8 @@ class AnnotationMixin:
             if layer.readonly:
                 status = ('Read-only AI view. The Results tab uses the working layer.' if e else
                           '画面为只读原始 AI；结果页统计当前工作图层。')
+            elif layer.provenance.get('origin') == 'imported-working-mask':
+                status = 'Imported working mask (.npz)' if e else '已导入独立工作蒙版 (.npz)'
             elif layer.provenance.get('modified'):
                 status = 'Manually revised' if e else '已人工修订'
             elif layer.provenance.get('origin') == 'legacy-unknown':
@@ -486,9 +490,196 @@ class AnnotationMixin:
         self.btn_new_lesion.setEnabled(record is not None and record.source_binding is not None)
         self.btn_undo.setText('Undo last operation (Ctrl+Z)' if e else '撤销上一步 (Ctrl+Z)')
         self.btn_undo.setEnabled(doc is not None and bool(len(doc.history)))
+        self._refresh_mask_io_controls()
         self._refresh_linked_lesion_controls()
         self._refresh_result_source()
         self._refresh_clear_target()
+
+    def _refresh_mask_io_controls(self):
+        if not hasattr(self, 'btn_export_mask') or not hasattr(self, 'btn_import_mask'):
+            return
+        e = self.is_english
+        self.btn_export_mask.setText('Export Working Mask (.npz)' if e else '导出工作蒙版 (.npz)')
+        self.btn_import_mask.setText('Import Working Mask (.npz)' if e else '导入工作蒙版 (.npz)')
+        doc = self.study_document
+        record = doc.series.get(self.active_series_uid) if doc is not None else None
+        selected = (self._display_layer_id or record.active_layer_id) if record is not None else None
+        layer = record.layers.get(selected) if record is not None and selected is not None else None
+        clinical = not self.recon_mode_active and not self.compare_mode_active
+        connected = (record is not None and record.source is not None
+                     and record.source_binding is not None
+                     and record.source_binding == record.source.source_binding
+                     and record.geometry_binding == record.source.geometry_binding)
+        editable_layer = (layer is not None and not layer.readonly and self._display_layer_id is None)
+        enabled = bool(clinical and connected and editable_layer)
+        self.btn_export_mask.setEnabled(enabled)
+        self.btn_import_mask.setEnabled(enabled)
+        if not clinical:
+            reason = ('Switch to single-series Clinical Mode to export or import a working mask.'
+                      if e else '请切回单序列临床阅片模式后再导出或导入工作蒙版。')
+            self.btn_export_mask.setToolTip(reason)
+            self.btn_import_mask.setToolTip(reason)
+        elif not connected:
+            reason = ('Connect a verified DICOM source series first.'
+                      if e else '请先连接并验证对应的原始 DICOM 序列。')
+            self.btn_export_mask.setToolTip(reason)
+            self.btn_import_mask.setToolTip(reason)
+        elif not editable_layer:
+            reason = ('Current view is a read-only original AI layer. Switch to or adopt a working layer first.'
+                      if e else '当前正在查看只读原始 AI 图层；请先切换到工作图层或采用该版本后再导出/导入。')
+            self.btn_export_mask.setToolTip(reason)
+            self.btn_import_mask.setToolTip(reason)
+        else:
+            self.btn_export_mask.setToolTip(
+                'Export the selected working layer as a standalone .npz (zyx uint8 mask + source/geometry binding, no pickle).'
+                if e else
+                '将当前选中的工作图层导出为独立单文件 .npz（含 zyx uint8 蒙版与来源/几何绑定，不含 pickle）。')
+            self.btn_import_mask.setToolTip(
+                'Validate and import a standalone .npz working mask into the selected working layer (Ctrl+Z undoable).'
+                if e else
+                '校验并将独立 .npz 工作蒙版导入当前工作图层（支持 Ctrl+Z 撤销）。')
+
+    def export_working_mask(self, path=None):
+        """将当前选中的工作图层导出为独立单文件 .npz；提示完整路径与格式契约。"""
+        e = self.is_english
+        doc = self.study_document
+        record = doc.series.get(self.active_series_uid) if doc is not None else None
+        if self.recon_mode_active or self.compare_mode_active:
+            QMessageBox.information(
+                self, 'Working mask export' if e else '导出工作蒙版',
+                'Switch to single-series Clinical Mode before exporting a working mask.'
+                if e else '请先切回单序列临床阅片模式，再导出工作蒙版。')
+            return False
+        if record is None or record.source is None or not record.source_binding:
+            QMessageBox.information(
+                self, 'Working mask export' if e else '导出工作蒙版',
+                'A connected, source-bound DICOM series is required to export a working mask.'
+                if e else '导出工作蒙版需要已连接且具备来源身份绑定的 DICOM 序列。')
+            return False
+        if self._display_layer_id is not None or record.layers[record.active_layer_id].readonly:
+            QMessageBox.information(
+                self, 'Read-only AI view' if e else '只读原始 AI 图层',
+                'You are viewing a read-only original AI layer. Switch to a working layer or adopt this AI version first; the workstation will not silently export another layer.'
+                if e else '当前显示的是只读原始 AI 图层。请先切换到工作图层或采用该 AI 版本；系统不会替您静默导出其他图层。')
+            return False
+        self._remember_active_series()
+        layer = record.layers[record.active_layer_id]
+        if not path:
+            ed = getattr(self, 'export_dir',
+                         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions'))
+            os.makedirs(ed, exist_ok=True)
+            tag = self._export_tag() if self.anonymize else self._safe_name(
+                str(getattr(self.dicom_datasets[0], 'PatientID', 'Unknown')))
+            layer_tag = self._safe_name(
+                f'lesion_{layer.lesion_id[:8]}' if layer.kind == 'lesion' and layer.lesion_id
+                else layer.layer_id)
+            default_path = self._unique_export_path(ed, f'{tag}_{layer_tag}_mask.npz')
+            path, _ = QFileDialog.getSaveFileName(
+                self,
+                'Export Working Mask (.npz)' if e else '导出工作蒙版 (.npz)',
+                default_path,
+                'NumPy Compressed Working Mask (*.npz)',
+            )
+        if not path:
+            return False
+        if not str(path).endswith('.npz'):
+            path = f'{path}.npz'
+        try:
+            receipt = export_working_mask_npz(
+                doc, self.active_series_uid, path, layer_id=layer.layer_id)
+        except (ProjectError, OSError, ValueError, TypeError) as exc:
+            e = self.is_english
+            QMessageBox.warning(
+                self, 'Export Failed' if e else '导出失败', str(exc))
+            return False
+        geom_note = ('patient-space affine bound' if record.geometry_binding is not None
+                     else 'source-grid bound only (no affine)') if e else (
+                     '已绑定患者空间几何 (affine)' if record.geometry_binding is not None
+                     else '仅来源体素网格绑定（无患者空间 affine）')
+        e = self.is_english
+        QMessageBox.information(
+            self,
+            'Working Mask Exported' if e else '工作蒙版已导出',
+            (f'Path: {receipt.path}\n'
+             f'Format: Standalone NPZ (mask.npy + metadata_json.npy, allow_pickle=False)\n'
+             f'Grid: zyx uint8 {list(receipt.shape)} · {geom_note}\n'
+             f'Layer: {receipt.layer_id} · Non-zero voxels: {receipt.voxel_count}')
+            if e else
+            (f'保存路径：{receipt.path}\n'
+             f'文件格式：独立单文件 NPZ（mask.npy + metadata_json.npy，allow_pickle=False）\n'
+             f'体素网格：zyx uint8 {list(receipt.shape)} · {geom_note}\n'
+             f'导出图层：{receipt.layer_id} · 非零体素数：{receipt.voxel_count}'),
+        )
+        return True
+
+    def import_working_mask(self, path=None):
+        """校验并重读独立单文件 .npz 到当前选中的工作图层（支持 Ctrl+Z 撤销）。"""
+        e = self.is_english
+        doc = self.study_document
+        record = doc.series.get(self.active_series_uid) if doc is not None else None
+        if self.recon_mode_active or self.compare_mode_active:
+            QMessageBox.information(
+                self, 'Working mask import' if e else '导入工作蒙版',
+                'Switch to single-series Clinical Mode before importing a working mask.'
+                if e else '请先切回单序列临床阅片模式，再导入工作蒙版。')
+            return False
+        if record is None or record.source is None or not record.source_binding:
+            QMessageBox.information(
+                self, 'Working mask import' if e else '导入工作蒙版',
+                'Connect and verify the matching DICOM source series before importing a working mask.'
+                if e else '请先连接并验证匹配的原始 DICOM 序列，再导入工作蒙版。')
+            return False
+        if self._display_layer_id is not None or record.layers[record.active_layer_id].readonly:
+            QMessageBox.information(
+                self, 'Read-only AI view' if e else '只读原始 AI 图层',
+                'You are viewing a read-only original AI layer. Switch to a working layer first before importing a mask.'
+                if e else '当前处于只读原始 AI 图层视图。请先切换到可编辑的工作图层，再导入工作蒙版。')
+            return False
+        if not path:
+            ed = getattr(self, 'export_dir',
+                         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions'))
+            start_dir = ed if os.path.isdir(ed) else self._project_root()
+            path, _ = QFileDialog.getOpenFileName(
+                self,
+                'Import Working Mask (.npz)' if e else '导入工作蒙版 (.npz)',
+                start_dir,
+                'NumPy Compressed Working Mask (*.npz)',
+            )
+        if not path:
+            return False
+        self._cancel_view_interactions()
+        self._remember_active_series()
+        try:
+            loaded, command = import_working_mask_npz(
+                doc,
+                self.active_series_uid,
+                path,
+                layer_id=record.active_layer_id,
+                cursor=tuple(self.current_3d_pos),
+                view_plane=self.views[1]['plane'],
+            )
+        except (ProjectError, OSError, ValueError, TypeError) as exc:
+            e = self.is_english
+            QMessageBox.warning(
+                self, 'Import Failed' if e else '导入失败', str(exc))
+            return False
+        self._stop_ai_for_manual_edit()
+        self._mask_cache_clear_requested = False
+        self._sync_committed_edit()
+        meta = loaded['metadata']
+        e = self.is_english
+        QMessageBox.information(
+            self,
+            'Working Mask Imported' if e else '工作蒙版已导入',
+            (f'Loaded: {os.path.abspath(path)}\n'
+             f'Target layer: {record.active_layer_id} ({meta["kind"]})\n'
+             f'Grid: zyx uint8 {meta["shape"]} · Non-zero voxels: {meta["voxel_count"]}')
+            if e else
+            (f'已载入：{os.path.abspath(path)}\n'
+             f'目标图层：{record.active_layer_id} ({meta["kind"]})\n'
+             f'体素网格：zyx uint8 {meta["shape"]} · 非零体素数：{meta["voxel_count"]}'),
+        )
+        return True
 
     def _linked_lesion_reference(self):
         doc = self.study_document

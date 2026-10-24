@@ -339,14 +339,17 @@ def adopt_ai_command(document, series_uid, version, *, layer_id=None, cursor=Non
 
 
 def replace_mask_command(document, series_uid, mask, confidence, *, annotations=None,
-                         cursor=None, description='Replace working result', layer_id=None):
+                         cursor=None, description='Replace working result', layer_id=None,
+                         provenance=None):
     from dataclasses import replace
 
     record = _bound_record(document, series_uid)
     layer = record.layers[layer_id or record.active_layer_id]
+    target_provenance = (deepcopy(provenance) if provenance is not None
+                         else {**layer.provenance, 'modified': True})
     command = _mask_change(record, series_uid, layer, None, mask,
                            confidence if confidence is not None else 0, confidence is not None,
-                           {**layer.provenance, 'modified': True}, cursor, description)
+                           target_provenance, cursor, description)
     if annotations is not None:
         annotation = annotations_command(document, series_uid, annotations,
                                           cursor=cursor, description=description)

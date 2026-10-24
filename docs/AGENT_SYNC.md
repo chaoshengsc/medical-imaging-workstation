@@ -97,10 +97,21 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：P2 第一包（普通启动恢复）已完成并通过独立复核（2026-10-24）
+### 当前执行状态：P2 第一包（普通启动恢复）与第二包（独立工作蒙版 NPZ 导出与安全重读）已完成并通过独立复核（2026-10-24）
 
 Feedback for review
-Commit: 本节与 `feat: restore recent saved annotation session on normal startup` 同提交；属于 P2 第一包里程碑，P2 整体尚未完成。
+Commit: 本节与 `feat: add standalone working-layer mask NPZ export and safe reload` 同提交（紧随第一包提交 `a24a149`）。
+Scope completed: 完成 P2 第二包：为当前选中的工作图层（器官或病灶工作层）提供独立单文件 `.npz` 导出与 `allow_pickle=False` 安全重读入口（含 `zyx` `uint8` 原始标签数组、shape、图层/病灶身份、版本与 SHA-256 摘要、`source_binding` 及可选有效 `geometry_binding`），支持有效全零空蒙版与缺患者空间 `affine` 的来源网格序列（不伪造患者坐标），强制阻断只读原始 AI 图层的静默回退导出/导入，采用临时文件自检后原子替换保障已有文件安全，并将重读纳入 `Ctrl+Z` 20 步有界撤销历史。
+Files changed: `project_store.py`、`annotation_state.py`、`ui_builder.py`、`annotation_lab.py`、`main.py`、`tests/test_working_mask_npz_export.py`、`tests/test_gui.py`、`docs/AGENT_SYNC.md`。
+Validation: ① `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_working_mask_npz_export.py tests/test_recent_session_restore.py tests/test_goal_p2_real_mri_workflow.py -v` → 12/12 通过（含 VS-SEG-002、VS-SEG-003 两例真实 MRI 的普通启动跨进程恢复往返及独立 `.npz` 导出→清空→重读→Undo 往返）；② `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py` → `CHECKS total=1612 passed=1612 failed=0`（全部通过）；③ `/opt/miniconda3/envs/dicom_gui/bin/ruff check project_store.py annotation_state.py ui_builder.py annotation_lab.py main.py tests/test_working_mask_npz_export.py tests/test_gui.py` 与 `git diff --check` 全部通过；④ 第二包只读独立审查子代理逐项核对 7 条契约与反例边界，结论 PASS（0 阻断缺陷）。
+Known limits / failures: ① 真实 MRI 的 3D 验收目前覆盖空/非空 mask 门控与 `extract_surface` / `mesh_shape_stats` 真实表面网格生成，`_show_mesh_dialog` 模态窗口内的视角拖拽旋转、STL 导出及关闭后回到原切片位置在真实 MRI 上的端到端交互尚未单独验收（标记为未确认）；② 本机已清点的三个研究目录中无真实 CT、无同 Study 多序列 MRI，因此 P1/P2 新能力门在这些真实数据形态上的复验仍为未确认；③ 本轮未运行任何真实肿瘤模型推理、未下载新数据或训练权重，P3–P6 尚未完成。
+Decision requested: none
+Next safe task: 补齐真实 MRI 上 `_show_mesh_dialog`（视角旋转、预设视角、STL 导出、关闭后返回原切片位置与精修/保存连续性）的端到端 Qt 验收以闭合 P2，随后进入 P3（肿瘤候选模型在主程序中的完整受控执行、只读候选层展示与用户显式采用/Undo 闭环验收）。
+
+### 历史：P2 第一包（普通启动恢复）已完成并通过独立复核（2026-10-24）
+
+Feedback for review
+Commit: `a24a149` (`feat: restore recent saved annotation session on normal startup`)；属于 P2 第一包里程碑，已推送并核对 `private-backup`。
 Scope completed: 实现普通启动（`python main.py`）自动恢复最近一次已成功保存的 `.miwproj` 工程与已验证 DICOM 来源（显式 `--data` 优先、`--no-restore` 可跳过、嵌入/测试构造 `MedicalViewer(...)` 默认 `restore_recent=False` 不自动恢复），并在干净关窗时保留非 revision 工作区状态（光标、活动序列、活动可编辑图层、单/双/四窗布局、MPR 与三视图切面）。
 Files changed: `main.py`、`annotation_lab.py`、`tests/test_recent_session_restore.py`、`tests/test_gui.py`、`docs/AGENT_SYNC.md`。
 Validation: ① `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_recent_session_restore.py -v` → 5/5 通过（含合成正反例及 VS-SEG-002、VS-SEG-003 两例真实 MRI 的双进程普通启动保存→重开→Undo 往返）；② `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p2_real_mri_workflow.py -v` → 2/2 通过；③ `QT_QPA_PLATFORM=offscreen SKIP_REAL_DATA=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py` → `CHECKS total=1601 passed=1601 failed=0`；④ `/opt/miniconda3/envs/dicom_gui/bin/ruff check main.py annotation_lab.py tests/test_recent_session_restore.py tests/test_gui.py` 与 `git diff --check` 全部通过。只读独立审查子代理发现的 3 项边界细节（全离线恢复直接关窗时保留原有工作区状态、`schema` 严格 `int` 校验拒斥 `bool`、`HistoryRecoveryRequired` 恢复副本 `document_id` 放行）均已修复并补入回归测试。
