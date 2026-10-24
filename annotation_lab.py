@@ -82,6 +82,99 @@ from project_store import (
     load_project_snapshot,
     save_project_snapshot,
 )
+from study_data import read_series_directory
+
+_MAX_RECENT_SESSION_BYTES = 64 * 1024
+
+
+def _parse_recent_session_hint(raw):
+    """解析并校验 QSettings 中的 recent_session JSON 提示（纯函数，无 Qt）。"""
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError('No recent session hint is stored')
+    encoded = raw.encode('utf-8')
+    if len(encoded) > _MAX_RECENT_SESSION_BYTES:
+        raise ValueError('Recent session hint exceeds the 64 KiB limit')
+
+    def pairs_hook(pairs):
+        keys = [key for key, _ in pairs]
+        if len(keys) != len(set(keys)):
+            raise ValueError('Duplicate JSON keys in recent session hint')
+        return dict(pairs)
+
+    def bad_const(token):
+        raise ValueError(f'Non-finite JSON constant in recent session hint: {token}')
+
+    data = json.loads(raw, object_pairs_hook=pairs_hook, parse_constant=bad_const)
+    if not isinstance(data, dict) or type(data.get('schema')) is not int or data.get('schema') != 1:
+        raise ValueError('Unsupported recent session schema')
+    project_path = data.get('project_path')
+    if (not isinstance(project_path, str) or not os.path.isabs(project_path)
+            or not project_path.endswith('.miwproj')):
+        raise ValueError('Recent session project_path must be an absolute .miwproj path')
+    study_uid = data.get('study_uid')
+    document_id = data.get('document_id')
+    if not isinstance(study_uid, str) or not study_uid or not isinstance(document_id, str) or not document_id:
+        raise ValueError('Recent session study_uid and document_id are required')
+    saved_revision = data.get('saved_revision')
+    if type(saved_revision) is not int or saved_revision < 0:
+        raise ValueError('Recent session saved_revision must be a non-negative integer')
+    saved_at = data.get('saved_at', '')
+    if not isinstance(saved_at, str):
+        raise ValueError('Recent session saved_at must be a string')
+    source_dirs = data.get('source_dirs', [])
+    if (not isinstance(source_dirs, list) or len(source_dirs) > 64
+            or not all(isinstance(item, str) and os.path.isabs(item) for item in source_dirs)):
+        raise ValueError('Recent session source_dirs must be a bounded list of absolute paths')
+    dedup_dirs = []
+    for item in source_dirs:
+        norm = os.path.abspath(item)
+        if norm not in dedup_dirs:
+            dedup_dirs.append(norm)
+    active_series_uid = data.get('active_series_uid')
+    if active_series_uid is not None and (not isinstance(active_series_uid, str) or not active_series_uid):
+        raise ValueError('Recent session active_series_uid must be a non-empty string or null')
+    raw_states = data.get('series_states', {})
+    if not isinstance(raw_states, dict) or len(raw_states) > 256:
+        raise ValueError('Recent session series_states must be a bounded object')
+    series_states = {}
+    for sid, state in raw_states.items():
+        if not isinstance(sid, str) or not sid or not isinstance(state, dict):
+            raise ValueError('Invalid series_states entry in recent session hint')
+        cursor = state.get('cursor')
+        if cursor is not None:
+            if (not isinstance(cursor, list) or len(cursor) != 3
+                    or not all(type(c) is int and c >= 0 for c in cursor)):
+                raise ValueError('Recent session cursor must be 3 non-negative integers')
+        layer_id = state.get('active_layer_id')
+        if layer_id is not None and (not isinstance(layer_id, str) or not layer_id):
+            raise ValueError('Recent session active_layer_id must be a non-empty string')
+        series_states[sid] = {'cursor': cursor, 'active_layer_id': layer_id}
+    layout = data.get('layout', 0)
+    if type(layout) is not int or layout not in (0, 1, 2):
+        layout = 0
+    mpr = data.get('mpr', False)
+    if not isinstance(mpr, bool):
+        mpr = False
+    raw_planes = data.get('view_planes', {})
+    view_planes = {}
+    if isinstance(raw_planes, dict):
+        for k, v in raw_planes.items():
+            if k in ('1', '2', '3', '4') and type(v) is int and v in (AXIAL, CORONAL, SAGITTAL):
+                view_planes[int(k)] = v
+    return {
+        'schema': 1,
+        'project_path': os.path.abspath(project_path),
+        'study_uid': study_uid,
+        'document_id': document_id,
+        'saved_revision': saved_revision,
+        'saved_at': saved_at,
+        'source_dirs': dedup_dirs,
+        'active_series_uid': active_series_uid,
+        'series_states': series_states,
+        'layout': layout,
+        'mpr': mpr,
+        'view_planes': view_planes,
+    }
 
 
 class ProjectSaveWorker(QThread):
@@ -1219,8 +1312,15 @@ class AnnotationMixin:
 
     def _init_project_storage(self, project_dir, autosave):
         self.project_dir = os.path.abspath(project_dir) if project_dir else None
-        self._project_settings = QSettings('MedicalImagingWorkstation', 'AnnotationProjects')
+        ini_override = os.environ.get('MUI_PROJECT_SETTINGS_INI', '').strip()
+        if ini_override:
+            self._project_settings = QSettings(os.path.abspath(ini_override), QSettings.IniFormat)
+        else:
+            self._project_settings = QSettings('MedicalImagingWorkstation', 'AnnotationProjects')
         self._autosave_enabled = bool(autosave)
+        self._series_source_dirs = {}
+        self._recent_source_dirs = []
+        self._last_restore_warnings = ()
         self._last_save_error = ''
         self._last_saved_at = ''
         self._save_worker = None
@@ -1237,9 +1337,107 @@ class AnnotationMixin:
         self._autosave_idle.timeout.connect(self._start_project_save)
         self._autosave_max.timeout.connect(self._start_project_save)
 
-    def _bind_project_document(self, document):
+    def _record_source_directory(self, path, sources):
+        if not path:
+            return
+        abs_dir = os.path.abspath(path)
+        for source in sources:
+            if source.series_uid:
+                self._series_source_dirs[source.series_uid] = abs_dir
+        if abs_dir in self._recent_source_dirs:
+            self._recent_source_dirs.remove(abs_dir)
+        self._recent_source_dirs.append(abs_dir)
+
+    def _current_layout_mode(self):
+        visible = sum(not vd['container'].isHidden() for vd in self.views.values())
+        return 2 if visible >= 4 else 1 if visible == 2 else 0
+
+    def _record_recent_session(self, doc=None):
+        doc = doc or self.study_document
+        if (doc is None or not doc.study_uid
+                or not any(r.source_binding for r in doc.series.values())
+                or not doc.project_path or not os.path.isfile(doc.project_path)
+                or doc.saved_revision != doc.revision or not doc.saved_at
+                or self._last_save_error or self._save_worker is not None):
+            return False
+        self._remember_active_series()
+        prior = None
+        try:
+            prior_raw = self._project_settings.value('recent_session', '')
+            if prior_raw:
+                parsed = _parse_recent_session_hint(prior_raw)
+                if parsed['study_uid'] == doc.study_uid:
+                    prior = parsed
+        except (ValueError, TypeError):
+            prior = None
+        source_dirs = []
+        for sid, record in doc.series.items():
+            if not record.source_binding:
+                continue
+            sdir = self._series_source_dirs.get(sid)
+            if sdir and os.path.isabs(sdir) and sdir not in source_dirs:
+                source_dirs.append(sdir)
+        for sdir in self._recent_source_dirs:
+            if os.path.isabs(sdir) and sdir not in source_dirs:
+                source_dirs.append(sdir)
+        if prior is not None:
+            for sdir in prior['source_dirs']:
+                if os.path.isabs(sdir) and sdir not in source_dirs:
+                    source_dirs.append(sdir)
+        source_dirs = source_dirs[:64]
+        series_states = {}
+        for sid, record in doc.series.items():
+            if not record.source_binding:
+                continue
+            cursor = [int(c) for c in record.cursor[:3]] if len(record.cursor) >= 3 else [0, 0, 0]
+            series_states[sid] = {
+                'cursor': cursor,
+                'active_layer_id': record.active_layer_id,
+            }
+        has_connected = any(r.source is not None for r in doc.series.values())
+        if has_connected and self.active_series_uid in doc.series:
+            active_uid = self.active_series_uid
+            layout = self._current_layout_mode()
+            mpr = bool(self.btn_mpr.isChecked()) if hasattr(self, 'btn_mpr') else False
+            view_planes = {str(vid): int(vd['plane']) for vid, vd in self.views.items()}
+        elif prior is not None:
+            prior_uid = prior.get('active_series_uid')
+            active_uid = prior_uid if prior_uid in doc.series else None
+            layout = prior.get('layout', 0)
+            mpr = bool(prior.get('mpr', False))
+            view_planes = {str(k): int(v) for k, v in prior.get('view_planes', {}).items()}
+        else:
+            active_uid = self.active_series_uid if self.active_series_uid in doc.series else None
+            layout = self._current_layout_mode()
+            mpr = bool(self.btn_mpr.isChecked()) if hasattr(self, 'btn_mpr') else False
+            view_planes = {str(vid): int(vd['plane']) for vid, vd in self.views.items()}
+        payload = {
+            'schema': 1,
+            'project_path': os.path.abspath(doc.project_path),
+            'study_uid': doc.study_uid,
+            'document_id': doc.document_id,
+            'saved_revision': int(doc.saved_revision),
+            'saved_at': str(doc.saved_at),
+            'source_dirs': source_dirs,
+            'active_series_uid': active_uid,
+            'series_states': series_states,
+            'layout': layout,
+            'mpr': mpr,
+            'view_planes': view_planes,
+        }
+        raw = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+        if len(raw.encode('utf-8')) > _MAX_RECENT_SESSION_BYTES:
+            return False
+        self._project_settings.setValue('recent_session', raw)
+        self._project_settings.sync()
+        return True
+
+    def _bind_project_document(self, document, *, keep_source_dirs=False):
         if self.study_document is not document:
             if self.study_document is not None:
+                if self.study_document.study_uid != document.study_uid and not keep_source_dirs:
+                    self._series_source_dirs = {}
+                    self._recent_source_dirs = []
                 self.study_document.on_change = None
             self._save_generation += 1
         self.study_document = document
@@ -1305,6 +1503,9 @@ class AnnotationMixin:
                 if doc.revision == receipt.revision:
                     self._mask_cache_clear_requested = False
                     self._autosave_idle.stop(); self._autosave_max.stop()
+                    if (receipt.document_id == doc.document_id
+                            and receipt.revision == worker.snapshot.manifest['revision'] == doc.revision):
+                        self._record_recent_session(doc)
         self._refresh_project_status()
         worker.deleteLater()
         if pending and doc is not None and (not current or not worker.error) and not self._save_sync_wait:
@@ -1377,6 +1578,8 @@ class AnnotationMixin:
                 finally:
                     self._save_sync_wait = False
                 self._save_pending = False
+                if doc is not None:
+                    self._record_recent_session(doc)
                 return True
             # 纯阅片、所有来源都无法绑定时没有可编辑内容，不强求一个无法验证的工程。
             if not doc.study_uid or not any(r.source_binding for r in doc.series.values()):
@@ -1391,6 +1594,7 @@ class AnnotationMixin:
                     return False
                 if action == 'directory' and not self.choose_project_directory():
                     return False
+            self._record_recent_session(doc)
             return True
         finally:
             self._leaving_document = False
@@ -1526,46 +1730,196 @@ class AnnotationMixin:
         if self.compare_mode_active:
             self._exit_compare_mode()
         self._invalidate_recon_results()
-        self._bind_project_document(candidate); self.active_series_uid = None
+        self._bind_project_document(candidate, keep_source_dirs=bool(
+            current and current.study_uid == candidate.study_uid)); self.active_series_uid = None
         self._refresh_series_selector()
         connected = [sid for sid, record in candidate.series.items() if record.source]
         if connected:
             self._activate_series(connected[0])
         else:
-            self._active_source = None; self.dicom_datasets = []
-            self.volume_hu = self.volume_mask = self.volume_conf = None
-            self.global_annotations = {'all': []}; self._display_layer_id = None
-            # 离线工程仍保留完整文档；只撤下上一活动序列的能力、AI与定量显示。
-            self.hu_calibrated = self.canonical_orientation = False
-            self.inplane_spacing_valid = self.uniform_z_geometry_valid = False
-            self.series_geometry = SeriesGeometry(False, False, False, False, None, None, None)
-            self._ct_preview_scale = None
-            self._ai_state = 'standby'; self._ai_time_ms = 0.0
-            self._ai_fallback = False; self._ai_resampled = None
-            self._hidden_organs.clear(); self._mask_cache_clear_requested = False
-            self.lbl_ai_status.setStyleSheet('color: #8B949E; font-weight: bold;')
-            self.lbl_ai_status.setText(self._standby_text())
-            self._update_organ_stats(); self._update_legend([])
-            self._refresh_patient_info(); self.lbl_hud.setText(''); self.lbl_hu_value.setText('')
-            self._refresh_layer_controls()
-            self._refresh_registration_controls()
-            for vd in self.views.values():
-                view = vd['view']; view.cancel_interaction()
-                view.set_image(QPixmap()); view.mask_item.setPixmap(QPixmap())
-                vd['patient_plane'] = None
-                view.clear_annotations()
-                view.vline.hide(); view.hline.hide()
-                view.overlay_lines = {}; view.orient_labels = {}; view.viewport().update()
-            self._sync_view_controls(); self._sync_matrix_buttons()
-            self.update_display()
-            if self.recon_mode_active and self._phantom_img is not None:
-                # 模体是独立重建源；离线接入不能保留可运行状态却把它的画面清成黑屏。
-                self.display_numpy_image(1, self._phantom_img)
-                self.set_view_title(1, 'V1 [Phantom · known truth]' if self.is_english else 'V1 [模体 · 真值已知]')
-            self._refresh_recon_empty_states()
+            self._enter_offline_project_state()
         self._last_save_error = ''; self._last_saved_at = candidate.saved_at
         self._refresh_project_status()
         self._on_document_changed(candidate)
+        return True
+
+    def _enter_offline_project_state(self):
+        self._active_source = None; self.dicom_datasets = []
+        self.volume_hu = self.volume_mask = self.volume_conf = None
+        self.global_annotations = {'all': []}; self._display_layer_id = None
+        # 离线工程仍保留完整文档；只撤下上一活动序列的能力、AI与定量显示。
+        self.hu_calibrated = self.canonical_orientation = False
+        self.inplane_spacing_valid = self.uniform_z_geometry_valid = False
+        self.series_geometry = SeriesGeometry(False, False, False, False, None, None, None)
+        self._ct_preview_scale = None
+        self._ai_state = 'standby'; self._ai_time_ms = 0.0
+        self._ai_fallback = False; self._ai_resampled = None
+        self._hidden_organs.clear(); self._mask_cache_clear_requested = False
+        self.lbl_ai_status.setStyleSheet('color: #8B949E; font-weight: bold;')
+        self.lbl_ai_status.setText(self._standby_text())
+        self._update_organ_stats(); self._update_legend([])
+        self._refresh_patient_info(); self.lbl_hud.setText(''); self.lbl_hu_value.setText('')
+        self._refresh_layer_controls()
+        self._refresh_registration_controls()
+        for vd in self.views.values():
+            view = vd['view']; view.cancel_interaction()
+            view.set_image(QPixmap()); view.mask_item.setPixmap(QPixmap())
+            vd['patient_plane'] = None
+            view.clear_annotations()
+            view.vline.hide(); view.hline.hide()
+            view.overlay_lines = {}; view.orient_labels = {}; view.viewport().update()
+        self._sync_view_controls(); self._sync_matrix_buttons()
+        self.update_display()
+        if self.recon_mode_active and self._phantom_img is not None:
+            # 模体是独立重建源；离线接入不能保留可运行状态却把它的画面清成黑屏。
+            self.display_numpy_image(1, self._phantom_img)
+            self.set_view_title(1, 'V1 [Phantom · known truth]' if self.is_english else 'V1 [模体 · 真值已知]')
+        self._refresh_recon_empty_states()
+
+    def restore_recent_session(self):
+        """普通启动时自动恢复最近一次已成功保存的工程与已验证来源。"""
+        self._last_restore_warnings = ()
+        raw = self._project_settings.value('recent_session', '')
+        if not raw:
+            return False
+        try:
+            hint = _parse_recent_session_hint(raw)
+        except (ValueError, TypeError) as exc:
+            self._last_restore_warnings = (str(exc),)
+            return False
+        project_path = hint['project_path']
+        if not os.path.isfile(project_path):
+            self._last_restore_warnings = (f'Project file not found: {project_path}',)
+            return False
+        candidate = self._read_project_candidate(project_path)
+        if candidate is None:
+            self._last_restore_warnings = (f'Project rejected: {project_path}',)
+            return False
+        recovered_from_project = bool(
+            isinstance(candidate.recovery, dict)
+            and candidate.recovery.get('source_path') == os.path.abspath(project_path)
+        )
+        if candidate.study_uid != hint['study_uid'] or (
+            candidate.document_id != hint['document_id'] and not recovered_from_project
+        ):
+            self._last_restore_warnings = ('Recent session study_uid or document_id does not match the project',)
+            return False
+        if not self._prepare_document_leave():
+            return False
+
+        warnings = []
+        matched_dirs = []
+        series_dirs = {}
+        for sdir in hint['source_dirs']:
+            if not os.path.isdir(sdir):
+                warnings.append(
+                    f'Source directory unavailable: {sdir}' if self.is_english
+                    else f'原始 DICOM 目录不可用：{sdir}')
+                continue
+            read_result = read_series_directory(sdir)
+            matched_in_dir = False
+            for source in read_result.series:
+                if source.study_uid != candidate.study_uid or source.series_uid not in candidate.series:
+                    continue
+                record = candidate.series[source.series_uid]
+                if record.source is not None:
+                    continue
+                if source.source_binding != record.source_binding:
+                    warnings.append(
+                        f'Series {source.series_uid[-12:]} rejected: source pixel/UID binding mismatch'
+                        if self.is_english else
+                        f'序列 {source.series_uid[-12:]} 未连接：原始像素或 UID 绑定与工程不一致')
+                    continue
+                if source.geometry_binding != record.geometry_binding:
+                    warnings.append(
+                        f'Series {source.series_uid[-12:]} rejected: patient-space geometry binding mismatch'
+                        if self.is_english else
+                        f'序列 {source.series_uid[-12:]} 未连接：患者空间几何与工程不一致')
+                    continue
+                try:
+                    candidate.attach_sources([source])
+                except ValueError as exc:
+                    warnings.append(f'Series {source.series_uid[-12:]} rejected: {exc}')
+                    continue
+                series_dirs[source.series_uid] = sdir
+                matched_in_dir = True
+            if matched_in_dir and sdir not in matched_dirs:
+                matched_dirs.append(sdir)
+
+        if candidate.revision == hint['saved_revision']:
+            for sid, state in hint['series_states'].items():
+                record = candidate.series.get(sid)
+                if record is None:
+                    continue
+                layer_id = state.get('active_layer_id')
+                if layer_id in record.layers and not record.layers[layer_id].readonly:
+                    record.active_layer_id = layer_id
+                cursor = state.get('cursor')
+                shape = tuple(record.working_mask.shape)
+                if cursor is not None and len(shape) == 3 and len(cursor) == 3:
+                    record.cursor = [
+                        max(0, min(int(cursor[i]), int(shape[i]) - 1))
+                        for i in range(3)
+                    ]
+
+        for record in candidate.series.values():
+            record.visited = True
+
+        offline_uids = [sid for sid, record in candidate.series.items() if record.source is None]
+        if offline_uids:
+            warnings.append(
+                f'{len(offline_uids)} series remain offline; verified annotations are retained.'
+                if self.is_english else
+                f'{len(offline_uids)} 个序列仍为离线状态；已验证的工程标注已保留。')
+
+        self._remember_active_series()
+        self._cancel_view_interactions(); self._invalidate_running_ai(); self._stop_cine()
+        if self.compare_mode_active:
+            self._exit_compare_mode()
+        self._invalidate_recon_results()
+        self._series_source_dirs = series_dirs
+        preserved_dirs = list(matched_dirs)
+        for sdir in hint['source_dirs']:
+            if sdir not in preserved_dirs:
+                preserved_dirs.append(sdir)
+        self._recent_source_dirs = preserved_dirs[:64]
+        self._bind_project_document(candidate, keep_source_dirs=True)
+        self.active_series_uid = None
+        self._refresh_series_selector()
+
+        connected = [sid for sid, record in candidate.series.items() if record.source is not None]
+        if connected:
+            preferred_uid = hint.get('active_series_uid')
+            target_uid = preferred_uid if preferred_uid in connected else connected[0]
+            self._activate_series(target_uid)
+            if candidate.revision == hint['saved_revision']:
+                if hint['layout'] in (0, 1, 2):
+                    self.switch_layout(hint['layout'])
+                if self._anatomical_mpr_available():
+                    for vid, plane in hint['view_planes'].items():
+                        if vid in self.views and plane in (AXIAL, CORONAL, SAGITTAL):
+                            vdata = self.views[vid]
+                            vdata['plane'] = plane
+                            with QSignalBlocker(vdata['cb_plane']):
+                                vdata['cb_plane'].setCurrentIndex(plane)
+                    if hasattr(self, 'btn_mpr'):
+                        with QSignalBlocker(self.btn_mpr):
+                            self.btn_mpr.setChecked(bool(hint['mpr']))
+                self._sync_view_controls()
+                self.update_display()
+        else:
+            self._enter_offline_project_state()
+
+        self._last_save_error = ''
+        self._last_saved_at = candidate.saved_at
+        self._last_restore_warnings = tuple(warnings)
+        self._refresh_project_status()
+        self._on_document_changed(candidate)
+        if warnings:
+            QMessageBox.warning(
+                self,
+                'Session restore incomplete' if self.is_english else '最近工程未完全重连',
+                '\n'.join(warnings))
         return True
 
     def save_project(self):

@@ -10312,6 +10312,100 @@ def test_viewer_save_directory_collision(app):
             v.close(); app.processEvents()
 
 
+def test_viewer_recent_session_restore(app):
+    import json
+    import shutil
+    import tempfile
+    from pathlib import Path
+    from unittest.mock import patch
+
+    import pydicom
+    from PySide6.QtCore import QSettings
+    from PySide6.QtGui import QCloseEvent
+
+    from annotation_lab import _parse_recent_session_hint
+
+    print('[普通启动恢复：最近工程、非 revision 状态与来源校验反例]')
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        source_a = root / 'source_a'; source_a.mkdir(); _project_document_fixture(str(source_a))
+        source_b = root / 'source_b'; source_b.mkdir(); _project_document_fixture(str(source_b))
+        project_dir = root / 'projects'; project_dir.mkdir()
+        settings_path = str(root / 'settings.ini')
+        with patch('annotation_lab.QSettings',
+                   side_effect=lambda *_: QSettings(settings_path, QSettings.IniFormat)):
+            v1 = m.MedicalViewer(project_dir=str(project_dir), autosave=False, restore_recent=False)
+            v1._kickoff_ai = lambda: None
+            v_def = v_res = v_exp = v_pix = v_off = None
+            try:
+                v1.load_data(str(source_a)); app.processEvents()
+                doc = v1.study_document
+                sids = list(doc.series)
+                s0, s1 = sids[0], sids[1]
+                v1._activate_series(s0)
+                lid = doc.create_lesion_layer(s0, cursor=(1, 1, 1))
+                doc.series[s0].active_layer_id = lid
+                doc.edit_mask(s0, [7], 255, layer_id=lid, cursor=(1, 1, 2), view_plane=m.CORONAL)
+                v1._sync_committed_edit()
+                check(v1.save_project(), '保存检查 A 并记录 recent_session 提示')
+                # 保存后发生非 revision 状态变更（切序列、移光标、切四窗），正常关闭应更新提示
+                v1._activate_series(s1)
+                v1.current_3d_pos = [2, 2, 3]
+                v1.switch_layout(2)
+                ev = QCloseEvent(); v1.closeEvent(ev)
+                check(ev.isAccepted(), '干净关闭保存非 revision 工作区状态')
+
+                v_def = m.MedicalViewer(project_dir=str(project_dir), autosave=False, restore_recent=False)
+                check(v_def.study_document is None, '嵌入/测试默认构造不隐式恢复最近工程')
+
+                kickoffs = []
+                with patch.object(m.MedicalViewer, '_kickoff_ai', autospec=True,
+                                  side_effect=lambda self_: kickoffs.append(self_.active_series_uid)):
+                    v_res = m.MedicalViewer(project_dir=str(project_dir), autosave=False, restore_recent=True)
+                check(v_res.study_document is not None and v_res.study_document.study_uid == doc.study_uid
+                      and v_res.active_series_uid == s1 and v_res.current_3d_pos == [2, 2, 3]
+                      and v_res._current_layout_mode() == 2 and not kickoffs
+                      and int(v_res.study_document.series[s0].layers[lid].mask.flat[7]) == 255,
+                      '普通启动自动恢复最近工程、非 revision 位置与图层，且不触发 AI 推理')
+
+                v_exp = m.MedicalViewer(data_dir=str(source_b), project_dir=str(project_dir),
+                                        autosave=False, restore_recent=True)
+                check(v_exp.study_document is not None and v_exp.study_document.study_uid != doc.study_uid,
+                      '显式指定 data_dir 优先于最近工程恢复')
+
+                # 篡改序列 0 的像素：同 UID 但像素变化必须拒绝连接该序列，保留离线标注
+                dcm0 = next(source_a.glob('0-*.dcm'))
+                ds0 = pydicom.dcmread(str(dcm0))
+                arr0 = np.frombuffer(ds0.PixelData, dtype=np.int16).copy()
+                arr0[0] += 500; ds0.PixelData = arr0.tobytes(); ds0.save_as(str(dcm0))
+                v_pix = m.MedicalViewer(project_dir=str(project_dir), autosave=False, restore_recent=True)
+                check(v_pix.study_document.series[s0].source is None
+                      and v_pix.study_document.series[s1].source is not None
+                      and int(v_pix.study_document.series[s0].layers[lid].mask.flat[7]) == 255,
+                      '同 UID 但像素被改动时拒绝自动连接该序列，其余匹配序列正常连接且离线标注保留')
+
+                # 移走原始目录：保留完整离线工程与 Undo 历史
+                shutil.rmtree(str(source_a))
+                v_off = m.MedicalViewer(project_dir=str(project_dir), autosave=False, restore_recent=True)
+                check(v_off.study_document is not None and v_off.volume_hu is None
+                      and len(v_off.study_document.history) == 2
+                      and int(v_off.study_document.series[s0].layers[lid].mask.flat[7]) == 255,
+                      '原始目录缺失时保留离线工程、图层与 Undo 历史，并报告未连接状态')
+
+                # 畸形或超长 QSettings 提示必须安全拒绝
+                bad_rejected = False
+                try:
+                    _parse_recent_session_hint(json.dumps({'schema': 99}))
+                except ValueError:
+                    bad_rejected = True
+                check(bad_rejected, 'recent_session schema/边界校验拒绝非法提示')
+            finally:
+                for w in (v1, v_def, v_res, v_exp, v_pix, v_off):
+                    if w is not None:
+                        w._autosave_enabled = False; w.close()
+                app.processEvents()
+
+
 def test_series_metadata_link():
     import tempfile
     from copy import deepcopy
@@ -10898,6 +10992,7 @@ def main_run():
     test_registration_storage_and_history()
     test_series_rigid_registration()
     test_series_metadata_link()
+    test_viewer_recent_session_restore(app)
     test_viewer_save_directory_collision(app)
     test_viewer_partial_project_preservation(app)
     test_viewer_ai_autosave_and_preview(app)
