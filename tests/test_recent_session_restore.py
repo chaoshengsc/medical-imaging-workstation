@@ -600,6 +600,8 @@ QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.No)
 
 app = QApplication([])
 v = main.MedicalViewer(project_dir=sys.argv[2], autosave=True, restore_recent=False)
+v._project_settings.setValue("directory", sys.argv[2])
+v._project_settings.sync()
 v._kickoff_ai = lambda: None
 v.load_data(sys.argv[1])
 app.processEvents()
@@ -655,71 +657,85 @@ with open(sys.argv[3], "w", encoding="utf-8") as fh:
         self.assertEqual(expected["nonzero"], 3)
         self.assertEqual(expected["history_len"], 4)
 
-        # Process 2: Normal startup (no --data, restore_recent=True via main.py entrypoint contract)
-        script_2 = """
-import hashlib, json, sys
+        # Process 2: Directly execute `[sys.executable, str(ROOT / "main.py")]` (no -c wrapper).
+        # A sitecustomize hook intercepts QApplication.exec() once main.py creates and shows
+        # MedicalViewer, inspects the live restored state, clicks Undo, emits RESTORE_JSON, and exits.
+        site_dir = case_tmp / "site_hook"
+        site_dir.mkdir(parents=True, exist_ok=True)
+        (site_dir / "sitecustomize.py").write_text(
+            """
+import hashlib, json
 import numpy as np
 from PySide6.QtWidgets import QApplication, QMessageBox
-import main
 
 QMessageBox.warning = staticmethod(lambda *a, **k: QMessageBox.Ok)
 QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.Ok)
 QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.No)
 
-app = QApplication([])
-parser = main.build_arg_parser()
-args, _ = parser.parse_known_args([])
-assert args.data is None and not args.no_restore
-v = main.MedicalViewer(
-    data_dir=args.data,
-    project_dir=sys.argv[1],
-    autosave=False,
-    restore_recent=(args.data is None and not args.no_restore),
-)
-app.processEvents()
-doc = v.study_document
-assert doc is not None, "Normal startup did not restore study_document"
-sid = v.active_series_uid
-lid = doc.series[sid].active_layer_id
-mask_digest = hashlib.sha256(np.ascontiguousarray(doc.series[sid].layers[lid].mask)).hexdigest()
-vol_digest = hashlib.sha256(np.ascontiguousarray(doc.series[sid].source.volume)).hexdigest()
-restored_cursor = list(v.current_3d_pos)
-before_undo_len = len(doc.history)
-v.btn_undo.click()
-app.processEvents()
-after_undo_len = len(doc.history)
-after_undo_nonzero = int(np.count_nonzero(doc.series[sid].layers[lid].mask))
-out = {
-    "study_uid": doc.study_uid,
-    "document_id": doc.document_id,
-    "series_uid": sid,
-    "lesion_layer_id": lid,
-    "project_path": doc.project_path,
-    "mask_digest": mask_digest,
-    "vol_digest": vol_digest,
-    "cursor": restored_cursor,
-    "undo_cursor": list(v.current_3d_pos),
-    "layout": v._current_layout_mode(),
-    "before_undo_len": before_undo_len,
-    "after_undo_len": after_undo_len,
-    "after_undo_nonzero": after_undo_nonzero,
-    "warnings": list(v._last_restore_warnings),
-}
-v.close()
-print("RESTORE_JSON:" + json.dumps(out))
-"""
+def _inspect_and_exit(app=None):
+    inst = QApplication.instance()
+    inst.processEvents()
+    viewers = [w for w in inst.topLevelWidgets() if type(w).__name__ == "MedicalViewer"]
+    assert len(viewers) == 1, f"Expected 1 MedicalViewer, found {len(viewers)}"
+    v = viewers[0]
+    doc = v.study_document
+    if doc is None:
+        out = {"restored": False, "warnings": list(getattr(v, "_last_restore_warnings", ()))}
+    else:
+        sid = v.active_series_uid
+        lid = doc.series[sid].active_layer_id
+        mask_digest = hashlib.sha256(np.ascontiguousarray(doc.series[sid].layers[lid].mask)).hexdigest()
+        vol_digest = hashlib.sha256(np.ascontiguousarray(doc.series[sid].source.volume)).hexdigest()
+        restored_cursor = list(v.current_3d_pos)
+        before_undo_len = len(doc.history)
+        v.btn_undo.click()
+        inst.processEvents()
+        after_undo_len = len(doc.history)
+        after_undo_nonzero = int(np.count_nonzero(doc.series[sid].layers[lid].mask))
+        out = {
+            "restored": True,
+            "study_uid": doc.study_uid,
+            "document_id": doc.document_id,
+            "series_uid": sid,
+            "lesion_layer_id": lid,
+            "project_path": doc.project_path,
+            "mask_digest": mask_digest,
+            "vol_digest": vol_digest,
+            "cursor": restored_cursor,
+            "undo_cursor": list(v.current_3d_pos),
+            "layout": v._current_layout_mode(),
+            "before_undo_len": before_undo_len,
+            "after_undo_len": after_undo_len,
+            "after_undo_nonzero": after_undo_nonzero,
+            "warnings": list(v._last_restore_warnings),
+        }
+    v._autosave_enabled = False
+    v.close()
+    inst.processEvents()
+    print("RESTORE_JSON:" + json.dumps(out), flush=True)
+    return 0
+
+QApplication.exec = _inspect_and_exit
+""",
+            encoding="utf-8",
+        )
+        env2 = dict(env)
+        existing_pp = env2.get("PYTHONPATH", "")
+        env2["PYTHONPATH"] = f"{site_dir}{os.pathsep}{ROOT}" + (f"{os.pathsep}{existing_pp}" if existing_pp else "")
+
         res2 = subprocess.run(
-            [sys.executable, "-c", script_2, str(proj_dir)],
+            [sys.executable, str(ROOT / "main.py")],
             cwd=str(ROOT),
-            env=env,
+            env=env2,
             capture_output=True,
             text=True,
             timeout=60,
             check=False,
         )
-        self.assertEqual(res2.returncode, 0, f"Process 2 failed for {case_id}:\nSTDOUT:\n{res2.stdout}\nSTDERR:\n{res2.stderr}")
+        self.assertEqual(res2.returncode, 0, f"Process 2 (python main.py) failed for {case_id}:\nSTDOUT:\n{res2.stdout}\nSTDERR:\n{res2.stderr}")
         marker_line = next(line for line in res2.stdout.splitlines() if line.startswith("RESTORE_JSON:"))
         actual = json.loads(marker_line[len("RESTORE_JSON:") :])
+        self.assertTrue(actual["restored"])
         self.assertEqual(actual["study_uid"], expected["study_uid"])
         self.assertEqual(actual["document_id"], expected["document_id"])
         self.assertEqual(actual["series_uid"], expected["series_uid"])
@@ -732,6 +748,21 @@ print("RESTORE_JSON:" + json.dumps(out))
         self.assertEqual(actual["after_undo_len"], 3)
         self.assertEqual(actual["after_undo_nonzero"], 2)
         self.assertEqual(actual["warnings"], [])
+
+        # Process 3: Directly execute `[sys.executable, str(ROOT / "main.py"), "--no-restore"]`
+        res3 = subprocess.run(
+            [sys.executable, str(ROOT / "main.py"), "--no-restore"],
+            cwd=str(ROOT),
+            env=env2,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(res3.returncode, 0, f"Process 3 (python main.py --no-restore) failed for {case_id}:\nSTDOUT:\n{res3.stdout}\nSTDERR:\n{res3.stderr}")
+        marker_line_3 = next(line for line in res3.stdout.splitlines() if line.startswith("RESTORE_JSON:"))
+        actual_3 = json.loads(marker_line_3[len("RESTORE_JSON:") :])
+        self.assertFalse(actual_3["restored"], "--no-restore on python main.py must skip recent session restore")
 
 
 if __name__ == "__main__":

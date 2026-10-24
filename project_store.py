@@ -826,15 +826,19 @@ def export_working_mask_npz(document, series_uid, path, *, layer_id=None, limits
 
 
 def load_working_mask_npz(path, *, limits=None):
-    """安全读取并校验独立工作图层 .npz（强制 allow_pickle=False 与头部/摘要边界）。"""
+    """安全读取并校验独立工作图层 .npz（强制文件大小门、allow_pickle=False 与头部/摘要边界）。"""
     path = os.path.abspath(os.fspath(path))
     limits = limits or ProjectLimits()
+    max_archive_bytes = min(
+        limits.max_total_bytes,
+        limits.max_member_bytes + limits.max_metadata_bytes + 65536,
+    )
     try:
-        digest = hashlib.sha256()
-        with open(path, 'rb') as stream:
-            while block := stream.read(1024**2):
-                digest.update(block)
-        file_sha256 = digest.hexdigest()
+        if not os.path.isfile(path):
+            raise ProjectError('Working mask NPZ path is not a regular file')
+        file_size = os.path.getsize(path)
+        if file_size <= 0 or file_size > max_archive_bytes:
+            raise ProjectError('Working mask NPZ file size exceeds limit')
         with zipfile.ZipFile(path) as package:
             members = _archive_members(package, limits)
             if members != {'mask.npy', 'metadata_json.npy'}:
@@ -891,6 +895,11 @@ def load_working_mask_npz(path, *, limits=None):
             np_mask = verified_npz['mask']
             if np_mask.dtype != np.uint8 or np_mask.shape != shape or not np.array_equal(np_mask, mask):
                 raise ProjectError('NPZ mask payload failed allow_pickle=False verification')
+        digest = hashlib.sha256()
+        with open(path, 'rb') as stream:
+            while block := stream.read(1024**2):
+                digest.update(block)
+        file_sha256 = digest.hexdigest()
         actual_sha256 = _hash(memoryview(mask).tobytes())
         if actual_sha256 != metadata['mask_sha256']:
             raise ProjectError('Working mask SHA-256 digest mismatch')

@@ -97,10 +97,21 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：P2 第一包（普通启动恢复）与第二包（独立工作蒙版 NPZ 导出与安全重读）已完成并通过独立复核（2026-10-24）
+### 当前执行状态：P2 工作站真实验收已完成四项收紧与真实 MRI 3D 交互并通过独立复核（2026-10-24）
 
 Feedback for review
-Commit: 本节与 `feat: add standalone working-layer mask NPZ export and safe reload` 同提交（紧随第一包提交 `a24a149`）。
+Commit: 本节与 `test: complete P2 real MRI 3D dialog acceptance and tighten NPZ/CLI gates` 同提交（紧随 `a24a149` 与 `434e1b2`）。
+Scope completed: 完成审查提出的四项收紧并闭合 P2 真实 MRI 范围验收：① 子进程直接执行 `[sys.executable, str(ROOT / "main.py")]` 与 `[sys.executable, str(ROOT / "main.py"), "--no-restore"]` 正式入口（无 `-c` 包装构造），验证两例真实 MRI 的普通启动自动恢复、非 revision 状态恢复与跨进程 `Ctrl+Z` 撤销；② 在 `load_working_mask_npz` 中前置 `os.path.isfile` 与 `os.path.getsize` 文件大小门（`max_archive_bytes`），并将 `file_sha256` 流式读取移至 ZIP 成员与 NPY 头边界校验之后，确保超大文件在打开/读盘前即被 `O(1)` 拒绝；③ 在 `VS-SEG-002` 与 `VS-SEG-003` 两例真实 MRI 上实际打开模态 `_show_mesh_dialog`，驱动 `MeshView` 鼠标拖拽旋转（验证 `rotated`/`settled` 信号、角度累积与重绘 `QPixmap` 变化）、点击预设视角（前/右/上/斜）、验证表面积/体积/球形度定量文本、点击“导出 STL”落盘验证 `.stl` 内容，关闭弹窗回到切片后验证 `volume_mask`、图层 `mask`、`current_3d_pos`、切面与 `revision` 完全未受 3D 显示平滑影响，并衔接 20 步 Undo、独立 `.npz` 导出重读与 `.miwproj` 保存恢复；④ 明确记录测试计数变化（P1 基线 `1593` + 第一包 `test_viewer_recent_session_restore` 新增 `8` 项 = `1601` + 第二包 `test_viewer_working_mask_npz_export` 新增 `11` 项 = `1612`，净增 `19` 项，无旧项删改）并在本地忽略目录落盘完整受控验证日志与 SHA-256 索引。
+Files changed: `project_store.py`、`tests/test_recent_session_restore.py`、`tests/test_working_mask_npz_export.py`、`tests/test_goal_p2_real_mri_workflow.py`、`tests/test_gui.py`、`docs/AGENT_SYNC.md`。
+Validation: ① 受控运行 `Annotation_Projects/goal-20261024/P2-verification-01/verify.py p2_suites`（执行 `tests/test_working_mask_npz_export.py`、`tests/test_recent_session_restore.py`、`tests/test_goal_p2_real_mri_workflow.py`）→ 12/12 通过（退出码 `0`，wall `20.756s`，峰值采样 RSS `3,194,798,080` bytes，进程组已退出回收；`run-01.log` SHA-256 `4b17785b92a2626acd019d927ca0fb222a9d5d3771679c0f80c117b3e9d137e4`，`summary.json` SHA-256 `7718fa837dc8fd5e36943f7f700e01f40f759e270ad8c573da82d9ace0528e16`）；② 受控运行 `Annotation_Projects/goal-20261024/P2-verification-01/verify.py gui`（执行 `SKIP_REAL_DATA=1 tests/test_gui.py`）→ `CHECKS total=1612 passed=1612 failed=0`（退出码 `0`，wall `49.489s`，峰值采样 RSS `1,608,597,504` bytes，进程组已退出回收；`run-01.log` SHA-256 `48551d6260369899f0d0051a714271f28efa5339e021a9d670ac53cd0a162c3e`，`summary.json` SHA-256 `5111c614af31af9255ce6fd21e1ebc1fb43ff78efe577450cddc8a33a5c2f258`）；③ `/opt/miniconda3/envs/dicom_gui/bin/ruff check project_store.py tests/test_working_mask_npz_export.py tests/test_recent_session_restore.py tests/test_goal_p2_real_mri_workflow.py tests/test_gui.py` 与 `git diff --check` 全部通过；④ 只读独立审查子代理逐项复核 4 项收紧与 9 个源码/测试文件 SHA-256 对账，结论 PASS（0 缺陷）。
+Known limits / failures: ① 本机已清点的三个研究目录中无真实 CT、无同 Study 多序列 MRI，故真实 CT 与真实同检查多序列 MRI 的实机覆盖仍保持“未确认”（已由合成全链路与真实单序列 MRI 双重覆盖，不伪造真实 CT/多序列 MRI 结论）；② 未运行任何真实肿瘤模型 forward，未下载新数据或训练权重，P3–P6 尚未完成。
+Decision requested: none
+Next safe task: 立即推进 P3（候选结果进入软件：复用已有 worker、三种结果身份及 `candidate_mask_admission`，打通来源合格的固定候选在主程序中的受控加载/异步衔接→只读候选层复核→显式采用为病灶工作层→精修与 Undo→3D→工程保存重开及独立 mask 导出闭环，并验证取消、切病例、关窗、迟到结果和错源/错几何反例，不宣称自动产品准入或病灶类型识别）。
+
+### 历史：P2 第一包（普通启动恢复）与第二包（独立工作蒙版 NPZ 导出与安全重读）已完成并通过独立复核（2026-10-24）
+
+Feedback for review
+Commit: `434e1b2` (`feat: add standalone working-layer mask NPZ export and safe reload`)，紧随第一包提交 `a24a149`。
 Scope completed: 完成 P2 第二包：为当前选中的工作图层（器官或病灶工作层）提供独立单文件 `.npz` 导出与 `allow_pickle=False` 安全重读入口（含 `zyx` `uint8` 原始标签数组、shape、图层/病灶身份、版本与 SHA-256 摘要、`source_binding` 及可选有效 `geometry_binding`），支持有效全零空蒙版与缺患者空间 `affine` 的来源网格序列（不伪造患者坐标），强制阻断只读原始 AI 图层的静默回退导出/导入，采用临时文件自检后原子替换保障已有文件安全，并将重读纳入 `Ctrl+Z` 20 步有界撤销历史。
 Files changed: `project_store.py`、`annotation_state.py`、`ui_builder.py`、`annotation_lab.py`、`main.py`、`tests/test_working_mask_npz_export.py`、`tests/test_gui.py`、`docs/AGENT_SYNC.md`。
 Validation: ① `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_working_mask_npz_export.py tests/test_recent_session_restore.py tests/test_goal_p2_real_mri_workflow.py -v` → 12/12 通过（含 VS-SEG-002、VS-SEG-003 两例真实 MRI 的普通启动跨进程恢复往返及独立 `.npz` 导出→清空→重读→Undo 往返）；② `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py` → `CHECKS total=1612 passed=1612 failed=0`（全部通过）；③ `/opt/miniconda3/envs/dicom_gui/bin/ruff check project_store.py annotation_state.py ui_builder.py annotation_lab.py main.py tests/test_working_mask_npz_export.py tests/test_gui.py` 与 `git diff --check` 全部通过；④ 第二包只读独立审查子代理逐项核对 7 条契约与反例边界，结论 PASS（0 阻断缺陷）。

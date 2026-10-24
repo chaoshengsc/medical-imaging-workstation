@@ -10413,6 +10413,7 @@ def test_viewer_working_mask_npz_export(app):
 
     from project_store import (
         ProjectError,
+        ProjectLimits,
         _json_bytes,
         export_working_mask_npz,
         load_working_mask_npz,
@@ -10496,8 +10497,15 @@ def test_viewer_working_mask_npz_export(app):
                 load_working_mask_npz(bad_pickle)
             except ProjectError:
                 rejected_pickle = True
-            check(rejected_pickle and not v.import_working_mask(str(bad_pickle)),
-                  '含 object/pickle 载荷的 .npz 被安全拒绝且不污染当前工作层')
+            rejected_oversize = False
+            with patch('project_store.zipfile.ZipFile', side_effect=AssertionError('must not open oversized file')), \
+                 patch('project_store.hashlib.sha256', side_effect=AssertionError('must not stream oversized file')):
+                try:
+                    load_working_mask_npz(lesion_npz, limits=ProjectLimits(max_total_bytes=64))
+                except ProjectError:
+                    rejected_oversize = True
+            check(rejected_pickle and rejected_oversize and not v.import_working_mask(str(bad_pickle)),
+                  '含 object/pickle 载荷或超出文件大小门的 .npz 在流式读取前被安全拒绝且不污染当前工作层')
 
             # 4) 缺少 patient-space affine 但来源绑定有效的序列正常导出/重读，不伪造 affine
             no_affine_mask = export_dir / 'no_affine.npz'

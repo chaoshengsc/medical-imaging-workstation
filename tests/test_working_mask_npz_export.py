@@ -419,7 +419,17 @@ class WorkingMaskNPZExportTests(unittest.TestCase):
         )
         assert_rejected(bad_dup_json)
 
-        # Case G: Oversized member / header limit
+        # Case G: Pre-read file size gate and oversized member / header limits
+        with patch("project_store.zipfile.ZipFile", side_effect=AssertionError("must not open oversized file")), \
+             patch("project_store.hashlib.sha256", side_effect=AssertionError("must not stream oversized file")):
+            with self.assertRaisesRegex(ProjectError, "file size exceeds limit"):
+                load_working_mask_npz(good_npz, limits=ProjectLimits(max_total_bytes=64))
+        empty_file = self.base / "exports" / "zero_bytes.npz"
+        empty_file.write_bytes(b"")
+        with self.assertRaisesRegex(ProjectError, "file size exceeds limit"):
+            load_working_mask_npz(empty_file)
+        with self.assertRaisesRegex(ProjectError, "regular file"):
+            load_working_mask_npz(self.base / "exports")
         with self.assertRaises(ProjectError):
             load_working_mask_npz(good_npz, limits=ProjectLimits(max_member_bytes=128))
 
