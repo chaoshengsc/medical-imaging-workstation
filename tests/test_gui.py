@@ -1692,6 +1692,116 @@ def test_spacing_capability_gating(app):
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_full_grid_capability_chain(app):
+    """Full disk ingestion keeps source voxels, rejects unsafe physical tools."""
+    import tempfile
+
+    import pydicom
+    from pydicom.uid import CTImageStorage, MRImageStorage, generate_uid
+
+    print("[Full-grid DICOM → document → UI capability gates]")
+    for modality in ('CT', 'MR'):
+        for bad_kind in ('drift', 'iop_corner', 'spacing_corner', 'nonfinite'):
+            with tempfile.TemporaryDirectory() as root:
+                study = generate_uid()
+                ids = {name: generate_uid() for name in ('good', 'reference', 'bad')}
+                for name, sid in ids.items():
+                    folder = os.path.join(root, name); os.makedirs(folder)
+                    for z in range(12):
+                        path = os.path.join(folder, f'{z:02d}.dcm')
+                        _write_min_dcm(path, (48, 64), sid, ipp_z=z * 2, inst=z + 1,
+                                       study_uid=study, modality=modality,
+                                       sop_class_uid=CTImageStorage if modality == 'CT' else MRImageStorage,
+                                       pix=100 + z, slope=2, intercept=-1024)
+                        if name == 'bad':
+                            ds = pydicom.dcmread(path)
+                            if bad_kind == 'drift':
+                                ds.ImagePositionPatient = [z * 0.0006, 0, z * 2]
+                            elif z == 6 and bad_kind == 'iop_corner':
+                                angle = 5e-5
+                                ds.ImageOrientationPatient = [np.cos(angle), np.sin(angle), 0,
+                                                              -np.sin(angle), np.cos(angle), 0]
+                            elif z == 6 and bad_kind == 'spacing_corner':
+                                ds.PixelSpacing = [1, 1.00005]
+                            elif z == 6 and bad_kind == 'nonfinite':
+                                ds.ImagePositionPatient = [float('nan'), 0, z * 2]
+                            ds.save_as(path)
+                viewer = m.MedicalViewer(autosave=False)
+                viewer._kickoff_ai = lambda: None
+                try:
+                    viewer.load_data(root); app.processEvents()
+                    doc = viewer.study_document
+                    check(doc is not None and len(doc.series) == 3,
+                          f'{modality}/{bad_kind}: real reader attaches three series')
+                    if doc is None:
+                        continue
+                    viewer._activate_series(ids['good']); app.processEvents()
+                    viewer.cb_reference_series.setCurrentIndex(
+                        viewer.cb_reference_series.findData(ids['reference']))
+                    check(viewer.btn_mpr.isEnabled() and viewer.btn_series_registration.isEnabled(),
+                          f'{modality}/{bad_kind}: valid current/reference allow physical tools')
+                    doc.series[ids['good']].active_layer_id = 'working-manual'
+                    doc.edit_mask(ids['good'], [1], 255, layer_id='working-manual')
+                    viewer._sync_committed_edit(); app.processEvents()
+                    check(viewer.btn_mesh3d.isEnabled(),
+                          f'{modality}/{bad_kind}: valid nonempty mask enables physical 3D')
+                    doc.undo(); viewer._sync_committed_edit()
+                    if modality == 'CT':
+                        doc.series[ids['good']].active_layer_id = 'working-organs'
+                        doc.edit_mask(ids['good'], [2], 1, layer_id='working-organs')
+                        viewer._sync_committed_edit()
+                        check(viewer.btn_export_stats.isEnabled(),
+                              f'{modality}/{bad_kind}: valid organ mask enables HU/volume export')
+                        doc.undo(); viewer._sync_committed_edit()
+                    # Selection changes must close and reopen the gate without reloading.
+                    viewer.cb_reference_series.setCurrentIndex(
+                        viewer.cb_reference_series.findData(ids['bad']))
+                    check(not viewer.btn_series_registration.isEnabled(),
+                          f'{modality}/{bad_kind}: bad selected reference disables registration')
+                    viewer.cb_reference_series.setCurrentIndex(
+                        viewer.cb_reference_series.findData(ids['reference']))
+                    check(viewer.btn_series_registration.isEnabled(),
+                          f'{modality}/{bad_kind}: valid reference reopens registration')
+                    viewer._activate_series(ids['bad']); app.processEvents()
+                    source = viewer._active_source
+                    check(source.source_binding is not None and source.affine is None
+                          and source.geometry_binding is None,
+                          f'{modality}/{bad_kind}: bound source retained, physical binding refused')
+                    expected = np.arange(100, 112, dtype=np.float32)
+                    if modality == 'CT':
+                        expected = expected * 2 - 1024
+                    expected = np.broadcast_to(expected[:, None, None], (12, 48, 64))
+                    check(source.volume.shape == (12, 48, 64)
+                          and np.array_equal(source.volume, expected)
+                          and source.intensity_unit == ('HU' if modality == 'CT' else 'stored'),
+                          f'{modality}/{bad_kind}: exact source intensities preserved without resampling')
+                    check(not viewer.btn_mpr.isEnabled()
+                          and all(not vd['cb_plane'].isEnabled() for vd in viewer.views.values())
+                          and not viewer.btn_series_registration.isEnabled(),
+                          f'{modality}/{bad_kind}: invalid current disables MPR/plane/registration')
+                    voxel = int(np.ravel_multi_index((3, 4, 5), source.volume.shape))
+                    doc.edit_mask(ids['bad'], [voxel], 255, layer_id='working-manual')
+                    doc.series[ids['bad']].active_layer_id = 'working-manual'
+                    viewer._sync_committed_edit(); app.processEvents()
+                    check(doc.series[ids['bad']].working_mask.flat[voxel] == 255
+                          and viewer.tool_btns['btn_brush'].isEnabled(),
+                          f'{modality}/{bad_kind}: source-grid editing remains available')
+                    check(not viewer.btn_mesh3d.isEnabled() and not viewer.btn_export_stats.isEnabled(),
+                          f'{modality}/{bad_kind}: nonempty mask cannot enable physical 3D/stats')
+                    doc.undo()
+                    check(not doc.series[ids['bad']].working_mask.any(),
+                          f'{modality}/{bad_kind}: source-grid edit can be undone')
+                    if modality == 'CT':
+                        doc.series[ids['bad']].active_layer_id = 'working-organs'
+                        doc.edit_mask(ids['bad'], [2], 1, layer_id='working-organs')
+                        viewer._sync_committed_edit()
+                        check(not viewer.btn_export_stats.isEnabled(),
+                              f'{modality}/{bad_kind}: bad geometry rejects same organ HU/volume export')
+                        doc.undo(); viewer._sync_committed_edit()
+                finally:
+                    viewer.close(); app.processEvents()
+
+
 def test_compare_dicom_contract(app):
     """follow-up loader 复用同一 classic CT/geometry/calibration contract，且不污染主序列。"""
     print("[DICOM compare：same contract / primary state isolation]")
@@ -10865,7 +10975,7 @@ def main_run():
                   test_unsupported_dicom_contract, test_missing_series_uid_contract,
                   test_load_clears_stale_hu_probe,
                   test_invalid_calibration_raw_gating, test_hu_unit_semantics_gating,
-                  test_spacing_capability_gating,
+                  test_spacing_capability_gating, test_full_grid_capability_chain,
                   test_compare_dicom_contract, test_deid_export_and_persistence_contract,
                   test_save_project_atomic_contract,
                   test_mixed_shape_dicom, test_recon_finite,
@@ -10949,6 +11059,7 @@ def main_run():
         test_invalid_calibration_raw_gating(app)
         test_hu_unit_semantics_gating(app)
         test_spacing_capability_gating(app)
+        test_full_grid_capability_chain(app)
         test_compare_dicom_contract(app)
         test_deid_export_and_persistence_contract(app)
         test_save_project_atomic_contract(app)

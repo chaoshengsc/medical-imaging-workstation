@@ -97,7 +97,23 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：P0稳定性修复通过，目标继续P1（2026-10-24）
+### 当前执行状态：P1合成能力门通过，真实覆盖缺口保留，进入P2（2026-10-24）
+
+Feedback for review
+Commit: 本节与 `fix: gate series registration on both source geometries` 同提交。
+Scope completed: 只读清点指定的已有公开研究源目录；补足真实磁盘DICOM→read_series_directory→StudyDocument→UI的CT/MR坏几何集成测试。发现并修复配准按钮仅凭参考序列存在就开启的缺口：当前与选中参考都须有affine，worker空闲且文档未离开才启用，切换参考立即刷新，计算入口原有二次拒绝保留。
+Files changed: annotation_lab.py、tests/test_gui.py、docs/AGENT_SYNC.md。没有修改原影像、网格容差、预处理或模型。
+Validation: PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 QT_QPA_PLATFORM=offscreen OMP_NUM_THREADS=1 /opt/miniconda3/envs/dicom_gui/bin/python -c 'import test_gui as t; app=t.QApplication.instance() or t.QApplication([]); t.test_full_grid_capability_chain(app); print("CHECKS",len(t._CHECKS),"FAILS",len(t._FAILS)); raise SystemExit(bool(t._FAILS))' → 96/96。新增函数接入默认与SKIP_REAL_DATA两分支。最终完整QT_QPA_PLATFORM=offscreen SKIP_REAL_DATA=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py → 1593/1593。实际监护入口PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python /private/tmp/mui_p1_verify_final.py gui；600秒/16GiB采样停止线，CPU库线程1，wall44.265秒，最高采样RSS1535967232bytes，leader回收且进程组消失，测试源码SHA运行前后一致。Ruff两修改代码文件、git diff --check通过。
+Negative / positive evidence: CT与MR各覆盖累计IPP漂移、IOP片角误差、PixelSpacing片角误差及非有限IPP。坏例保留来源绑定、逐层不同的精确HU或stored数值和体数据shape，禁用患者空间MPR/切面/3D/配准；来源网格单体素编辑和Undo保留。有效当前+参考可配准，换坏参考即关闭、换回重开；有效非空manual mask开放3D、坏例相同工作层关闭。CT另以有效working-organs id1 mask先开放HU/volume导出，坏例相同organ mask关闭，避免因空mask/图层种类造成恒假。旧产品在修正测试fixture后80项有16项失败，均是注册按钮门；初版误检查非活动图层的24失败日志也保留，不能把那8项计为产品缺陷。强化后96项全部通过。中间88项与1585全GUI版本日志保留，不替代最终96/1593证据。
+Real source coverage: 本次仅检查recovered_vestibular_schwannoma_cases/dicom、vs-seg-test-20260923/rtutils-dicom、raidionics-meningioma-v12-95775129/remind017-header-evidence三个既有根，共6023个.dcm头（5976 MR、46 RTSTRUCT、1 SEG），0读取错误，49个唯一受支持MR序列/49个Study，48个header-affine eligible、1个严格几何不满足。0 CT、0同Study多MR序列；项目既有肺癌路径也不存在。此为有限目录清点，不是全盘搜索，也不是49个独立患者或真实联合检查验证。没有像素解码、病例新增或forward；header合格不等于像素/模型输入合格。
+Evidence: E=Annotation_Projects/goal-20261024；P1-source-headers-01/report.json SHA256 f87c4e207daeae723172943a5e79bca8e303a38517d75f09a1b21ef41fc54659；同根inventory.py SHA256 1dbadaf030ecfd7441fa23d83744b7c28fa423e296cfa35aeb2dd1ae7d9aafbe。P1-capability-01保存初次red、red-corrected-fixture、green中间版及green-final.log，后者SHA256 76005d092f30389da6c307c506a42fa85610bc5e44ae78d2afeadd713cde3a5e。P1-verification-02/gui/summary.json SHA256 bda60d553aa8dc46686fe113e8174fc0dffabcc03e0d735956e5f89246013712；同上根verify.py SHA256 71fdcf0fd927a93f72b995aac32ebeaaafc5ff18ebfa17bc69814698e3ee1938。源码SHA256 annotation_lab=ec04bfaed7ffdf7633c80e11c5052f8a5b29fec029a4edcd79845b28df328826，test_gui=4f9901814a5d798f372615dc9cbeea1c5fbf925941cb2f7707c3dd89139a93c6。影像、头清点细表、合成产物及日志留忽略目录不上传；Git仅源码/测试/当前交接。
+Independent review: policy1.4.1复用rr_critical_reviewer，配置/请求gpt-6-sol/high，实际runtime未知，重试0；parent唯一写入者。critical先定位按钮门缺口，再要求层序/强度和同类CT统计正反对照；最终静态无阻断，独立offscreen运行96/96通过。未独立跑完整1593或解码真实病例。P0提交9f77c55及全部本地main/两标签已核private-backup refs一致，origin未推。
+Known limits: 真实CT/同Study多序列MR覆盖仍缺，不能标真实验证完成；合成每层面内像素常数，本项数值比较证明层序/强度，不单独证明面内坐标映射。面内方向另由既有signed orientation等全套测试覆盖，不扩成临床可靠性结论。无新模型运行/下载授权，旧批次不重用。
+Goal state: active；P0完成；P1头清点及合成能力门通过、真实覆盖缺口未完成；P2–P6未验收。保留未满足项，继续可独立工程。
+Decision requested: none。
+Next safe task: P2先用已有VS-SEG-002/003真实MRI，走实际MedicalViewer的多切片/图层标注、三平面单体素增删与20步Undo、非空/空mask的MPR/3D切换、独立mask导出重读及正常保存退出重启；逐项核来源/网格/图层/历史，不只看截图。CT/真实多序列覆盖保持待补，不为此擅自下载；病例效能与类型不借工程验收重跑。
+
+### 历史：P0稳定性修复通过（2026-10-24）
 
 Feedback for review
 Commit: 本节与 `fix: finalize worker cleanup before publishing completion` 同提交。

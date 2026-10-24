@@ -1943,7 +1943,6 @@ class AnnotationMixin:
         self.btn_series_registration.setText('3-D rigid registration' if e else '三维刚性配准')
         self.btn_cancel_registration.setText('Cancel' if e else '取消配准')
         running = self._registration_worker is not None
-        self.btn_series_registration.setEnabled(not running and self.cb_reference_series.count() > 0)
         self.btn_cancel_registration.setEnabled(running)
 
     def start_series_registration(self):
@@ -2003,6 +2002,17 @@ class AnnotationMixin:
 
     def _refresh_series_link_status(self):
         sid = self.cb_reference_series.currentData(); e = self.is_english
+        doc = self.study_document
+        moving = doc.series.get(sid) if doc else None
+        fixed = doc.series.get(self.active_series_uid) if doc else None
+        spatial_pair = bool(moving and fixed and moving.source is not None
+                            and fixed.source is not None and moving.source.affine is not None
+                            and fixed.source.affine is not None)
+        self.btn_series_registration.setEnabled(
+            spatial_pair and self._registration_worker is None and not self._leaving_document)
+        self.btn_series_registration.setToolTip('' if spatial_pair else (
+            'Current and reference series both need valid patient-space geometry' if e
+            else '当前和参考序列都需要有效的患者空间几何'))
         try:
             if sid is None or self.active_series_uid is None:
                 raise ValueError('A second connected spatial series is required')
