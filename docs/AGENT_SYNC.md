@@ -97,7 +97,17 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：P1合成能力门通过，真实覆盖缺口保留，进入P2（2026-10-24）
+### 当前执行状态：用户要求暂停，P2真实Qt验收检查点已保存（2026-10-24）
+
+Feedback for review
+Commit: 本节与 `test: preserve real MRI Qt workflow checkpoint` 同提交；这是暂停检查点，不是P2完成。
+Scope completed: 新增tests/test_goal_p2_real_mri_workflow.py，用已有VS-SEG-002/003真实MRI，在实际MedicalViewer中经Qt press/release完成三平面单体素画笔/橡皮、跨切片/图层21笔编辑、最近20步Undo，以及保存→新窗口手动载入同源后逐层mask/来源/几何/历史比对。QSettings隔离到临时Ini，未修改用户全局配置。
+Validation: parent复跑PYTHONDONTWRITEBYTECODE=1 QT_QPA_PLATFORM=offscreen OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p2_real_mri_workflow.py，2个真实病例测试均通过，suite5.412秒/wrapper7.346秒，120秒上限；无模型运行。证据Annotation_Projects/goal-20261024/P2-real-qt-01/run.log与summary.json，后者SHA256 8f7dc86dafaf82cb50a750be385cfebf5d841c66ae027993e0855d416d74fc2b。test源码SHA256 6d1415098bfc9babc46bc2a9d7cecacad1399e918aa52d97ddbac7affffeca83。builder先前同组2/2及Ruff通过；此新增测试尚未接入统一GUI/CI，不宣称新完整回归。
+Known limits: 3D仅验证空/非空mask门和真实网格生成，_show_mesh_dialog被测试截获，未完成实际3D窗口交互/相机持久化。重开需手动载入DICOM，不等于普通启动自动恢复。当前main.py默认仍为空窗口；独立mask导出产品入口尚未实现。P2正常启动恢复已完成只读设计审查，刚派实现即被用户中断；检查暂停时git diff无任何产品改动，tests/test_recent_session_restore.py尚未创建，不把派工当实现。
+Pause state: 用户明确要求“停下，同时保存进度”；goal工具已确认status=paused，原P0–P6完整目标保留。已中断实现子代理；不再启动模型、测试或新实现。此提交仅保存新验收测试和交接记录，之后按既有私有备份授权备份并核refs。
+Next safe task after explicit resume: 先重新读当前交接、Git及代理状态；实施普通启动恢复最近成功保存工程，使用版本化QSettings重连提示但严格核对source_binding/geometry_binding，--data优先、--no-restore可退出；补缺源/错像素/错几何/保存失败反例，然后实现独立工作mask NPZ导出及安全重读。不得宣称P2或原自动分割/病灶类型目标完成，不重用旧forward授权。
+
+### 历史：P1合成能力门通过、真实覆盖缺口保留（2026-10-24）
 
 Feedback for review
 Commit: 本节与 `fix: gate series registration on both source geometries` 同提交。
