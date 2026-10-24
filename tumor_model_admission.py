@@ -857,6 +857,10 @@ def qualify_bound_candidate_mask(card, candidate, series, *, request=None, prepa
     if not source_decision.qualified or source_decision.source_binding is None:
         failed.extend(source_decision.failed_gates or ('source_qualification',))
 
+    if request is None and prepared is None:
+        # 没有请求/预处理身份依据时，摘要只能自证，不得当作已验证。
+        failed.append('request_identity_missing')
+
     if request is not None:
         req_decision = qualify_vs_t1_request(request, series)
         if not req_decision.qualified:
@@ -950,30 +954,26 @@ def qualify_bound_candidate_mask(card, candidate, series, *, request=None, prepa
         else KCL_VS_SEG_T1_WEIGHT_DIGEST
     )
     cand_weights_sha = _result_value(candidate, 'weights_sha256')
-    if cand_weights_sha is None:
-        cand_weights_sha = expected_weights_sha
-    if not isinstance(cand_weights_sha, str) or not _SHA256_RE.fullmatch(cand_weights_sha):
-        failed.append('weights_sha256')
-    elif isinstance(card_identity, ModelSourceIdentity) and cand_weights_sha != card_identity.weights_sha256:
+    if (not isinstance(cand_weights_sha, str) or not _SHA256_RE.fullmatch(cand_weights_sha)
+            or cand_weights_sha != expected_weights_sha):
         failed.append('weights_sha256')
 
     expected_task_variant = (
-        request.task_variant if isinstance(request, VST1Request)
-        else (_result_value(candidate, 'task_variant') or KCL_VS_SEG_T1_TASK_VARIANT)
+        request.task_variant if isinstance(request, VST1Request) else KCL_VS_SEG_T1_TASK_VARIANT
     )
-    cand_task_variant = _result_value(candidate, 'task_variant') or expected_task_variant
+    cand_task_variant = _result_value(candidate, 'task_variant')
     if not isinstance(cand_task_variant, str) or not cand_task_variant.strip():
         failed.append('task_variant')
-    elif isinstance(request, VST1Request) and cand_task_variant != request.task_variant:
+    elif cand_task_variant != expected_task_variant:
         failed.append('task_variant')
 
     req_digest = _result_value(candidate, 'request_digest')
     expected_req_digest = (
         vs_request_digest(request) if request is not None
-        else (getattr(prepared, 'request_digest', None) if prepared is not None else req_digest)
+        else getattr(prepared, 'request_digest', None)
     )
     if (not isinstance(req_digest, str) or not _SHA256_RE.fullmatch(req_digest)
-            or (expected_req_digest is not None and req_digest != expected_req_digest)):
+            or expected_req_digest is None or req_digest != expected_req_digest):
         failed.append('request_digest')
 
     rescale_digest = _result_value(candidate, 'dicom_rescale_digest')
@@ -995,8 +995,8 @@ def qualify_bound_candidate_mask(card, candidate, series, *, request=None, prepa
         if getattr(prepared, 'source_binding', None) != source_decision.source_binding:
             failed.append('source_binding')
 
-    preprocess_digest = _result_value(candidate, 'preprocess_digest') or KCL_VS_SEG_T1_PREPROCESS_DIGEST
-    postprocess_digest = _result_value(candidate, 'postprocess_digest') or KCL_VS_SEG_T1_POSTPROCESS_DIGEST
+    preprocess_digest = _result_value(candidate, 'preprocess_digest')
+    postprocess_digest = _result_value(candidate, 'postprocess_digest')
     if not isinstance(preprocess_digest, str) or not _SHA256_RE.fullmatch(preprocess_digest):
         failed.append('preprocess_digest')
     elif expected_model_id == KCL_VS_SEG_T1_MODEL_ID and preprocess_digest != KCL_VS_SEG_T1_PREPROCESS_DIGEST:

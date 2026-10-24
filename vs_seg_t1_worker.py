@@ -556,6 +556,37 @@ def verify_worker_candidate(staged, prepared, series):
         raise VSWorkerProtocolError(gates) from None
 
 
+def attested_candidate_record(staged, restored):
+    """Combine a verified restored mask with the identity the worker echoed.
+
+    Must be called only after ``verify_worker_candidate`` succeeded for the same
+    ``staged`` job: that call proves the response echoed every identity field
+    from the issued request. Nothing here is defaulted from module constants.
+    """
+    from vs_seg_t1_adapter import VST1RestoredMask
+
+    if not isinstance(staged, StagedVSWorkerJob) or not isinstance(restored, VST1RestoredMask):
+        raise VSWorkerProtocolError(("parent_job_state",))
+    issued = staged.request
+    needed = ("weights_sha256", "task_variant", "preprocess_sha256", "postprocess_sha256")
+    if any(not isinstance(issued.get(name), str) or not issued.get(name) for name in needed):
+        raise VSWorkerProtocolError(("issued_identity_missing",))
+    return {
+        "mask_zyx": restored.mask_zyx,
+        "source_binding": restored.source_binding,
+        "affine_lps": restored.affine_lps,
+        "request_digest": restored.request_digest,
+        "dicom_rescale_digest": restored.dicom_rescale_digest,
+        "model_id": restored.model_id,
+        "model_version": restored.model_version,
+        "source_shape_zyx": restored.source_shape_zyx,
+        "weights_sha256": issued["weights_sha256"],
+        "task_variant": issued["task_variant"],
+        "preprocess_digest": issued["preprocess_sha256"],
+        "postprocess_digest": issued["postprocess_sha256"],
+    }
+
+
 _CANDIDATE_ARTIFACT_SCHEMA = "bound-lesion-candidate-v1"
 _CANDIDATE_ARTIFACT_FIELDS = frozenset({
     "schema", "result_identity", "requires_review", "auto_adopted",

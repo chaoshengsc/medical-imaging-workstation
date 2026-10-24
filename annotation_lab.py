@@ -89,7 +89,9 @@ from project_store import (
 from study_data import read_series_directory
 from tumor_model_admission import (
     CandidateAdmissionError,
+    admit_vs_t1_execution,
     candidate_mask_admission,
+    product_execution_admission,
     qualify_bound_candidate_mask,
 )
 from vs_seg_t1_adapter import (
@@ -98,6 +100,7 @@ from vs_seg_t1_adapter import (
     qualify_vs_t1_source,
 )
 from vs_seg_t1_worker import (
+    attested_candidate_record,
     load_bound_candidate_npz,
     save_bound_candidate_npz,
     stage_vs_t1_worker_job,
@@ -257,13 +260,15 @@ class CandidateMaskWorker(QThread):
         self.error = None
         self.failed_gates = ()
         self.termination_reason = None
+        self._handle = None
 
     def cancel(self):
+        """只取消本任务自己的 handle；共享监督器上的其他任务不受影响。"""
         self.cancelled.set()
-        sup = self._supervisor
-        if sup is not None:
+        handle = self._handle
+        if handle is not None:
             try:
-                sup.cancel()
+                handle.cancel()
             except Exception:
                 pass
 
@@ -297,8 +302,9 @@ class CandidateMaskWorker(QThread):
                 staged_job,
                 case_token=f'{self.document_id}:{self.series_uid}:{self.generation}',
             )
+            self._handle = handle
             if self.cancelled.is_set():
-                sup.cancel(handle)
+                handle.cancel()
             outcome = handle.wait()
             self.termination_reason = outcome.status
             if self.cancelled.is_set() or outcome.status != 'succeeded':
@@ -310,7 +316,7 @@ class CandidateMaskWorker(QThread):
             verified = verify_worker_candidate(staged_job, prepared, self.source)
             bound = qualify_bound_candidate_mask(
                 self.card,
-                verified,
+                attested_candidate_record(staged_job, verified),
                 self.source,
                 request=self.request,
                 prepared=prepared,
@@ -665,6 +671,14 @@ class AnnotationMixin:
         enabled = bool(clinical and connected and editable_layer)
         self.btn_export_mask.setEnabled(enabled)
         self.btn_import_mask.setEnabled(enabled)
+        if hasattr(self, 'btn_load_candidate'):
+            self.btn_load_candidate.setText(
+                'Load candidate segmentation (.npz)' if e else '载入候选分割结果 (.npz)')
+            self.btn_load_candidate.setEnabled(bool(clinical and connected))
+            self.btn_load_candidate.setToolTip(
+                'Load a bound candidate artifact as a read-only layer for review. Requires an admitted model card and confirmed sequence-evidence request.'
+                if e else
+                '把带来源绑定的候选产物载入为只读图层供复核；需要已准入的模型卡与已确认的序列证据请求，缺任一项即拒绝。')
         if not clinical:
             reason = ('Switch to single-series Clinical Mode to export or import a working mask.'
                       if e else '请切回单序列临床阅片模式后再导出或导入工作蒙版。')
@@ -832,6 +846,68 @@ class AnnotationMixin:
         )
         return True
 
+    def load_candidate_mask_from_dialog(self, path=None):
+        """界面入口：选择候选产物 (.npz) 并以只读图层接入；缺模型卡/请求身份依据时明确拒绝。
+
+        身份依据由 ``candidate_identity_provider(source) -> (card, request)`` 提供，
+        默认未配置：此时不会用默认值补成“已验证”，而是拒绝并说明缺口。
+        """
+        e = self.is_english
+        title = 'Load candidate segmentation' if e else '载入候选分割结果'
+        doc = self.study_document
+        record = doc.series.get(self.active_series_uid) if doc is not None else None
+        if self.recon_mode_active or self.compare_mode_active:
+            QMessageBox.information(
+                self, title, 'Switch to single-series Clinical Mode first.' if e
+                else '请先切回单序列临床阅片模式。')
+            return False
+        if record is None or record.source is None or not record.source_binding:
+            QMessageBox.information(
+                self, title, 'Connect and verify the matching DICOM source series first.' if e
+                else '请先连接并验证匹配的原始 DICOM 序列。')
+            return False
+        provider = getattr(self, 'candidate_identity_provider', None)
+        identity = None
+        if callable(provider):
+            try:
+                identity = provider(record.source)
+            except Exception as exc:  # 提供者失败等同于缺少依据
+                self._last_candidate_error = str(exc)
+        if not (isinstance(identity, tuple) and len(identity) == 2 and identity[0] is not None
+                and identity[1] is not None):
+            self._last_candidate_error = 'model card or request identity unavailable'
+            QMessageBox.warning(
+                self, title,
+                'Refused: no admitted model card and confirmed sequence-evidence request are available. '
+                'Candidates are never accepted on default identity values.' if e else
+                '已拒绝：当前没有已准入的模型卡与已确认的序列证据请求。'
+                '候选结果不会按默认值补成“已验证”而接入。')
+            return False
+        card, request = identity
+        if not path:
+            ed = getattr(self, 'export_dir',
+                         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions'))
+            start_dir = ed if os.path.isdir(ed) else self._project_root()
+            path, _ = QFileDialog.getOpenFileName(
+                self, 'Load candidate segmentation (.npz)' if e else '载入候选分割结果 (.npz)',
+                start_dir, 'Bound candidate artifact (*.npz)')
+        if not path:
+            return False
+        try:
+            self.load_candidate_mask_artifact(path, card, request=request)
+        except CandidateAdmissionError as exc:
+            QMessageBox.warning(
+                self, title,
+                (f'Refused: {", ".join(exc.failed_gates)}' if e
+                 else f'已拒绝：{", ".join(exc.failed_gates)}'))
+            return False
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self, title,
+                (f'Cannot load candidate: {exc}' if e else f'无法载入候选：{exc}'))
+            return False
+        return True
+
     def _linked_lesion_reference(self):
         doc = self.study_document
         sid = self.cb_reference_series.currentData()
@@ -986,8 +1062,14 @@ class AnnotationMixin:
             self._last_candidate_error = str(exc)
             raise
 
-    def start_candidate_mask_worker(self, card, request, *, supervisor=None, job_dir=None, artifact_output_path=None):
-        """启动后台受监督的病灶候选推理任务；前置检查失败时立即拒绝。"""
+    def start_candidate_mask_worker(self, card, request, *, supervisor=None, job_dir=None,
+                                    artifact_output_path=None, protocol_test_only=False):
+        """启动后台受监督的病灶候选推理任务；前置检查失败时立即拒绝。
+
+        候选载入许可（candidate_mask_admission）不等于模型运行许可：除非显式声明
+        ``protocol_test_only=True``（仅用于合成 worker 的协议/衔接测试，结果不代表模型效果），
+        启动前还必须单独通过 product_execution_admission 与 admit_vs_t1_execution。
+        """
         if self._candidate_worker is not None or self.study_document is None or self._leaving_document:
             return False
         doc = self.study_document
@@ -1003,6 +1085,15 @@ class AnnotationMixin:
                 f'Candidate mask admission failed: {", ".join(decision.failed_gates)}'
             )
             return False
+        if not protocol_test_only:
+            run_gates = []
+            run_gates.extend(product_execution_admission(card).failed_gates)
+            run_gates.extend(admit_vs_t1_execution(request, record.source).failed_gates)
+            if run_gates:
+                self._last_candidate_error = (
+                    'Model execution admission failed: ' + ', '.join(dict.fromkeys(run_gates))
+                )
+                return False
         source_qual = qualify_vs_t1_source(record.source)
         if not source_qual.qualified:
             self._last_candidate_error = (

@@ -97,6 +97,18 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行状态：P3 收尾（候选入口、身份依据、取消范围、执行准入）已通过独立审查（2026-10-24）
+
+Feedback for review
+Commit: 本节与 `fix: close P3 candidate identity, entry and cancel gaps` 同提交（紧随 `15c3033`）。
+Scope completed: ① 界面入口：候选区新增“载入候选分割结果 (.npz)”，经 `load_candidate_mask_from_dialog`，身份依据由 `candidate_identity_provider(source)->(card, request)` 提供；provider 缺失/抛错/返回不完整即明确拒绝且不新增图层（默认未配置，因此真实产品里该按钮目前一律拒绝）。② `qualify_bound_candidate_mask` 不再给 weights_sha256/task_variant/preprocess/postprocess/request_digest 补默认值；无 request 且无 prepared 时 `request_identity_missing`；真实 worker 路径经新增 `attested_candidate_record`（仅接受 VST1RestoredMask，身份取自已签发且被回显核对的请求）。③ `CandidateMaskWorker.cancel` 只取消自己的 handle；`_handle` 先赋值再检查取消标志，堵住 cancel/赋值竞态。④ `start_candidate_mask_worker` 在候选准入之后必须单独通过 `product_execution_admission` 与 `admit_vs_t1_execution`；仅 `protocol_test_only=True`（合成 worker 衔接测试）可跳过。
+Files changed: annotation_lab.py、ui_builder.py、tumor_model_admission.py、vs_seg_t1_worker.py、tests/test_goal_p3_candidate_product_loop.py、docs/AGENT_SYNC.md。
+Validation: P3 套件 111/111（含缺字段逐项拒绝、request_identity_missing、同伴任务取消不误伤共享监督器、默认入口被 engineering_runtime_not_ready 拒绝、界面入口拒绝与带身份依据只读接入）；`SKIP_REAL_DATA=1 tests/test_gui.py` 1613/1613；milestone_d 36/36；adapter 5/5、worker 9/9、supervisor 24/24；ruff 全仓与 `git diff --check` 通过。首次 GUI 回归曾因新警告框缺语言分支 1612/1613，已修复后重跑通过。
+Independent review: 新建只读审查子代理（运行时模型/强度未知）对未提交 diff 的结论为“无阻断”，并独立运行 P3 套件 111/111；它未跑其余套件。早先审查子代理因额度耗尽未运行，15c3033 本身未经独立审查，本次审查覆盖其全部增量改动的相关部分。
+Known limits / failures: ① 权重/预处理“已核对”指 worker 回显等于已签发请求，再对照模型卡与常量，没有对权重文件重新算哈希；② provider 返回的 request 是否为“已确认序列证据”由 provider 保证，代码只校验与 series/card 一致；③ 未覆盖“持有已完成旧 handle 的 worker 在新任务运行时取消”的场景；④ `sup.start` 在监督器已有在途任务时的行为未核；⑤ `protocol_test_only` 是公开 kwarg，目前无产品调用点；⑥ 仍无任何真实肿瘤模型 forward，真实 VS-Seg 运行入口被执行准入关闭；类型识别（P5）未实现；真实 CT/多序列 MRI 覆盖仍缺。
+Decision requested: none
+Next safe task: 转入 P4 的限定范围产品闭环：基于已有 VS-Seg 封存证据（45 例中 44 例探索性 Dice 均值 0.9392，VS-SEG-240 无效，训练重叠隔离，无阴性/OOD）核查支持范围、输入合同与 CPU/内存条件，列出执行准入各门的缺口与下一项能关闭缺口的验证；不重跑模型、不调参、不下载，任何新推理另行授权。
+
 ### 当前执行状态：P3 候选结果进入软件——工程闭环已实现并通过自测，独立审查未完成（2026-10-24）
 
 Feedback for review

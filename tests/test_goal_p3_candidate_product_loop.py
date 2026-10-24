@@ -37,6 +37,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from dataclasses import replace
@@ -157,6 +158,30 @@ def _build_vs_request(series) -> VST1Request:
         sequence_evidence=evidence,
         model_space=OFFICIAL_VS_T1_MODEL_SPACE,
     )
+
+
+def _attest(restored, request=None) -> dict:
+    """模拟真实 worker 回显的身份：回显值取自固定常量（与已签发请求一致），而非由准入函数补默认值。"""
+    from tumor_model_admission import (
+        KCL_VS_SEG_T1_POSTPROCESS_DIGEST,
+        KCL_VS_SEG_T1_PREPROCESS_DIGEST,
+        KCL_VS_SEG_T1_TASK_VARIANT,
+        KCL_VS_SEG_T1_WEIGHT_DIGEST,
+    )
+    return {
+        'mask_zyx': restored.mask_zyx,
+        'source_binding': restored.source_binding,
+        'affine_lps': restored.affine_lps,
+        'request_digest': restored.request_digest,
+        'dicom_rescale_digest': restored.dicom_rescale_digest,
+        'model_id': restored.model_id,
+        'model_version': restored.model_version,
+        'source_shape_zyx': restored.source_shape_zyx,
+        'weights_sha256': KCL_VS_SEG_T1_WEIGHT_DIGEST,
+        'task_variant': request.task_variant if request is not None else KCL_VS_SEG_T1_TASK_VARIANT,
+        'preprocess_digest': KCL_VS_SEG_T1_PREPROCESS_DIGEST,
+        'postprocess_digest': KCL_VS_SEG_T1_POSTPROCESS_DIGEST,
+    }
 
 
 def _source_mask_to_model(source_mask_zyx: np.ndarray, prepared) -> np.ndarray:
@@ -316,7 +341,7 @@ def test_result_identities_and_admission_gates() -> None:
     src_mask[1:4, 2:6, 3:7] = 1
     restored = restore_vs_t1_mask(_source_mask_to_model(src_mask, prepared), prepared, series)
 
-    bound = qualify_bound_candidate_mask(test_card, restored, series, request=req, prepared=prepared)
+    bound = qualify_bound_candidate_mask(test_card, _attest(restored, req), series, request=req, prepared=prepared)
     check(
         bound.result_identity == RESULT_IDENTITY_LESION_CANDIDATE_MASK
         and bound.type_status == 'unknown'
@@ -328,15 +353,7 @@ def test_result_identities_and_admission_gates() -> None:
     )
 
     # 负向：study_signal 冒充 candidate_mask
-    base_dict = {
-        'mask_zyx': restored.mask_zyx,
-        'source_binding': restored.source_binding,
-        'affine_lps': restored.affine_lps,
-        'request_digest': restored.request_digest,
-        'dicom_rescale_digest': restored.dicom_rescale_digest,
-        'model_id': restored.model_id,
-        'model_version': restored.model_version,
-    }
+    base_dict = _attest(restored, req)
     try:
         qualify_bound_candidate_mask(
             test_card,
@@ -373,6 +390,23 @@ def test_result_identities_and_admission_gates() -> None:
             rejected = 'unadmitted_type_claim' in exc.failed_gates
         check(rejected, f'候选准入拒绝夹带未获批瘤种/信号声明 ({bad_field})')
 
+    # 负向：身份依据缺失时不得用默认值补成“已验证”
+    for missing in ('weights_sha256', 'task_variant', 'preprocess_digest',
+                    'postprocess_digest', 'request_digest', 'model_version'):
+        partial = {k: v for k, v in base_dict.items() if k != missing}
+        try:
+            qualify_bound_candidate_mask(test_card, partial, series, request=req, prepared=prepared)
+            hit = False
+        except CandidateAdmissionError as exc:
+            hit = missing in exc.failed_gates
+        check(hit, f'缺少 {missing} 时拒绝接入，不以默认值补全')
+    try:
+        qualify_bound_candidate_mask(test_card, base_dict, series)
+        hit = False
+    except CandidateAdmissionError as exc:
+        hit = 'request_identity_missing' in exc.failed_gates
+    check(hit, '既无请求也无预处理身份依据时拒绝接入 (request_identity_missing)')
+
     # 负向：qualify_lesion_type_prediction 拒绝候选卡与禁止的来源
     for bad_source_kind in ('study_signal', 'study_level_max_score', 'prompt_name', 'segmentation_target_name'):
         type_decision = qualify_lesion_type_prediction(
@@ -407,7 +441,7 @@ def test_source_binding_and_artifact_negative_controls() -> None:
     src_mask = np.zeros(series_a.volume.shape, dtype=np.uint8)
     src_mask[1:3, 2:5, 2:6] = 1
     restored_a = restore_vs_t1_mask(_source_mask_to_model(src_mask, prepared_a), prepared_a, series_a)
-    bound_a = qualify_bound_candidate_mask(test_card, restored_a, series_a, request=req_a, prepared=prepared_a)
+    bound_a = qualify_bound_candidate_mask(test_card, _attest(restored_a, req_a), series_a, request=req_a, prepared=prepared_a)
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -563,13 +597,30 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
             finally:
                 sup_idle.shutdown(wait=True)
 
+            # 3.1b 候选载入许可不等于模型运行许可：默认入口仍须单独通过执行准入
+            sup_exec = _make_test_supervisor(root / 'sup_exec', slow_script)
+            try:
+                active_src = viewer.study_document.series[viewer.active_series_uid].source
+                req_active = _build_vs_request(active_src)
+                started_default = viewer.start_candidate_mask_worker(
+                    test_card, req_active, supervisor=sup_exec
+                )
+                check(
+                    not started_default and viewer._candidate_worker is None
+                    and 'engineering_runtime_not_ready' in viewer._last_candidate_error
+                    and candidate_mask_admission(test_card).admitted,
+                    '候选准入通过但执行准入未过时，默认运行入口拒绝启动 (engineering_runtime_not_ready)',
+                )
+            finally:
+                sup_exec.shutdown(wait=True)
+
             # 3.2 运行中显式取消
             sup_cancel = _make_test_supervisor(root / 'sup1', slow_script)
             try:
                 active_src = viewer.study_document.series[viewer.active_series_uid].source
                 req_active = _build_vs_request(active_src)
                 started = viewer.start_candidate_mask_worker(
-                    test_card, req_active, supervisor=sup_cancel
+                    test_card, req_active, supervisor=sup_cancel, protocol_test_only=True
                 )
                 check(started and viewer._candidate_worker is not None, '后台候选子进程任务成功启动')
                 viewer.cancel_candidate_mask_worker(wait=True)
@@ -592,7 +643,7 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
                 req_first = _build_vs_request(active_src)
                 worker_ref = None
                 started = viewer.start_candidate_mask_worker(
-                    test_card, req_first, supervisor=sup_switch_series
+                    test_card, req_first, supervisor=sup_switch_series, protocol_test_only=True
                 )
                 worker_ref = viewer._candidate_worker
                 check(started and worker_ref is not None, '在序列 1 上启动候选任务')
@@ -617,7 +668,7 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
                 cur_src = viewer.study_document.series[viewer.active_series_uid].source
                 req_cur = _build_vs_request(cur_src)
                 started = viewer.start_candidate_mask_worker(
-                    test_card, req_cur, supervisor=sup_switch_study
+                    test_card, req_cur, supervisor=sup_switch_study, protocol_test_only=True
                 )
                 old_worker = viewer._candidate_worker
                 check(started and old_worker is not None, '切换病例前候选任务已启动')
@@ -645,7 +696,7 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
                     parent=viewer,
                 )
                 stale_worker.bound_candidate = qualify_bound_candidate_mask(
-                    test_card, restored_old, cur_src, request=req_cur, prepared=prep_old
+                    test_card, _attest(restored_old, req_cur), cur_src, request=req_cur, prepared=prep_old
                 )
                 with patch.object(viewer, 'sender', return_value=stale_worker):
                     viewer._on_candidate_worker_finished()
@@ -658,13 +709,80 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
             finally:
                 sup_switch_study.shutdown(wait=True)
 
+            # 3.4 取消只作用于自己的 handle：未启动的同伴任务取消不得误伤共享监督器中的在途任务
+            from annotation_lab import CandidateMaskWorker
+            sup_shared = _make_test_supervisor(root / 'sup_shared', slow_script)
+            try:
+                cur_src = viewer.study_document.series[viewer.active_series_uid].source
+                req_cur = _build_vs_request(cur_src)
+                started = viewer.start_candidate_mask_worker(test_card, req_cur, supervisor=sup_shared, protocol_test_only=True)
+                running = viewer._candidate_worker
+                deadline = time.monotonic() + 8.0
+                while running is not None and running._handle is None and time.monotonic() < deadline:
+                    QApplication.processEvents()
+                    time.sleep(0.02)
+                bystander = CandidateMaskWorker(
+                    test_card, req_cur, cur_src, viewer.study_document.document_id,
+                    viewer.active_series_uid, cur_src.source_binding, cur_src.geometry_binding,
+                    viewer._candidate_generation, supervisor=sup_shared, parent=viewer,
+                )
+                bystander.cancel()
+                check(
+                    started and running is not None and running._handle is not None
+                    and not running.cancelled.is_set()
+                    and not running._handle._cancel_event.is_set()
+                    and bystander.cancelled.is_set(),
+                    '取消另一个任务只取消其自身 handle，共享监督器中的在途任务不受影响',
+                )
+                viewer.cancel_candidate_mask_worker(wait=True)
+                QApplication.processEvents()
+                check(
+                    running._handle._cancel_event.is_set(),
+                    '在途任务经自身取消入口仍可被取消',
+                )
+            finally:
+                sup_shared.shutdown(wait=True)
+
+            # 3.45 界面入口：缺身份依据时拒绝；提供已准入模型卡与请求时只读接入
+            check(
+                hasattr(viewer, 'btn_load_candidate') and viewer.btn_load_candidate.isEnabled(),
+                '连接来源序列后“载入候选分割结果”按钮可用',
+            )
+            layers_before = set(viewer.study_document.series[viewer.active_series_uid].layers)
+            with patch.object(QMessageBox, 'warning', return_value=QMessageBox.Ok) as warn:
+                refused = not viewer.load_candidate_mask_from_dialog()
+            check(
+                refused and warn.called
+                and set(viewer.study_document.series[viewer.active_series_uid].layers) == layers_before,
+                '未配置模型卡与请求身份时界面入口明确拒绝且不新增图层',
+            )
+            ui_src = viewer.study_document.series[viewer.active_series_uid].source
+            ui_req = _build_vs_request(ui_src)
+            ui_prepared = prepare_vs_t1_image(ui_req, ui_src)
+            ui_mask = np.zeros(ui_src.volume.shape, dtype=np.uint8)
+            ui_mask[1:4, 2:6, 3:7] = 1
+            ui_restored = restore_vs_t1_mask(_source_mask_to_model(ui_mask, ui_prepared), ui_prepared, ui_src)
+            ui_bound = qualify_bound_candidate_mask(
+                test_card, _attest(ui_restored, ui_req), ui_src, request=ui_req, prepared=ui_prepared)
+            ui_npz = root / 'ui_candidate.npz'
+            save_bound_candidate_npz(ui_npz, ui_bound)
+            viewer.candidate_identity_provider = lambda source: (test_card, ui_req)
+            ok = viewer.load_candidate_mask_from_dialog(str(ui_npz))
+            new_layers = set(viewer.study_document.series[viewer.active_series_uid].layers) - layers_before
+            check(
+                ok and len(new_layers) == 1
+                and viewer.study_document.series[viewer.active_series_uid].layers[next(iter(new_layers))].readonly,
+                '提供模型卡与请求身份后，界面入口把候选载入为只读图层',
+            )
+            viewer.candidate_identity_provider = None
+
             # 3.5 运行中关闭窗口
             sup_close = _make_test_supervisor(root / 'sup4', slow_script)
             try:
                 cur_src = viewer.study_document.series[viewer.active_series_uid].source
                 req_cur = _build_vs_request(cur_src)
                 started = viewer.start_candidate_mask_worker(
-                    test_card, req_cur, supervisor=sup_close
+                    test_card, req_cur, supervisor=sup_close, protocol_test_only=True
                 )
                 closing_worker = viewer._candidate_worker
                 check(started and closing_worker is not None, '关窗前启动后台候选任务')
@@ -739,6 +857,7 @@ def _run_end_to_end_product_loop_for_case(
                 supervisor=supervisor,
                 job_dir=job_dir,
                 artifact_output_path=bound_artifact_path,
+                protocol_test_only=True,
             )
             check(started, f'{label_prefix}: 启动后台候选推理任务')
             worker = viewer._candidate_worker
