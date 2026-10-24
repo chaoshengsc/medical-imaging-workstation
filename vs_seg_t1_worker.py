@@ -29,7 +29,11 @@ from tumor_model_admission import (
     KCL_VS_SEG_T1_UPSTREAM_REQUIREMENTS_DIGEST,
     KCL_VS_SEG_T1_WEIGHT_DIGEST,
     OFFICIAL_VS_T1_MODEL_SPACE,
+    RESULT_IDENTITY_LESION_CANDIDATE_MASK,
+    BoundCandidateMask,
+    CandidateAdmissionError,
     SourceBinding,
+    qualify_bound_candidate_mask,
 )
 from vs_seg_t1_adapter import VST1PreparedImage, restore_vs_t1_mask
 
@@ -552,6 +556,196 @@ def verify_worker_candidate(staged, prepared, series):
         raise VSWorkerProtocolError(gates) from None
 
 
+_CANDIDATE_ARTIFACT_SCHEMA = "bound-lesion-candidate-v1"
+_CANDIDATE_ARTIFACT_FIELDS = frozenset({
+    "schema", "result_identity", "requires_review", "auto_adopted",
+    "model_id", "model_version", "weights_sha256", "task_variant",
+    "source_binding", "source_binding_dict", "geometry_binding", "affine_lps",
+    "request_digest", "dicom_rescale_digest", "preprocess_digest",
+    "postprocess_digest", "mask_sha256", "source_shape_zyx",
+    "type_status", "type_scope", "type_prediction",
+})
+
+
+def save_bound_candidate_npz(path, bound_candidate):
+    """Atomically write a verified BoundCandidateMask to a non-pickle NPZ archive."""
+    import os
+    import tempfile
+
+    if not isinstance(bound_candidate, BoundCandidateMask):
+        raise CandidateAdmissionError(("bound_candidate",))
+    target = Path(path).resolve()
+    if target.suffix != ".npz":
+        raise CandidateAdmissionError(("candidate_artifact_extension",))
+    mask = np.ascontiguousarray(bound_candidate.mask_zyx, dtype=np.uint8)
+    if mask.ndim != 3 or not np.all((mask == 0) | (mask == 1)):
+        raise CandidateAdmissionError(("binary_mask",))
+    actual_mask_sha = _array_sha256(mask, "|u1")
+    if actual_mask_sha != bound_candidate.mask_sha256:
+        raise CandidateAdmissionError(("mask_sha256",))
+
+    metadata = {
+        "schema": _CANDIDATE_ARTIFACT_SCHEMA,
+        "result_identity": RESULT_IDENTITY_LESION_CANDIDATE_MASK,
+        "requires_review": True,
+        "auto_adopted": False,
+        "model_id": bound_candidate.model_id,
+        "model_version": bound_candidate.model_version,
+        "weights_sha256": bound_candidate.weights_sha256,
+        "task_variant": bound_candidate.task_variant,
+        "source_binding": {
+            "study_instance_uid": bound_candidate.source_binding.study_instance_uid,
+            "series_instance_uid": bound_candidate.source_binding.series_instance_uid,
+            "source_digest": bound_candidate.source_binding.source_digest,
+            "geometry_digest": bound_candidate.source_binding.geometry_digest,
+            "ordered_sop_digest": bound_candidate.source_binding.ordered_sop_digest,
+        },
+        "source_binding_dict": bound_candidate.source_binding_dict,
+        "geometry_binding": bound_candidate.geometry_binding,
+        "affine_lps": np.asarray(bound_candidate.affine_lps, dtype=np.float64).tolist(),
+        "request_digest": bound_candidate.request_digest,
+        "dicom_rescale_digest": bound_candidate.dicom_rescale_digest,
+        "preprocess_digest": bound_candidate.preprocess_digest,
+        "postprocess_digest": bound_candidate.postprocess_digest,
+        "mask_sha256": bound_candidate.mask_sha256,
+        "source_shape_zyx": [int(s) for s in mask.shape],
+        "type_status": "unknown",
+        "type_scope": "no-prediction",
+        "type_prediction": None,
+    }
+    meta_bytes = _canonical_json(metadata)
+    meta_arr = np.frombuffer(meta_bytes, dtype=np.uint8)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".miwcand-", suffix=".tmp", dir=str(target.parent))
+    try:
+        with os.fdopen(fd, "w+b") as stream:
+            np.savez_compressed(stream, mask=mask, metadata_json=meta_arr)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_path, str(target))
+    finally:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+    return target
+
+
+def load_bound_candidate_npz(
+    path,
+    card,
+    series,
+    *,
+    request=None,
+    prepared=None,
+    max_archive_bytes=64 * 1024 * 1024,
+):
+    """Safely load and re-qualify a bound candidate NPZ against a live SeriesVolume.
+
+    Refuses NIfTI files, symlinks, oversized files, pickle payloads, or any
+    artifact that only matches by case/patient name or shape.
+    """
+    import os
+
+    raw_path = Path(os.fspath(path))
+    lower_name = raw_path.name.lower()
+    if lower_name.endswith(".nii") or lower_name.endswith(".nii.gz"):
+        raise CandidateAdmissionError(("unbound_nifti_or_shape_only", "source_binding"))
+    if raw_path.is_symlink() or not raw_path.is_file() or raw_path.suffix != ".npz":
+        raise CandidateAdmissionError(("candidate_artifact_file",))
+    try:
+        file_size = raw_path.stat().st_size
+    except OSError:
+        raise CandidateAdmissionError(("candidate_artifact_file",)) from None
+    if file_size <= 0 or file_size > max_archive_bytes:
+        raise CandidateAdmissionError(("candidate_artifact_size",))
+
+    try:
+        with zipfile.ZipFile(raw_path) as archive:
+            infos = archive.infolist()
+            member_names = {info.filename for info in infos}
+            if len(infos) != 2 or member_names != {"mask.npy", "metadata_json.npy"}:
+                if "metadata_json.npy" not in member_names:
+                    raise CandidateAdmissionError(("unbound_nifti_or_shape_only", "candidate_artifact_members"))
+                raise CandidateAdmissionError(("candidate_artifact_members",))
+            for info in infos:
+                if (info.file_size <= 0 or info.file_size > max_archive_bytes
+                        or info.flag_bits & 0x1):
+                    raise CandidateAdmissionError(("candidate_artifact_members",))
+            meta_info = archive.getinfo("metadata_json.npy")
+            if meta_info.file_size > 1024 * 1024:
+                raise CandidateAdmissionError(("candidate_artifact_metadata_size",))
+            with archive.open(meta_info) as meta_stream:
+                version = np.lib.format.read_magic(meta_stream)
+                if version not in ((1, 0), (2, 0)):
+                    raise CandidateAdmissionError(("candidate_artifact_npy_header",))
+                reader = (np.lib.format.read_array_header_1_0 if version == (1, 0)
+                          else np.lib.format.read_array_header_2_0)
+                meta_shape, meta_fortran, meta_dtype = reader(meta_stream, max_header_size=8192)
+                if (len(meta_shape) != 1 or meta_shape[0] <= 0 or meta_shape[0] > 1024 * 1024
+                        or meta_fortran or meta_dtype != np.uint8):
+                    raise CandidateAdmissionError(("candidate_artifact_metadata_header",))
+                raw_meta = meta_stream.read(meta_shape[0] + 1)
+                if len(raw_meta) != meta_shape[0]:
+                    raise CandidateAdmissionError(("candidate_artifact_metadata_payload",))
+            metadata = _strict_json_loads(raw_meta)
+            if not isinstance(metadata, dict):
+                raise CandidateAdmissionError(("candidate_artifact_schema",))
+            for bad_key in ("case_id", "patient_id", "nifti_path", "tumor_type",
+                            "study_signal", "prompt_name", "target_name"):
+                if bad_key in metadata and "source_binding" not in metadata:
+                    raise CandidateAdmissionError(("unbound_nifti_or_shape_only", "source_binding"))
+            if (metadata.get("schema") != _CANDIDATE_ARTIFACT_SCHEMA
+                    or set(metadata) != _CANDIDATE_ARTIFACT_FIELDS):
+                if "source_binding" not in metadata:
+                    raise CandidateAdmissionError(("unbound_nifti_or_shape_only", "source_binding"))
+                raise CandidateAdmissionError(("candidate_artifact_schema",))
+            shape_list = metadata.get("source_shape_zyx")
+            if not _positive_int_list(shape_list, 3):
+                raise CandidateAdmissionError(("mask_shape",))
+            expected_shape = tuple(int(v) for v in shape_list)
+            expected_voxels = int(np.prod(expected_shape, dtype=object))
+            if expected_voxels <= 0 or expected_voxels > max_archive_bytes:
+                raise CandidateAdmissionError(("mask_shape",))
+            mask_info = archive.getinfo("mask.npy")
+            if mask_info.file_size > expected_voxels + 8192:
+                raise CandidateAdmissionError(("mask_shape",))
+            with archive.open(mask_info) as mask_stream:
+                m_ver = np.lib.format.read_magic(mask_stream)
+                if m_ver not in ((1, 0), (2, 0)):
+                    raise CandidateAdmissionError(("candidate_artifact_npy_header",))
+                m_reader = (np.lib.format.read_array_header_1_0 if m_ver == (1, 0)
+                            else np.lib.format.read_array_header_2_0)
+                m_shape, m_fortran, m_dtype = m_reader(mask_stream, max_header_size=8192)
+                if m_shape != expected_shape or m_fortran or m_dtype != np.uint8:
+                    raise CandidateAdmissionError(("mask_dtype",))
+                m_bytes = mask_stream.read(expected_voxels + 1)
+                if len(m_bytes) != expected_voxels:
+                    raise CandidateAdmissionError(("mask_shape",))
+            mask = np.frombuffer(m_bytes, dtype=np.uint8).reshape(expected_shape).copy()
+
+        with np.load(raw_path, allow_pickle=False) as verified_npz:
+            if set(verified_npz.files) != {"mask", "metadata_json"}:
+                raise CandidateAdmissionError(("candidate_artifact_members",))
+            np_mask = verified_npz["mask"]
+            if np_mask.dtype != np.uint8 or np_mask.shape != expected_shape or not np.array_equal(np_mask, mask):
+                raise CandidateAdmissionError(("mask_zyx",))
+    except CandidateAdmissionError:
+        raise
+    except (VSWorkerProtocolError, OSError, ValueError, KeyError, TypeError,
+            zipfile.BadZipFile, EOFError) as exc:
+        gates = getattr(exc, "failed_gates", ("candidate_artifact_corrupt",))
+        raise CandidateAdmissionError(gates) from None
+
+    candidate_payload = {
+        **metadata,
+        "mask_zyx": mask,
+        "affine_lps": np.asarray(metadata["affine_lps"], dtype=np.float64),
+    }
+    return qualify_bound_candidate_mask(
+        card, candidate_payload, series, request=request, prepared=prepared
+    )
+
+
+
 def _sha1_git_blob(data):
     return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
 
@@ -688,5 +882,6 @@ __all__ = [
     "StagedVSWorkerJob", "stage_vs_t1_worker_job", "load_staged_worker_input",
     "run_sliding_window_inference", "logits_to_binary_candidate",
     "write_worker_candidate", "verify_worker_candidate", "verify_kcl_assets",
-    "load_fixed_kcl_model", "main",
+    "load_fixed_kcl_model", "save_bound_candidate_npz", "load_bound_candidate_npz",
+    "main",
 ]

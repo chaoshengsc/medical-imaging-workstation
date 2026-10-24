@@ -26,6 +26,28 @@ class TypeOutputScope(str, Enum):
     PER_LESION_TUMOR_TYPE = 'per-lesion-tumor-type'
 
 
+class ResultIdentityKind(str, Enum):
+    """Three strictly separated output identities in the workstation."""
+
+    STUDY_SIGNAL = 'study_signal'
+    LESION_CANDIDATE_MASK = 'lesion_candidate_mask'
+    LESION_TYPE_PREDICTION = 'lesion_type_prediction'
+
+
+RESULT_IDENTITY_STUDY_SIGNAL = ResultIdentityKind.STUDY_SIGNAL.value
+RESULT_IDENTITY_LESION_CANDIDATE_MASK = ResultIdentityKind.LESION_CANDIDATE_MASK.value
+RESULT_IDENTITY_LESION_TYPE_PREDICTION = ResultIdentityKind.LESION_TYPE_PREDICTION.value
+
+
+class CandidateAdmissionError(ValueError):
+    """Candidate mask ingestion or result-identity separation failed closed."""
+
+    def __init__(self, failed_gates):
+        self.failed_gates = tuple(dict.fromkeys(failed_gates))
+        super().__init__('Candidate mask rejected: ' + ', '.join(self.failed_gates))
+
+
+
 class SequenceEvidenceState(str, Enum):
     """Three-state evidence vocabulary used by research-model admission."""
 
@@ -755,3 +777,362 @@ def validate_vs_evaluation_evidence(evidence):
     else:
         failed.append('evidence_role')
     return ResultDecision(not failed, tuple(dict.fromkeys(failed)))
+
+
+@dataclass(frozen=True)
+class BoundCandidateMask:
+    """Verified, source-bound, read-only lesion candidate mask for product review."""
+
+    mask_zyx: np.ndarray
+    source_binding: SourceBinding
+    source_binding_dict: dict
+    geometry_binding: dict
+    affine_lps: np.ndarray
+    model_id: str
+    model_version: str
+    weights_sha256: str
+    task_variant: str
+    request_digest: str
+    dicom_rescale_digest: str
+    preprocess_digest: str
+    postprocess_digest: str
+    mask_sha256: str
+    result_identity: str
+    type_status: str
+    type_scope: str
+    type_prediction: None
+    provenance: dict
+
+
+_PROHIBITED_CANDIDATE_TYPE_KEYS = frozenset({
+    'tumor_type', 'study_signal', 'study_scores', 'prompt_name',
+    'target_name', 'segmentation_target_name', 'predicted_tumor_type',
+})
+
+_PROHIBITED_TYPE_SOURCES = frozenset({
+    'study_signal', 'study_level_max_score', 'prompt_name',
+    'segmentation_target_name', 'target_name',
+})
+
+
+def _coerce_source_binding(value):
+    if isinstance(value, SourceBinding):
+        return value
+    if isinstance(value, Mapping):
+        try:
+            return SourceBinding(
+                study_instance_uid=value.get('study_instance_uid', ''),
+                series_instance_uid=value.get('series_instance_uid', ''),
+                source_digest=value.get('source_digest', ''),
+                geometry_digest=value.get('geometry_digest', ''),
+                ordered_sop_digest=value.get('ordered_sop_digest', ''),
+            )
+        except TypeError:
+            return None
+    return None
+
+
+def qualify_bound_candidate_mask(card, candidate, series, *, request=None, prepared=None):
+    """Verify candidate_mask_admission, result-identity separation, and full
+    source/geometry/model/preprocess binding before a candidate enters StudyDocument.
+
+    Refuses:
+    - Any card failing ``candidate_mask_admission(card)``
+    - ``study_signal`` or ``lesion_type_prediction`` smuggled as a candidate mask
+    - Any tumor-type claim (study-level top score, prompt text, or segmentation
+      target name such as 'vestibular schwannoma')
+    - Unbound NIfTI/NPZ arrays or dicts that match only by case/patient name or shape
+    - Any mismatch in ``SourceBinding``, ``geometry_binding``/``affine_lps``,
+      ``model_id``, ``model_version``, ``weights_sha256``, ``request_digest``,
+      ``dicom_rescale_digest``, ``preprocess_digest``, or ``postprocess_digest``.
+    """
+    from copy import deepcopy
+
+    failed = []
+    card_decision = candidate_mask_admission(card)
+    if not card_decision.admitted:
+        failed.extend(card_decision.failed_gates or ('candidate_mask_admission',))
+
+    source_decision = qualify_vs_t1_source(series)
+    if not source_decision.qualified or source_decision.source_binding is None:
+        failed.extend(source_decision.failed_gates or ('source_qualification',))
+
+    if request is not None:
+        req_decision = qualify_vs_t1_request(request, series)
+        if not req_decision.qualified:
+            failed.extend(req_decision.failed_gates or ('request_qualification',))
+        if getattr(request, 'model_id', None) != _value(card, 'model_id'):
+            failed.append('model_id')
+
+    if candidate is None or isinstance(candidate, (str, bytes)) or hasattr(candidate, '__fspath__'):
+        failed.extend(('unbound_nifti_or_shape_only', 'source_binding'))
+        raise CandidateAdmissionError(failed)
+
+    result_identity = _result_value(candidate, 'result_identity')
+    if result_identity is None:
+        result_identity = RESULT_IDENTITY_LESION_CANDIDATE_MASK
+    if result_identity == RESULT_IDENTITY_STUDY_SIGNAL:
+        failed.append('study_signal_not_a_mask')
+    elif result_identity != RESULT_IDENTITY_LESION_CANDIDATE_MASK:
+        failed.append('result_identity')
+
+    for bad_key in _PROHIBITED_CANDIDATE_TYPE_KEYS:
+        if _has_result_field(candidate, bad_key) and _result_value(candidate, bad_key) is not None:
+            failed.append('unadmitted_type_claim')
+            break
+
+    type_status = _result_value(candidate, 'type_status')
+    if type_status is None:
+        type_status = 'unknown'
+    type_scope = _result_value(candidate, 'type_scope')
+    if type_scope is None:
+        type_scope = TypeOutputScope.NO_PREDICTION.value
+    if isinstance(type_scope, TypeOutputScope):
+        type_scope = type_scope.value
+    type_prediction = _result_value(candidate, 'type_prediction')
+    if (type_status != 'unknown'
+            or type_scope != TypeOutputScope.NO_PREDICTION.value
+            or type_prediction is not None):
+        failed.append('unadmitted_type_claim')
+
+    if (_has_result_field(candidate, 'requires_review')
+            and _result_value(candidate, 'requires_review') is not True):
+        failed.append('requires_review')
+    if (_has_result_field(candidate, 'auto_adopted')
+            and _result_value(candidate, 'auto_adopted') is not False):
+        failed.append('auto_adopted')
+
+    raw_binding = _result_value(candidate, 'source_binding')
+    candidate_binding = _coerce_source_binding(raw_binding)
+    if not _binding_complete(candidate_binding):
+        if (_has_result_field(candidate, 'case_id')
+                or _has_result_field(candidate, 'patient_id')
+                or _has_result_field(candidate, 'nifti_path')):
+            failed.append('unbound_nifti_or_shape_only')
+        failed.append('source_binding')
+    elif source_decision.source_binding is not None and candidate_binding != source_decision.source_binding:
+        failed.append('source_binding')
+
+    if _has_result_field(candidate, 'source_binding_dict'):
+        sb_dict = _result_value(candidate, 'source_binding_dict')
+        if sb_dict is not None and sb_dict != getattr(series, 'source_binding', None):
+            failed.append('source_binding')
+
+    if _has_result_field(candidate, 'geometry_binding'):
+        geom_dict = _result_value(candidate, 'geometry_binding')
+        if geom_dict is not None and geom_dict != getattr(series, 'geometry_binding', None):
+            failed.append('geometry_binding')
+
+    affine_lps = _result_value(candidate, 'affine_lps')
+    if affine_lps is None:
+        failed.append('geometry_binding')
+    else:
+        affine_arr = np.asarray(affine_lps, dtype=np.float64)
+        series_affine = getattr(series, 'affine', None)
+        if (series_affine is None or affine_arr.shape != (4, 4)
+                or not np.all(np.isfinite(affine_arr))
+                or not np.array_equal(affine_arr, series_affine)):
+            failed.append('geometry_binding')
+
+    expected_model_id = _value(card, 'model_id')
+    expected_version = _value(card, 'version')
+    cand_model_id = _result_value(candidate, 'model_id')
+    cand_version = _result_value(candidate, 'model_version')
+    if not isinstance(cand_model_id, str) or cand_model_id != expected_model_id:
+        failed.append('model_id')
+    if not isinstance(cand_version, str) or cand_version != expected_version:
+        failed.append('model_version')
+
+    card_identity = _value(card, 'source_identity')
+    expected_weights_sha = (
+        card_identity.weights_sha256
+        if isinstance(card_identity, ModelSourceIdentity) and card_identity.weights_sha256
+        else KCL_VS_SEG_T1_WEIGHT_DIGEST
+    )
+    cand_weights_sha = _result_value(candidate, 'weights_sha256')
+    if cand_weights_sha is None:
+        cand_weights_sha = expected_weights_sha
+    if not isinstance(cand_weights_sha, str) or not _SHA256_RE.fullmatch(cand_weights_sha):
+        failed.append('weights_sha256')
+    elif isinstance(card_identity, ModelSourceIdentity) and cand_weights_sha != card_identity.weights_sha256:
+        failed.append('weights_sha256')
+
+    expected_task_variant = (
+        request.task_variant if isinstance(request, VST1Request)
+        else (_result_value(candidate, 'task_variant') or KCL_VS_SEG_T1_TASK_VARIANT)
+    )
+    cand_task_variant = _result_value(candidate, 'task_variant') or expected_task_variant
+    if not isinstance(cand_task_variant, str) or not cand_task_variant.strip():
+        failed.append('task_variant')
+    elif isinstance(request, VST1Request) and cand_task_variant != request.task_variant:
+        failed.append('task_variant')
+
+    req_digest = _result_value(candidate, 'request_digest')
+    expected_req_digest = (
+        vs_request_digest(request) if request is not None
+        else (getattr(prepared, 'request_digest', None) if prepared is not None else req_digest)
+    )
+    if (not isinstance(req_digest, str) or not _SHA256_RE.fullmatch(req_digest)
+            or (expected_req_digest is not None and req_digest != expected_req_digest)):
+        failed.append('request_digest')
+
+    rescale_digest = _result_value(candidate, 'dicom_rescale_digest')
+    if not isinstance(rescale_digest, str) or not _SHA256_RE.fullmatch(rescale_digest):
+        failed.append('dicom_rescale_digest')
+    else:
+        from vs_seg_t1_adapter import VSInputRejected, _identity_mr_rescale_digest
+        try:
+            actual_rescale_digest = _identity_mr_rescale_digest(series)
+        except VSInputRejected as exc:
+            failed.extend(exc.failed_gates)
+            actual_rescale_digest = None
+        if actual_rescale_digest is not None and rescale_digest != actual_rescale_digest:
+            failed.append('dicom_rescale_digest')
+        if prepared is not None and rescale_digest != getattr(prepared, 'dicom_rescale_digest', None):
+            failed.append('dicom_rescale_digest')
+
+    if prepared is not None:
+        if getattr(prepared, 'source_binding', None) != source_decision.source_binding:
+            failed.append('source_binding')
+
+    preprocess_digest = _result_value(candidate, 'preprocess_digest') or KCL_VS_SEG_T1_PREPROCESS_DIGEST
+    postprocess_digest = _result_value(candidate, 'postprocess_digest') or KCL_VS_SEG_T1_POSTPROCESS_DIGEST
+    if not isinstance(preprocess_digest, str) or not _SHA256_RE.fullmatch(preprocess_digest):
+        failed.append('preprocess_digest')
+    elif expected_model_id == KCL_VS_SEG_T1_MODEL_ID and preprocess_digest != KCL_VS_SEG_T1_PREPROCESS_DIGEST:
+        failed.append('preprocess_digest')
+    if not isinstance(postprocess_digest, str) or not _SHA256_RE.fullmatch(postprocess_digest):
+        failed.append('postprocess_digest')
+    elif expected_model_id == KCL_VS_SEG_T1_MODEL_ID and postprocess_digest != KCL_VS_SEG_T1_POSTPROCESS_DIGEST:
+        failed.append('postprocess_digest')
+
+    mask = _result_value(candidate, 'mask_zyx')
+    if mask is None:
+        mask = _result_value(candidate, 'mask')
+    series_shape = getattr(getattr(series, 'volume', None), 'shape', None)
+    if not isinstance(mask, np.ndarray):
+        failed.append('mask_zyx')
+    else:
+        if mask.dtype != np.uint8:
+            failed.append('mask_dtype')
+        if mask.ndim != 3 or series_shape is None or tuple(mask.shape) != tuple(series_shape):
+            failed.append('mask_shape')
+        if not np.all((mask == 0) | (mask == 1)):
+            failed.append('binary_mask')
+        if (_has_result_field(candidate, 'source_shape_zyx')
+                and tuple(_result_value(candidate, 'source_shape_zyx') or ()) != tuple(mask.shape)):
+            failed.append('mask_shape')
+
+    if failed:
+        raise CandidateAdmissionError(failed)
+
+    mask_copy = np.ascontiguousarray(mask, dtype=np.uint8).copy()
+    mask_copy.flags.writeable = False
+    affine_copy = np.asarray(series.affine, dtype=np.float64).copy()
+    affine_copy.flags.writeable = False
+    mask_sha = _actual_mask_digest(mask_copy)
+    if (_has_result_field(candidate, 'mask_sha256')
+            and _result_value(candidate, 'mask_sha256') is not None
+            and _result_value(candidate, 'mask_sha256') != mask_sha):
+        raise CandidateAdmissionError(('mask_sha256',))
+
+    base_provenance = candidate_mask_provenance(card)
+    provenance = {
+        **base_provenance,
+        'result_identity': RESULT_IDENTITY_LESION_CANDIDATE_MASK,
+        'weights_sha256': cand_weights_sha,
+        'task_variant': cand_task_variant,
+        'source_binding': asdict(source_decision.source_binding),
+        'geometry_fingerprint': series.geometry_binding['fingerprint'],
+        'request_digest': req_digest,
+        'dicom_rescale_digest': rescale_digest,
+        'preprocess_digest': preprocess_digest,
+        'postprocess_digest': postprocess_digest,
+        'mask_sha256': mask_sha,
+        'type_status': 'unknown',
+        'type_scope': TypeOutputScope.NO_PREDICTION.value,
+        'type_prediction': None,
+    }
+    return BoundCandidateMask(
+        mask_zyx=mask_copy,
+        source_binding=source_decision.source_binding,
+        source_binding_dict=deepcopy(series.source_binding),
+        geometry_binding=deepcopy(series.geometry_binding),
+        affine_lps=affine_copy,
+        model_id=expected_model_id,
+        model_version=expected_version,
+        weights_sha256=cand_weights_sha,
+        task_variant=cand_task_variant,
+        request_digest=req_digest,
+        dicom_rescale_digest=rescale_digest,
+        preprocess_digest=preprocess_digest,
+        postprocess_digest=postprocess_digest,
+        mask_sha256=mask_sha,
+        result_identity=RESULT_IDENTITY_LESION_CANDIDATE_MASK,
+        type_status='unknown',
+        type_scope=TypeOutputScope.NO_PREDICTION.value,
+        type_prediction=None,
+        provenance=provenance,
+    )
+
+
+def qualify_lesion_type_prediction(card, prediction_record, *, series=None, layer=None):
+    """Strictly separate lesion_type_prediction from study_signal and candidate_mask.
+
+    A lesion type prediction is admitted ONLY if:
+    1. ``lesion_type_admission(card)`` (which includes ``product_execution_admission``) passes;
+    2. ``result_identity`` is explicitly ``'lesion_type_prediction'``;
+    3. It is NOT derived from ``study_signal``, ``prompt_name``, or ``segmentation_target_name``;
+    4. It binds a concrete ``lesion_id``, ``result_version`` (read-only AI layer),
+       ``mask_sha256``, and verified ``SourceBinding``.
+    """
+    failed = list(lesion_type_admission(card).failed_gates)
+    if prediction_record is None:
+        failed.append('prediction_record')
+        return AdmissionDecision(False, 'lesion-type-prediction', tuple(dict.fromkeys(failed)))
+
+    identity = _result_value(prediction_record, 'result_identity')
+    if identity != RESULT_IDENTITY_LESION_TYPE_PREDICTION:
+        failed.append('result_identity')
+
+    source_kind = _result_value(prediction_record, 'source_kind')
+    if (source_kind in _PROHIBITED_TYPE_SOURCES
+            or _has_result_field(prediction_record, 'study_signal')
+            or _has_result_field(prediction_record, 'prompt_name')
+            or _has_result_field(prediction_record, 'target_name')
+            or _has_result_field(prediction_record, 'segmentation_target_name')):
+        failed.append('prohibited_type_source')
+
+    lesion_id = _result_value(prediction_record, 'lesion_id')
+    if not isinstance(lesion_id, str) or not lesion_id.strip():
+        failed.append('lesion_id')
+
+    result_version = _result_value(prediction_record, 'result_version')
+    if not isinstance(result_version, str) or not result_version.strip():
+        failed.append('result_version')
+    elif layer is not None:
+        if (not getattr(layer, 'readonly', False)
+                or getattr(layer, 'kind', None) != 'lesion'
+                or getattr(layer, 'layer_id', None) != result_version):
+            failed.append('result_version')
+
+    mask_sha = _result_value(prediction_record, 'mask_sha256')
+    if not isinstance(mask_sha, str) or not _SHA256_RE.fullmatch(mask_sha):
+        failed.append('mask_sha256')
+    elif layer is not None and getattr(layer, 'mask', None) is not None:
+        if _actual_mask_digest(layer.mask) != mask_sha:
+            failed.append('mask_sha256')
+
+    binding = _coerce_source_binding(_result_value(prediction_record, 'source_binding'))
+    if not _binding_complete(binding):
+        failed.append('source_binding')
+    elif series is not None:
+        qualified = qualify_vs_t1_source(series)
+        if not qualified.qualified or qualified.source_binding != binding:
+            failed.append('source_binding')
+
+    predicted_label = _result_value(prediction_record, 'type_prediction')
+    if not isinstance(predicted_label, str) or predicted_label.strip().lower() in _FALSEY_WORDS:
+        failed.append('type_prediction')
+
+    return AdmissionDecision(not failed, 'lesion-type-prediction', tuple(dict.fromkeys(failed)))

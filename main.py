@@ -1076,6 +1076,8 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         """
         if self.ai_thread is not None and self.ai_thread.isRunning():
             self.ai_thread.cancel()
+        if hasattr(self, 'cancel_candidate_mask_worker'):
+            self.cancel_candidate_mask_worker()
         self._ai_generation += 1
         return self._ai_generation
 
@@ -1258,6 +1260,8 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
             self.study_document.on_change = None
         if self.ai_thread is not None:
             self.ai_thread.cancel()
+        if hasattr(self, 'cancel_candidate_mask_worker'):
+            self.cancel_candidate_mask_worker(wait=True)
         self._stop_cine()
         if getattr(self, '_help_center', None) is not None:
             self._closing_help_owner = True

@@ -281,6 +281,24 @@ class StudyDocument:
     def add_ai_result(self, series_uid, mask, confidence, provenance, **kwargs):
         return add_ai_result(self, series_uid, mask, confidence, provenance, **kwargs)
 
+    def ingest_candidate_mask(self, series_uid, card, candidate, *,
+                              request=None, prepared=None, confidence=None):
+        """校验 candidate_mask_admission 与来源/几何/摘要绑定后，作为只读病灶候选图层接入（绝不自动采用）。"""
+        from tumor_model_admission import CandidateAdmissionError, qualify_bound_candidate_mask
+
+        record = self.series.get(series_uid)
+        if (record is None or record.source is None or not record.source_binding
+                or record.source_binding != record.source.source_binding
+                or record.geometry_binding != record.source.geometry_binding):
+            raise CandidateAdmissionError(('source_binding',))
+        bound = qualify_bound_candidate_mask(
+            card, candidate, record.source, request=request, prepared=prepared
+        )
+        version = self.add_ai_result(
+            series_uid, bound.mask_zyx, confidence, bound.provenance, kind='lesion'
+        )
+        return version, bound
+
     def adopt_ai_result(self, series_uid, version, **kwargs):
         return self.history.commit(self, adopt_ai_command(self, series_uid, version, **kwargs))
 

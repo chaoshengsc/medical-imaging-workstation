@@ -10406,6 +10406,18 @@ def test_viewer_recent_session_restore(app):
                 app.processEvents()
 
 
+def test_candidate_mask_identity_regression(app):
+    """P3 快速回归：三类结果身份分离、候选准入/来源绑定负向控制与只读候选层接入（合成数据，无真实模型）。"""
+    print("[P3 候选结果身份与来源绑定回归]")
+    import test_goal_p3_candidate_product_loop as p3
+    p3._CHECKS.clear()
+    p3.test_result_identities_and_admission_gates()
+    p3.test_source_binding_and_artifact_negative_controls()
+    p3.test_qt_async_worker_lifecycle_and_race_controls()
+    check(len(p3._CHECKS) >= 41 and all(p3._CHECKS),
+          f"P3 身份/绑定/生命周期回归 {sum(p3._CHECKS)}/{len(p3._CHECKS)} 全部通过")
+
+
 def test_viewer_working_mask_npz_export(app):
     import tempfile
     from pathlib import Path
@@ -11113,6 +11125,7 @@ def main_run():
     test_series_rigid_registration()
     test_series_metadata_link()
     test_viewer_working_mask_npz_export(app)
+    test_candidate_mask_identity_regression(app)
     test_viewer_recent_session_restore(app)
     test_viewer_save_directory_collision(app)
     test_viewer_partial_project_preservation(app)

@@ -17,6 +17,8 @@ import hashlib
 import json
 import math
 import os
+import shutil
+import tempfile
 import uuid
 from copy import deepcopy
 from datetime import datetime
@@ -85,6 +87,22 @@ from project_store import (
     save_project_snapshot,
 )
 from study_data import read_series_directory
+from tumor_model_admission import (
+    CandidateAdmissionError,
+    candidate_mask_admission,
+    qualify_bound_candidate_mask,
+)
+from vs_seg_t1_adapter import (
+    prepare_vs_t1_image,
+    qualify_vs_t1_request,
+    qualify_vs_t1_source,
+)
+from vs_seg_t1_worker import (
+    load_bound_candidate_npz,
+    save_bound_candidate_npz,
+    stage_vs_t1_worker_job,
+    verify_worker_candidate,
+)
 
 _MAX_RECENT_SESSION_BYTES = 64 * 1024
 
@@ -208,6 +226,114 @@ class SeriesRegistrationWorker(QThread):
             self.result = series_registration.register_rigid_3d(self.moving, self.fixed, cancelled=self.cancelled.is_set)
         except Exception as exc:
             self.error = str(exc)
+
+
+class CandidateMaskWorker(QThread):
+    """在后台线程驱动受监督的独立子进程候选推理，并校验来源/几何/预处理/模型绑定。"""
+
+    def __init__(self, card, request, source, document_id, series_uid,
+                 source_binding, geometry_binding, generation, *,
+                 supervisor=None, job_dir=None, artifact_output_path=None, parent=None):
+        super().__init__(parent)
+        self.card = card
+        self.request = request
+        self.source = source
+        self.document_id = document_id
+        self.series_uid = series_uid
+        self.source_binding = deepcopy(source_binding)
+        self.geometry_binding = deepcopy(geometry_binding)
+        self.generation = int(generation)
+        self._supervisor = supervisor
+        self._owns_supervisor = supervisor is None
+        self._job_dir = os.path.abspath(os.fspath(job_dir)) if job_dir is not None else None
+        self._owns_job_dir = job_dir is None
+        self.artifact_output_path = (
+            os.path.abspath(os.fspath(artifact_output_path))
+            if artifact_output_path is not None else None
+        )
+        self.cancelled = Event()
+        self.bound_candidate = None
+        self.artifact_path = None
+        self.error = None
+        self.failed_gates = ()
+        self.termination_reason = None
+
+    def cancel(self):
+        self.cancelled.set()
+        sup = self._supervisor
+        if sup is not None:
+            try:
+                sup.cancel()
+            except Exception:
+                pass
+
+    def run(self):
+        work_dir = self._job_dir
+        temp_root = None
+        sup = self._supervisor
+        try:
+            if self.cancelled.is_set():
+                self.termination_reason = 'cancelled_by_ui'
+                return
+            decision = candidate_mask_admission(self.card)
+            if not decision.admitted:
+                raise CandidateAdmissionError(decision.failed_gates)
+            prepared = prepare_vs_t1_image(self.request, self.source)
+            if self.cancelled.is_set():
+                self.termination_reason = 'cancelled_by_ui'
+                return
+            if work_dir is None:
+                temp_root = tempfile.mkdtemp(prefix='mui-vs-worker-')
+                work_dir = os.path.join(temp_root, 'job')
+            else:
+                os.makedirs(os.path.dirname(work_dir), exist_ok=True)
+            staged_job = stage_vs_t1_worker_job(prepared, work_dir)
+            if self.cancelled.is_set():
+                self.termination_reason = 'cancelled_by_ui'
+                return
+            if sup is None:
+                raise ValueError('An explicit VSWorkerSupervisor is required for candidate execution')
+            handle = sup.start(
+                staged_job,
+                case_token=f'{self.document_id}:{self.series_uid}:{self.generation}',
+            )
+            if self.cancelled.is_set():
+                sup.cancel(handle)
+            outcome = handle.wait()
+            self.termination_reason = outcome.status
+            if self.cancelled.is_set() or outcome.status != 'succeeded':
+                self.error = (
+                    outcome.failure_code
+                    or f'Candidate worker ended in status {outcome.status} (exit={outcome.exit_code})'
+                )
+                return
+            verified = verify_worker_candidate(staged_job, prepared, self.source)
+            bound = qualify_bound_candidate_mask(
+                self.card,
+                verified,
+                self.source,
+                request=self.request,
+                prepared=prepared,
+            )
+            if self.cancelled.is_set():
+                self.termination_reason = 'cancelled_by_ui'
+                return
+            if self.artifact_output_path is not None:
+                self.artifact_path = save_bound_candidate_npz(self.artifact_output_path, bound)
+            self.bound_candidate = bound
+        except CandidateAdmissionError as exc:
+            self.failed_gates = exc.failed_gates
+            self.error = str(exc)
+        except Exception as exc:
+            self.error = str(exc)
+        finally:
+            if self._owns_supervisor and sup is not None:
+                try:
+                    sup.shutdown(wait=True)
+                except Exception:
+                    pass
+            if temp_root and os.path.isdir(temp_root):
+                shutil.rmtree(temp_root, ignore_errors=True)
 
 
 class RegistrationReviewDialog(QDialog):
@@ -439,6 +565,13 @@ class AnnotationMixin:
             return
         self._remember_active_series()
         label = 0 if is_erase else int(self.cb_paint_target.currentData() or MANUAL_TRACK_LABEL)
+        if not is_erase and label == MANUAL_TRACK_LABEL:
+            record = self.study_document.series.get(self.active_series_uid)
+            target_layer = record.layers.get(context['layer_id']) if record is not None else None
+            if (target_layer is not None and target_layer.kind == 'lesion'
+                    and not (target_layer.mask == MANUAL_TRACK_LABEL).any()
+                    and (target_layer.mask == 1).any()):
+                label = 1
         command = self.study_document.edit_mask(self.active_series_uid, indices, label,
                      layer_id=context['layer_id'], cursor=context['cursor'],
                      view_plane=context['plane'],
@@ -459,7 +592,11 @@ class AnnotationMixin:
             for layer in record.layers.values():
                 if layer.readonly:
                     count += 1
-                    name = f'Original AI {count}' if e else f'原始 AI {count}'
+                    if layer.provenance.get('origin') == 'candidate-model':
+                        name = (f'Original AI {count} (candidate · review required · type unknown)'
+                                if e else f'原始 AI {count}（候选待复核 · 类型未知）')
+                    else:
+                        name = f'Original AI {count}' if e else f'原始 AI {count}'
                 elif layer.kind == 'lesion':
                     name = f'Lesion {layer.lesion_id[:8]}' if e else f'病灶 {layer.lesion_id[:8]}'
                 else:
@@ -469,12 +606,26 @@ class AnnotationMixin:
             self.cb_layers.setCurrentIndex(self.cb_layers.findData(selected))
             layer = record.layers[selected]
             if layer.readonly:
-                status = ('Read-only AI view. The Results tab uses the working layer.' if e else
-                          '画面为只读原始 AI；结果页统计当前工作图层。')
+                if layer.provenance.get('origin') == 'candidate-model':
+                    status = (
+                        'Read-only AI candidate (not adopted · tumor type: unknown). Review and click Adopt to edit.'
+                        if e else
+                        '画面为只读 AI 候选（未采用 · 病灶类型：未知/待确认）；复核后点击“采用”方可精修。'
+                    )
+                else:
+                    status = ('Read-only AI view. The Results tab uses the working layer.' if e else
+                              '画面为只读原始 AI；结果页统计当前工作图层。')
             elif layer.provenance.get('origin') == 'imported-working-mask':
                 status = 'Imported working mask (.npz)' if e else '已导入独立工作蒙版 (.npz)'
             elif layer.provenance.get('modified'):
-                status = 'Manually revised' if e else '已人工修订'
+                if layer.provenance.get('origin') == 'candidate-model':
+                    status = ('Manually revised (adopted candidate · tumor type: unknown)'
+                              if e else '已人工修订（源自候选采用 · 病灶类型：未知/待确认）')
+                else:
+                    status = 'Manually revised' if e else '已人工修订'
+            elif layer.provenance.get('origin') == 'candidate-model':
+                status = ('Working lesion (adopted candidate · tumor type: unknown)'
+                          if e else '当前病灶工作结果（已采用候选 · 病灶类型：未知/待确认）')
             elif layer.provenance.get('origin') == 'legacy-unknown':
                 status = ('Imported working result; original AI unavailable.' if e else
                           '历史工作结果；原始 AI 不可用。')
@@ -764,13 +915,203 @@ class AnnotationMixin:
         self._remember_active_series()
         record = self.study_document.series[self.active_series_uid]
         original = record.layers[self._display_layer_id]
-        target = 'working-organs' if original.kind == 'organ' else 'working-manual'
+        if original.kind == 'organ':
+            target = 'working-organs'
+        else:
+            active_layer = record.layers.get(record.active_layer_id)
+            target = (record.active_layer_id
+                      if active_layer is not None and active_layer.kind == 'lesion' and not active_layer.readonly
+                      else 'working-manual')
         self.study_document.adopt_ai_result(self.active_series_uid, self._display_layer_id,
                                              layer_id=target, cursor=tuple(self.current_3d_pos))
         record.active_layer_id = target
         self._display_layer_id = None
         self._stop_ai_for_manual_edit()
         self._sync_committed_edit()
+
+    def ingest_candidate_mask(self, card, candidate, *, request=None, prepared=None, select_for_review=True):
+        """将已通过准入与来源绑定的候选分割作为只读 AI 候选图层接入当前序列（默认不自动采用）。"""
+        doc = self.study_document
+        if doc is None or self.active_series_uid not in doc.series:
+            raise ValueError('A connected study series is required to ingest a candidate mask')
+        record = doc.series[self.active_series_uid]
+        if record.source is None or not record.source_binding:
+            raise ValueError('Connected source series is required to ingest a candidate mask')
+        self._remember_active_series()
+        version, bound = doc.ingest_candidate_mask(
+            self.active_series_uid,
+            card,
+            candidate,
+            request=request,
+            prepared=prepared,
+        )
+        self._last_candidate_error = ''
+        self._last_candidate_version = version
+        any_drawing = any(vd['view'].is_drawing for vd in self.views.values())
+        if select_for_review and not any_drawing and not self.recon_mode_active and not self.compare_mode_active:
+            self._display_layer_id = version
+        self._sync_committed_edit()
+        if hasattr(self, 'lbl_ai_status'):
+            self.lbl_ai_status.setStyleSheet('color: #58A6FF; font-weight: bold;')
+            self.lbl_ai_status.setText(
+                'Candidate ready for review (read-only · type unknown)'
+                if self.is_english else '状态: 候选分割待复核（只读 · 类型待确认）'
+            )
+        return version, bound
+
+    def load_candidate_mask_artifact(self, path, card, *, request=None, prepared=None, select_for_review=True):
+        """校验并从受控的候选产物 (.npz) 载入只读候选图层；拒绝原始 NIfTI 与无绑定数组。"""
+        doc = self.study_document
+        if doc is None or self.active_series_uid not in doc.series:
+            raise ValueError('A connected study series is required to load a candidate artifact')
+        record = doc.series[self.active_series_uid]
+        if record.source is None or not record.source_binding:
+            raise ValueError('Connected source series is required to load a candidate artifact')
+        try:
+            bound = load_bound_candidate_npz(
+                path,
+                card,
+                record.source,
+                request=request,
+                prepared=prepared,
+            )
+            return self.ingest_candidate_mask(
+                card,
+                bound,
+                request=request,
+                prepared=prepared,
+                select_for_review=select_for_review,
+            )
+        except Exception as exc:
+            self._last_candidate_error = str(exc)
+            raise
+
+    def start_candidate_mask_worker(self, card, request, *, supervisor=None, job_dir=None, artifact_output_path=None):
+        """启动后台受监督的病灶候选推理任务；前置检查失败时立即拒绝。"""
+        if self._candidate_worker is not None or self.study_document is None or self._leaving_document:
+            return False
+        doc = self.study_document
+        record = doc.series.get(self.active_series_uid)
+        if (record is None or record.source is None or not record.source_binding
+                or record.source_binding != record.source.source_binding
+                or record.geometry_binding != record.source.geometry_binding):
+            self._last_candidate_error = 'Connected and source/geometry-verified series is required'
+            return False
+        decision = candidate_mask_admission(card)
+        if not decision.admitted:
+            self._last_candidate_error = (
+                f'Candidate mask admission failed: {", ".join(decision.failed_gates)}'
+            )
+            return False
+        source_qual = qualify_vs_t1_source(record.source)
+        if not source_qual.qualified:
+            self._last_candidate_error = (
+                f'Series does not satisfy VS T1 source contract: {", ".join(source_qual.failed_gates)}'
+            )
+            return False
+        request_qual = qualify_vs_t1_request(request, record.source)
+        if not request_qual.qualified:
+            self._last_candidate_error = (
+                f'Candidate request does not satisfy runtime/weight contract: {", ".join(request_qual.failed_gates)}'
+            )
+            return False
+        if supervisor is None:
+            self._last_candidate_error = 'An explicit VSWorkerSupervisor is required for candidate execution'
+            return False
+        self._stop_cine()
+        self._cancel_view_interactions()
+        self._candidate_generation += 1
+        self._last_candidate_error = ''
+        worker = CandidateMaskWorker(
+            card,
+            request,
+            record.source,
+            doc.document_id,
+            self.active_series_uid,
+            record.source_binding,
+            record.geometry_binding,
+            self._candidate_generation,
+            supervisor=supervisor,
+            job_dir=job_dir,
+            artifact_output_path=artifact_output_path,
+            parent=self,
+        )
+        self._candidate_worker = worker
+        worker.finished.connect(self._on_candidate_worker_finished)
+        if hasattr(self, 'lbl_ai_status'):
+            self.lbl_ai_status.setStyleSheet('color: #F1C40F; font-weight: bold;')
+            self.lbl_ai_status.setText(
+                'Running candidate model worker...'
+                if self.is_english else '状态: 正在运行病灶候选模型子进程...'
+            )
+        worker.start()
+        return True
+
+    def cancel_candidate_mask_worker(self, *, wait=False):
+        """取消在途的病灶候选任务并推进代次；wait=True 时等待线程与子进程完全退出。"""
+        self._candidate_generation = getattr(self, '_candidate_generation', 0) + 1
+        worker = getattr(self, '_candidate_worker', None)
+        if worker is None:
+            return
+        worker.cancel()
+        if wait and worker.isRunning():
+            central = self.centralWidget() if hasattr(self, 'centralWidget') else None
+            enabled = central.isEnabled() if central is not None else True
+            if central is not None:
+                central.setEnabled(False)
+            try:
+                loop = QEventLoop(self)
+                worker.finished.connect(loop.quit)
+                if worker.isRunning():
+                    loop.exec()
+            finally:
+                if central is not None:
+                    central.setEnabled(enabled)
+
+    def _on_candidate_worker_finished(self):
+        worker = self.sender()
+        if not isinstance(worker, CandidateMaskWorker):
+            return
+        if worker is self._candidate_worker:
+            self._candidate_worker = None
+        doc = self.study_document
+        record = doc.series.get(worker.series_uid) if doc is not None else None
+        current = (
+            doc is not None
+            and worker.document_id == doc.document_id
+            and worker.generation == self._candidate_generation
+            and not self._leaving_document
+            and self.active_series_uid == worker.series_uid
+            and record is not None
+            and record.source is not None
+            and record.source_binding == worker.source_binding
+            and record.geometry_binding == worker.geometry_binding
+        )
+        try:
+            if not current or worker.cancelled.is_set():
+                return
+            if worker.error is not None or worker.bound_candidate is None:
+                self._last_candidate_error = worker.error or 'Candidate worker failed'
+                if hasattr(self, 'lbl_ai_status'):
+                    self.lbl_ai_status.setStyleSheet('color: #E74C3C; font-weight: bold;')
+                    self.lbl_ai_status.setText(
+                        'Candidate segmentation failed'
+                        if self.is_english else '状态: 候选分割未通过校验或执行失败'
+                    )
+                return
+            self.ingest_candidate_mask(
+                worker.card,
+                worker.bound_candidate,
+                request=worker.request,
+                select_for_review=True,
+            )
+        except Exception as exc:
+            self._last_candidate_error = str(exc)
+        finally:
+            try:
+                worker.deleteLater()
+            except RuntimeError:
+                pass
 
     # =========================================================================
     # 分割蒙版编辑：3D 追踪 / 画笔 / 橡皮 / 撤销
@@ -1521,6 +1862,10 @@ class AnnotationMixin:
         self._leaving_document = False
         self._registration_worker = None
         self._registration_generation = 0
+        self._candidate_worker = None
+        self._candidate_generation = 0
+        self._last_candidate_error = ''
+        self._last_candidate_version = None
         self._autosave_idle = QTimer(self); self._autosave_idle.setSingleShot(True)
         self._autosave_idle.setInterval(2000)
         self._autosave_max = QTimer(self); self._autosave_max.setSingleShot(True)
@@ -1752,6 +2097,7 @@ class AnnotationMixin:
         self._autosave_idle.stop(); self._autosave_max.stop()
         self._stop_cine(); self._cancel_view_interactions(); self._invalidate_running_ai()
         self._cancel_series_registration()
+        self.cancel_candidate_mask_worker(wait=True)
         try:
             worker = self._registration_worker
             if worker is not None:
@@ -2239,7 +2585,16 @@ class AnnotationMixin:
             return
         lid = self.cb_paint_target.currentData()
         e = self.is_english
-        if lid is None or not (self.volume_mask == lid).any():
+        surface_mask = self.volume_mask
+        if (lid == MANUAL_TRACK_LABEL and self.volume_mask is not None
+                and not (self.volume_mask == lid).any() and (self.volume_mask > 0).any()
+                and self.study_document is not None
+                and self.active_series_uid in self.study_document.series):
+            record = self.study_document.series[self.active_series_uid]
+            active_layer = record.layers.get(record.active_layer_id)
+            if active_layer is not None and active_layer.kind == 'lesion':
+                surface_mask = np.where(self.volume_mask > 0, MANUAL_TRACK_LABEL, 0).astype(np.uint8)
+        if lid is None or surface_mask is None or not (surface_mask == lid).any():
             QMessageBox.information(self, "3D", "Selected target has no voxels." if e
                                     else "所选目标在当前蒙版中没有体素。")
             return
@@ -2257,7 +2612,7 @@ class AnnotationMixin:
         # 故取 2：这是交互预览，不是几何精算；耗时与精度的取舍在 mesh3d 模块注释里说明。
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            verts, faces = mesh3d.extract_surface(self.volume_mask, lid, (ps_row, ps_col, st), step=2)
+            verts, faces = mesh3d.extract_surface(surface_mask, lid, (ps_row, ps_col, st), step=2)
             stats = mesh3d.mesh_shape_stats(verts, faces)
         finally:
             QApplication.restoreOverrideCursor()

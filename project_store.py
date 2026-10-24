@@ -177,6 +177,16 @@ def _validate_layer_metadata(layers):
                 or layer.kind not in ('organ', 'lesion') or not isinstance(layer.provenance, dict)
                 or (layer.kind == 'lesion' and not layer.readonly and not isinstance(layer.lesion_id, str))):
             raise ProjectError('Invalid annotation layer metadata')
+        if (layer.provenance.get('origin') == 'candidate-model'
+                or layer.provenance.get('result_identity') == 'lesion_candidate_mask'):
+            if (not layer.readonly or layer.kind != 'lesion'
+                    or layer.provenance.get('requires_review') is not True
+                    or layer.provenance.get('auto_adopted') is not False
+                    or layer.provenance.get('type_prediction') is not None
+                    or layer.provenance.get('type_status', 'unknown') != 'unknown'
+                    or 'tumor_type' in layer.provenance
+                    or 'study_signal' in layer.provenance):
+                raise ProjectError('Candidate mask layer violates read-only or unknown-type contract')
         ai_version = layer.provenance.get('ai_version')
         if ai_version is not None:
             original = layers.get(ai_version)

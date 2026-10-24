@@ -97,6 +97,18 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行状态：P3 候选结果进入软件——工程闭环已实现并通过自测，独立审查未完成（2026-10-24）
+
+Feedback for review
+Commit: 本节与 `feat: ingest bound lesion candidate masks as read-only review layers` 同提交（紧随 `2535fef`）。
+Scope completed: 新增 `ResultIdentityKind` 与 `CandidateAdmissionError`/`BoundCandidateMask`、`qualify_bound_candidate_mask`、`qualify_lesion_type_prediction`；`save/load_bound_candidate_npz`（读盘前大小门、无绑定 NPZ/NIfTI 拒绝）；`StudyDocument.ingest_candidate_mask`；`project_store` 对 `candidate-model` 图层强制 readonly/kind=lesion/requires_review/auto_adopted=False/type_status=unknown 且禁止 tumor_type/study_signal/type_prediction；`CandidateMaskWorker`(QThread) 与 `MedicalViewer.ingest_candidate_mask/load_candidate_mask_artifact/start_candidate_mask_worker/cancel_candidate_mask_worker`，取消、切序列、关窗、过期代次均不污染文档；UI 对候选层显示“候选待复核·类型未知”，只读复核后显式采用到工作层并进入 Undo。
+Files changed: tumor_model_admission.py、vs_seg_t1_worker.py、study_data.py、project_store.py、annotation_lab.py、main.py、tests/test_goal_p3_candidate_product_loop.py、tests/test_gui.py、docs/AGENT_SYNC.md。
+Validation: `tests/test_goal_p3_candidate_product_loop.py` 98/98（身份与准入 18、来源绑定与产物负向 14、Qt 异步生命周期 9，加合成 MRI + VS-SEG-002 + VS-SEG-003 三例闭环：只读接入→显式采用→Undo→再采用→单体素画笔/橡皮→真实 3D 弹窗旋转与 STL→独立 NPZ 导出→.miwproj 保存→普通启动恢复→3 步 Undo→新会话载入候选产物）；`SKIP_REAL_DATA=1 tests/test_gui.py` 1613/1613（新增 1 项 P3 快速回归，内含 41 项检查）；`test_milestone_d_candidate_mask_admission.py` 36/36；adapter 5/5、worker 9/9、supervisor 24/24；ruff 与 `git diff --check` 通过。以上为本写入者自报，退出码均为 0。
+Fixes during bring-up: 测试曾硬编码候选层 id 为 `ai-1`（实际为 `ai-<uuid>`）；画笔/橡皮场景坐标漏了体素中心 +0.5；`cancel_candidate_mask_worker` 在无 `_candidate_generation` 的桩 viewer 上崩溃，已改为 `getattr`；`SequenceEvidenceState` 成员名、NPZ 缺 metadata 的 gate 名、`ingest_candidate_mask` 返回值均已纠正。
+Known limits / failures: ① 独立审查子代理在发起时因额度耗尽（RESOURCE_EXHAUSTED 429）未运行，P3 **未经独立审查**，标“未确认”；② 候选来自合成 fake worker 与固定产物，没有任何真实肿瘤模型 forward，不代表分割效果；③ `candidate_mask_admission` 通过不放宽 `product_execution_admission`/`lesion_type_admission`，二者仍关闭；④ 逐病灶类型（P5）未实现，所有候选 `type_status=unknown`；⑤ 真实 CT 与同 Study 多序列 MRI 实机覆盖仍缺；⑥ 完整 GUI 在含真实数据分支下未重跑。
+Decision requested: none
+Next safe task: 额度恢复后（或由另一审查者）只读复核本提交；随后进入 P4（模型适用性与有效验证的有界证据核查，不重跑模型、不扩大搜索），模型运行需另行授权。
+
 ### 当前执行状态：P2 工作站真实验收已完成四项收紧与真实 MRI 3D 交互并通过独立复核（2026-10-24）
 
 Feedback for review
