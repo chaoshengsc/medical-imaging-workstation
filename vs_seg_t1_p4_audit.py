@@ -69,6 +69,12 @@ AUDIT_SCHEMA = 'mui-p4-vs-seg-t1-admission-audit-v1'
 PKG_P4_00_SCHEMA = 'mui-p4-pkg00-vs-seg-203-reconstruction-v1'
 PKG_P4_00_REL_DIR = Path('goal-20261024') / 'P4-vs-seg-pkg00-203'
 SEALED_203_CANDIDATE_MASK_NPY_SHA256 = '88d2355d7d616675991e20cab536b4ef6671b6e67a409c472ec7dc9862b1a5dd'
+PKG_P4_01_SCHEMA = 'mui-p4-pkg01-vs-seg-240-completion-v1'
+PKG_P4_01_REL_DIR = Path('goal-20261024') / 'P4-vs-seg-pkg01-240'
+SEALED_240_SOURCE_BINDING_SHA256 = 'ea9a75960cf72af72ac06d36e44505d6c736bc6d48129abe20121ac590e8efbd'
+SEALED_240_INPUT_SHA256 = 'ac3ed7e0d5b3cb8fa25942ec4c36a171105769621a0868fe4ac7c062b766fa96'
+SEALED_240_REFERENCE_MASK_SHA256 = 'd632b7c429ccd07f5eb132d00ca9105290543756e96bbf18b2a87d4c4e90865c'
+LEDGER_45_SCHEMA = 'mui-p4-vs-seg-t1-45-case-positive-ledger-v1'
 FULL_GRID_CORNER_MAX_ERROR_MM = 0.001
 
 
@@ -574,12 +580,19 @@ def verify_pkg_p4_00_artifact(
                 or loaded_bound.provenance.get('auto_adopted') is not False):
             raise P4AuditError('PKG-P4-00 VS-SEG-203_bound_candidate.npz failed live qualification')
 
+    pkg01_info = verify_pkg_p4_01_artifact(
+        annotation_root,
+        verify_live_dicom_load=verify_live_dicom_load,
+    )
+    persisted_npz_count = 1 + (1 if pkg01_info.get('pkg_p4_01_status') == 'verified_and_loadable' else 0)
+
     return {
-        'persisted_model_candidate_npz_count': 1,
+        'persisted_model_candidate_npz_count': persisted_npz_count,
         'persisted_historical_model_prediction_arrays_count': 0,
         'has_loadable_historical_model_candidate_mask': False,
         'has_loadable_real_model_candidate_mask': True,
         'pkg_p4_00_status': 'verified_and_loadable',
+        'pkg_p4_01_status': pkg01_info['pkg_p4_01_status'],
         'ui_candidate_entry_status': 'ready_with_verified_pkg_p4_00_real_model_candidate_artifact',
         'candidate_origin_semantics': 'self_declared_origin_tag_not_proof_of_model_execution',
         'digest_mismatch_policy': 'preserve_difference_and_stop_pass_judgment_never_modify_output',
@@ -598,6 +611,7 @@ def verify_pkg_p4_00_artifact(
             'sampled_peak_rss_bytes': int(run_doc['sampled_peak_rss_bytes']),
             'live_dicom_qualification_verified': bool(verify_live_dicom_load),
         },
+        'pkg_p4_01_artifact_verification': pkg01_info.get('pkg_p4_01_artifact_verification'),
         'explanation': (
             'Historical 2026-09-24/25 batches archived only the 95 JSON receipts (0 historical '
             'prediction arrays on disk). Under authorized single-execution package PKG-P4-00, '
@@ -608,6 +622,141 @@ def verify_pkg_p4_00_artifact(
             'schema tag rather than cryptographic execution proof; execution provenance is '
             'established by the PKG-P4-00 supervisor/worker receipts and sealed digest match.'
         ),
+    }
+
+
+def verify_pkg_p4_01_artifact(
+    annotation_root: Path,
+    *,
+    verify_live_dicom_load: bool = True,
+) -> dict:
+    """Verify the persisted PKG-P4-01 VS-SEG-240 single-execution receipt, metrics, and bound .npz."""
+    pkg01_dir = annotation_root / PKG_P4_01_REL_DIR
+    run_path = pkg01_dir / 'run.json'
+    if not pkg01_dir.is_dir() or not run_path.is_file():
+        return {
+            'pkg_p4_01_status': 'not_executed',
+            'pkg_p4_01_artifact_verification': None,
+        }
+
+    sealed_run_path = (
+        annotation_root / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_240' / 'run.json'
+    )
+    if not sealed_run_path.is_file():
+        raise P4AuditError('Missing sealed 2026-09-24 case_240 run.json required to audit PKG-P4-01')
+    sealed_run = json.loads(sealed_run_path.read_text(encoding='utf-8'))
+    if (sealed_run.get('source_binding_sha256') != SEALED_240_SOURCE_BINDING_SHA256
+            or sealed_run.get('input_sha256') != SEALED_240_INPUT_SHA256):
+        raise P4AuditError('Sealed case_240 preflight digests do not match pinned constants')
+
+    run_doc = json.loads(run_path.read_text(encoding='utf-8'))
+    if run_doc.get('schema') != PKG_P4_01_SCHEMA or run_doc.get('case') != 'VS-SEG-240':
+        raise P4AuditError('Invalid PKG-P4-01 run.json schema or case identifier')
+    if (run_doc.get('max_attempts') != 1
+            or run_doc.get('attempt_count') != 1
+            or run_doc.get('no_retry') is not True
+            or run_doc.get('reference_read_before_inference') is not False
+            or run_doc.get('device') != 'cpu'
+            or run_doc.get('threads') != 1
+            or run_doc.get('product_execution_admission') is not False
+            or run_doc.get('lesion_type_admission') is not False
+            or run_doc.get('completing_45_of_45_ledger_auto_closes_gates') is not False):
+        raise P4AuditError('PKG-P4-01 run.json violates single-attempt CPU or admission-gate contract')
+
+    # If the single authorized run failed (e.g. timeout or RSS limit), preserve failure as-is
+    if run_doc.get('status') != 'succeeded_artifact_verified':
+        if run_doc.get('reference_read_after_verified_success') is not False:
+            raise P4AuditError('Failed PKG-P4-01 run must not read reference mask')
+        return {
+            'pkg_p4_01_status': 'failed_preserved',
+            'pkg_p4_01_artifact_verification': {
+                'case': 'VS-SEG-240',
+                'status': run_doc.get('status'),
+                'failure_code': run_doc.get('failure_code'),
+                'exit_code': run_doc.get('exit_code'),
+                'inference_wall_seconds': run_doc.get('inference_wall_seconds'),
+                'sampled_peak_rss_bytes': run_doc.get('sampled_peak_rss_bytes'),
+            },
+        }
+
+    restored_npy_path = pkg01_dir / 'restored-candidate-mask-zyx.npy'
+    metrics_path = pkg01_dir / 'metrics.json'
+    npz_path = pkg01_dir / 'VS-SEG-240_bound_candidate.npz'
+    if not restored_npy_path.is_file() or not metrics_path.is_file() or not npz_path.is_file():
+        raise P4AuditError('PKG-P4-01 missing restored-candidate-mask-zyx.npy, metrics.json, or VS-SEG-240_bound_candidate.npz')
+
+    actual_npy_sha = _sha256_file(restored_npy_path)
+    actual_npz_sha = _sha256_file(npz_path)
+    metrics_doc = json.loads(metrics_path.read_text(encoding='utf-8'))
+    if (run_doc.get('actual_candidate_mask_npy_sha256') != actual_npy_sha
+            or run_doc.get('bound_candidate_npz_sha256') != actual_npz_sha
+            or run_doc.get('efficacy_metrics') != metrics_doc
+            or run_doc.get('source_binding_sha256') != SEALED_240_SOURCE_BINDING_SHA256
+            or run_doc.get('input_sha256') != SEALED_240_INPUT_SHA256
+            or run_doc.get('reference_sha256') != SEALED_240_REFERENCE_MASK_SHA256
+            or run_doc.get('source_grid_restore_verified') is not True
+            or run_doc.get('reference_read_after_verified_success') is not True
+            or run_doc.get('type_status') != 'unknown'
+            or run_doc.get('type_scope') != 'no-prediction'
+            or run_doc.get('type_prediction') != 'none'):
+        raise P4AuditError('PKG-P4-01 run.json / metrics.json / artifact digest verification failed')
+
+    restored_arr = np.load(restored_npy_path, allow_pickle=False)
+    if (restored_arr.dtype != np.uint8
+            or tuple(restored_arr.shape) != tuple(sealed_run['source_shape_zyx'])
+            or int(np.count_nonzero(restored_arr)) != int(metrics_doc['prediction_voxels'])
+            or int(run_doc.get('candidate_voxels', -1)) != int(metrics_doc['prediction_voxels'])):
+        raise P4AuditError('PKG-P4-01 restored-candidate-mask-zyx.npy shape/dtype/voxel count mismatch')
+
+    raw_c_sha = hashlib.sha256(np.ascontiguousarray(restored_arr, dtype=np.uint8).tobytes(order='C')).hexdigest()
+    if run_doc.get('actual_candidate_mask_raw_c_sha256') != raw_c_sha:
+        raise P4AuditError('PKG-P4-01 raw C-order mask SHA-256 mismatch in run.json')
+
+    if verify_live_dicom_load:
+        dicom_240 = annotation_root / 'vs-seg-test-20260923' / 'rtutils-dicom' / 'case_240' / 't1'
+        series_240 = read_series_directory(str(dicom_240)).series[0]
+        identity = default_vs_t1_candidate_identity_provider(series_240, manifest_root=annotation_root)
+        if identity is None:
+            raise P4AuditError('Default provider failed to resolve VS-SEG-240 during PKG-P4-01 audit')
+        card, req = identity
+        prepared = prepare_vs_t1_image(req, series_240)
+        loaded_bound = load_bound_candidate_npz(
+            npz_path, card, series_240, request=req, prepared=prepared
+        )
+        if (loaded_bound.mask_sha256 != raw_c_sha
+                or _npy_bytes_sha256(loaded_bound.mask_zyx) != actual_npy_sha
+                or not np.array_equal(loaded_bound.mask_zyx, restored_arr)
+                or loaded_bound.candidate_origin != 'attested_vs_t1_worker'
+                or loaded_bound.type_status != 'unknown'
+                or loaded_bound.provenance.get('requires_review') is not True
+                or loaded_bound.provenance.get('auto_adopted') is not False):
+            raise P4AuditError('PKG-P4-01 VS-SEG-240_bound_candidate.npz failed live qualification')
+
+    return {
+        'pkg_p4_01_status': 'verified_and_loadable',
+        'pkg_p4_01_artifact_verification': {
+            'case': 'VS-SEG-240',
+            'case_number': 240,
+            'artifact_rel_dir': str(PKG_P4_01_REL_DIR),
+            'bound_candidate_npz_rel_path': str(PKG_P4_01_REL_DIR / 'VS-SEG-240_bound_candidate.npz'),
+            'bound_candidate_npz_sha256': actual_npz_sha,
+            'restored_candidate_mask_npy_sha256': actual_npy_sha,
+            'candidate_mask_raw_c_sha256': raw_c_sha,
+            'candidate_voxels': int(metrics_doc['prediction_voxels']),
+            'reference_voxels': int(metrics_doc['reference_voxels']),
+            'intersection_voxels': int(metrics_doc['intersection_voxels']),
+            'dice': float(metrics_doc['dice']),
+            'hd95_mm': float(metrics_doc['hd95_mm']),
+            'prediction_false_positive_components_26': int(
+                metrics_doc['prediction_false_positive_components_26']
+            ),
+            'reference_components_not_overlapping_prediction_26': int(
+                metrics_doc['reference_components_not_overlapping_prediction_26']
+            ),
+            'inference_wall_seconds': float(run_doc['inference_wall_seconds']),
+            'sampled_peak_rss_bytes': int(run_doc['sampled_peak_rss_bytes']),
+            'live_dicom_qualification_verified': bool(verify_live_dicom_load),
+        },
     }
 
 
@@ -715,11 +864,69 @@ def _audit_sealed_evaluation_ledgers(
     missed_ref = sum(c['reference_components_not_overlapping_prediction_26'] for c in succeeded_cases)
     fp_comp_cases = [c['case'] for c in succeeded_cases if c['prediction_false_positive_components_26'] > 0]
 
+    artifacts_info = verify_pkg_p4_00_artifact(
+        annotation_root,
+        verify_live_dicom_load=verify_sample_dicom_inputs,
+    )
+    pkg01_ver = artifacts_info.get('pkg_p4_01_artifact_verification')
+    if artifacts_info.get('pkg_p4_01_status') == 'verified_and_loadable' and isinstance(pkg01_ver, dict):
+        all_45 = sorted(
+            succeeded_cases + [{
+                'batch': 'PKG-P4-01-2026-10-25',
+                'case': 'VS-SEG-240',
+                'case_number': 240,
+                'dice': float(pkg01_ver['dice']),
+                'hd95_mm': float(pkg01_ver['hd95_mm']),
+                'prediction_voxels': int(pkg01_ver['candidate_voxels']),
+                'reference_voxels': int(pkg01_ver['reference_voxels']),
+                'prediction_false_positive_components_26': int(
+                    pkg01_ver['prediction_false_positive_components_26']
+                ),
+                'reference_components_not_overlapping_prediction_26': int(
+                    pkg01_ver['reference_components_not_overlapping_prediction_26']
+                ),
+                'inference_wall_seconds': float(pkg01_ver['inference_wall_seconds']),
+                'sampled_peak_rss_bytes': int(pkg01_ver['sampled_peak_rss_bytes']),
+            }],
+            key=lambda x: x['case_number'],
+        )
+        dices_45 = [c['dice'] for c in all_45]
+        hd95s_45 = [c['hd95_mm'] for c in all_45]
+        wall_45 = [c['inference_wall_seconds'] for c in all_45]
+        rss_45 = [float(c['sampled_peak_rss_bytes']) for c in all_45]
+        missed_45 = sum(c['reference_components_not_overlapping_prediction_26'] for c in all_45)
+        fp_45 = [c['case'] for c in all_45 if c['prediction_false_positive_components_26'] > 0]
+        completed_45_summary = {
+            'status': 'completed_45_of_45_positive_held_out_ledger_gates_remain_closed',
+            'completed_cases_count': 45,
+            'auto_closes_admission_gates': False,
+            'dice': _summary_stats(dices_45),
+            'hd95_mm': _summary_stats(hd95s_45),
+            'source_grid_restore_verified_count': 45,
+            'missed_reference_components_total': missed_45,
+            'cases_with_false_positive_components_26': fp_45,
+            'cpu_resource_profile_45_cases': {
+                'device': 'cpu',
+                'threads': 1,
+                'inference_wall_seconds': _summary_stats(wall_45),
+                'sampled_peak_rss_bytes': {
+                    'n': len(rss_45),
+                    'min': int(min(rss_45)),
+                    'median': int(statistics.median(rss_45)),
+                    'max': int(max(rss_45)),
+                    'stop_threshold_bytes': 16 * 1024**3,
+                },
+            },
+        }
+    else:
+        completed_45_summary = None
+
     return {
         'batch_20260924_files_verified': 70,
         'batch_20260925_files_verified': 25,
         'held_out_target_cases': 45,
         'completed_valid_cases': 44,
+        'completed_valid_cases_including_pkg_p4_01': 45 if completed_45_summary is not None else 44,
         'pilot_case_historical_doc_note': {
             'case': 'VS-SEG-202',
             'evidence_source': 'historical_pilot_record_in_docs_not_archived_in_annotation_projects',
@@ -738,10 +945,7 @@ def _audit_sealed_evaluation_ledgers(
                 'SHA-256-verified JSON receipts on disk.'
             ),
         },
-        'on_disk_candidate_mask_artifacts': verify_pkg_p4_00_artifact(
-            annotation_root,
-            verify_live_dicom_load=verify_sample_dicom_inputs,
-        ),
+        'on_disk_candidate_mask_artifacts': artifacts_info,
         'excluded_case_240': {
             'case': 'VS-SEG-240',
             'case_number': 240,
@@ -751,6 +955,7 @@ def _audit_sealed_evaluation_ledgers(
             'metrics_status': run240['metrics_status'],
             'reference_read': False,
             'is_zero_dice_segmentation_failure': False,
+            'pkg_p4_01_completion_status': artifacts_info.get('pkg_p4_01_status', 'not_executed'),
             'explanation': (
                 'Supervisor RSS monitor failed (rss_monitor_failed) at 264.537 s and terminated '
                 'the worker (-15); no valid output mask was produced and the reference mask was '
@@ -776,6 +981,7 @@ def _audit_sealed_evaluation_ledgers(
                 'stop_threshold_bytes': 16 * 1024**3,
             },
         },
+        'combined_45_case_metrics_with_pkg_p4_01': completed_45_summary,
     }
 
 
@@ -1367,6 +1573,411 @@ def run_pkg_p4_00_vs_seg_203(
     return receipt
 
 
+def run_pkg_p4_01_vs_seg_240(
+    output_dir: str | Path,
+    *,
+    project_root: str | Path | None = None,
+    python_executable: str | Path | None = None,
+) -> dict:
+    """Execute authorized PKG-P4-01 once on held-out VS-SEG-240 and persist real model candidate .npz.
+
+    Contract:
+    - Case: VS-SEG-240 only.
+    - Frozen KCL VS-Seg T1 model & preprocess; single-thread CPU; 900s timeout;
+      16 GiB sampled process-group RSS stop threshold; max_attempts=1 (no retry).
+    - Reference mask is NOT read before worker completion and spatial restoration.
+    - If execution fails, preserve the failure receipt on disk and do not open any admission gates.
+    - Completing 45/45 does NOT automatically open any product execution or lesion-type admission gates.
+    """
+    import os
+    import time
+
+    from experiments.vs_seg_t1_metrics import compute_binary_segmentation_metrics
+    from tumor_model_admission import qualify_bound_candidate_mask
+
+    root = (
+        Path(project_root).expanduser().resolve()
+        if project_root is not None
+        else Path(__file__).resolve().parent
+    )
+    annotation_root = root / 'Annotation_Projects'
+    out_dir = Path(output_dir).expanduser().resolve()
+    if out_dir.exists() or out_dir.is_symlink():
+        raise P4AuditError(
+            f'PKG-P4-01 allows only a single execution (max_attempts=1, no_retry=True); '
+            f'output directory already exists: {out_dir}'
+        )
+
+    sealed_run_path = (
+        annotation_root / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_240' / 'run.json'
+    )
+    sealed_run = json.loads(sealed_run_path.read_text(encoding='utf-8'))
+    if (sealed_run.get('source_binding_sha256') != SEALED_240_SOURCE_BINDING_SHA256
+            or sealed_run.get('input_sha256') != SEALED_240_INPUT_SHA256):
+        raise P4AuditError('Sealed case_240 preflight digests mismatch against pinned constants')
+
+    dicom_240 = annotation_root / 'vs-seg-test-20260923' / 'rtutils-dicom' / 'case_240' / 't1'
+    ref_240 = (
+        annotation_root
+        / 'vs-seg-test-20260923'
+        / 'rtutils-reference-masks-axis-corrected'
+        / 'case_240'
+        / 'VS-SEG-240_T1_reference_rtutils_axis_corrected.nii.gz'
+    )
+    model_dir = annotation_root / 'vs-seg-t1-20260923'
+    probe_dir = model_dir / 'cpu-strict-load-20260923'
+    kcl_source = probe_dir / 'kcl_source'
+    weights_zip = model_dir / 'UNet2d5_Att_Hard_T1_final.zip'
+    py_exec = (
+        Path(python_executable).expanduser().absolute()
+        if python_executable is not None
+        else (probe_dir / 'venv' / 'bin' / 'python').absolute()
+    )
+
+    series_list = read_series_directory(str(dicom_240)).series
+    if len(series_list) != 1:
+        raise P4AuditError(f'Expected 1 DICOM series in {dicom_240}, got {len(series_list)}')
+    series = series_list[0]
+    identity = default_vs_t1_candidate_identity_provider(series, manifest_root=annotation_root)
+    if identity is None:
+        raise P4AuditError('Default provider failed to resolve VS-SEG-240')
+    card, req = identity
+
+    t_prep_start = time.monotonic()
+    prepared = prepare_vs_t1_image(req, series)
+    prepare_seconds = round(time.monotonic() - t_prep_start, 3)
+
+    binding_sha = _canonical_sha256(asdict(req.source_binding))
+    input_sha = _npy_bytes_sha256(prepared.image_cxyz)
+    req_sha = vs_request_digest(req)
+    if (binding_sha != SEALED_240_SOURCE_BINDING_SHA256
+            or input_sha != SEALED_240_INPUT_SHA256):
+        raise P4AuditError('VS-SEG-240 preflight digest mismatch against sealed 2026-09-24 run.json')
+
+    out_dir.mkdir(parents=True, exist_ok=False)
+
+    worker_job_dir = out_dir / 'worker-job'
+    staged = stage_vs_t1_worker_job(prepared, worker_job_dir)
+    max_rss_bytes = 16 * 1024**3
+    timeout_seconds = 900.0
+    poll_interval = 0.5
+
+    thread_env_keys = (
+        'OMP_NUM_THREADS',
+        'MKL_NUM_THREADS',
+        'OPENBLAS_NUM_THREADS',
+        'VECLIB_MAXIMUM_THREADS',
+        'NUMEXPR_NUM_THREADS',
+    )
+    prior_env = {k: os.environ.get(k) for k in thread_env_keys}
+    for k in thread_env_keys:
+        os.environ[k] = '1'
+
+    supervisor = VSWorkerSupervisor(
+        python_executable=py_exec,
+        kcl_source=kcl_source,
+        weights_path=weights_zip,
+        max_rss_bytes=max_rss_bytes,
+        timeout_seconds=timeout_seconds,
+        rss_poll_interval_seconds=poll_interval,
+    )
+    try:
+        t_inf_start = time.monotonic()
+        handle = supervisor.start(staged, case_token='pkg-p4-01-vs-seg-240')
+        outcome = handle.wait(timeout=timeout_seconds + 15.0)
+        inference_wall_seconds = round(time.monotonic() - t_inf_start, 3)
+    finally:
+        supervisor.shutdown(wait=True)
+        for k, val in prior_env.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+
+    run_path = out_dir / 'run.json'
+    if outcome.status != 'succeeded':
+        failed_receipt = {
+            'schema': PKG_P4_01_SCHEMA,
+            'package_id': 'PKG-P4-01',
+            'authorization': 'user authorized single execution of PKG-P4-01 on VS-SEG-240 (2026-10-25)',
+            'case': 'VS-SEG-240',
+            'case_number': 240,
+            'max_attempts': 1,
+            'attempt_count': 1,
+            'no_retry': True,
+            'status': outcome.status,
+            'exit_code': outcome.exit_code,
+            'failure_code': outcome.failure_code,
+            'device': 'cpu',
+            'threads': 1,
+            'timeout_seconds': int(timeout_seconds),
+            'resource_limit_bytes': max_rss_bytes,
+            'rss_poll_interval_seconds': poll_interval,
+            'sampled_peak_rss_bytes': outcome.peak_rss_bytes,
+            'prepare_seconds': prepare_seconds,
+            'inference_wall_seconds': inference_wall_seconds,
+            'reference_read_before_inference': False,
+            'reference_read_after_verified_success': False,
+            'product_execution_admission': False,
+            'lesion_type_admission': False,
+            'completing_45_of_45_ledger_auto_closes_gates': False,
+            'worker_job_dir': str(worker_job_dir),
+        }
+        run_path.write_text(json.dumps(failed_receipt, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+        raise P4AuditError(f'PKG-P4-01 worker failed with status={outcome.status}, failure_code={outcome.failure_code}')
+
+    restored = verify_worker_candidate(staged, prepared, series)
+    restored_npy_path = out_dir / 'restored-candidate-mask-zyx.npy'
+    with restored_npy_path.open('xb') as stream:
+        np.save(stream, np.asarray(restored.mask_zyx, dtype=np.uint8), allow_pickle=False)
+    actual_npy_sha = _sha256_file(restored_npy_path)
+    raw_c_sha = hashlib.sha256(
+        np.ascontiguousarray(restored.mask_zyx, dtype=np.uint8).tobytes(order='C')
+    ).hexdigest()
+    actual_voxels = int(np.count_nonzero(restored.mask_zyx))
+
+    attested_rec = attested_candidate_record(staged, restored)
+    bound = qualify_bound_candidate_mask(card, attested_rec, series, request=req, prepared=prepared)
+    npz_path = out_dir / 'VS-SEG-240_bound_candidate.npz'
+    save_bound_candidate_npz(npz_path, bound)
+    reloaded = load_bound_candidate_npz(npz_path, card, series, request=req, prepared=prepared)
+    if reloaded.mask_sha256 != raw_c_sha or not np.array_equal(reloaded.mask_zyx, restored.mask_zyx):
+        run_path.write_text(
+            json.dumps({
+                'schema': PKG_P4_01_SCHEMA,
+                'package_id': 'PKG-P4-01',
+                'case': 'VS-SEG-240',
+                'case_number': 240,
+                'max_attempts': 1,
+                'attempt_count': 1,
+                'no_retry': True,
+                'status': 'failed_npz_reload_verification',
+                'failure_code': 'npz_reload_integrity_failed',
+                'device': 'cpu',
+                'threads': 1,
+                'reference_read_before_inference': False,
+                'reference_read_after_verified_success': False,
+                'product_execution_admission': False,
+                'lesion_type_admission': False,
+                'completing_45_of_45_ledger_auto_closes_gates': False,
+            }, indent=2, sort_keys=True) + '\n',
+            encoding='utf-8',
+        )
+        raise P4AuditError('Reloaded VS-SEG-240_bound_candidate.npz failed integrity check')
+
+    # Read reference NIfTI ONLY after worker output, spatial restoration, and bound .npz are verified
+    ref_sha = _sha256_file(ref_240)
+    if ref_sha != SEALED_240_REFERENCE_MASK_SHA256:
+        run_path.write_text(
+            json.dumps({
+                'schema': PKG_P4_01_SCHEMA,
+                'package_id': 'PKG-P4-01',
+                'case': 'VS-SEG-240',
+                'case_number': 240,
+                'max_attempts': 1,
+                'attempt_count': 1,
+                'no_retry': True,
+                'status': 'failed_reference_sha256_mismatch',
+                'failure_code': 'reference_sha256_mismatch',
+                'device': 'cpu',
+                'threads': 1,
+                'reference_read_before_inference': False,
+                'reference_read_after_verified_success': False,
+                'product_execution_admission': False,
+                'lesion_type_admission': False,
+                'completing_45_of_45_ledger_auto_closes_gates': False,
+            }, indent=2, sort_keys=True) + '\n',
+            encoding='utf-8',
+        )
+        raise P4AuditError('Reference NIfTI SHA-256 mismatch for VS-SEG-240')
+    ref_mask_zyx, ref_affine_lps = load_nifti_zyx_uint8_and_lps_affine(ref_240)
+    metrics = compute_binary_segmentation_metrics(
+        restored.mask_zyx,
+        ref_mask_zyx,
+        prediction_affine_lps=restored.affine_lps,
+        reference_affine_lps=ref_affine_lps,
+    )
+    metrics_out_path = out_dir / 'metrics.json'
+    metrics_out_path.write_text(json.dumps(metrics, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+
+    npz_sha = _sha256_file(npz_path)
+    receipt = {
+        'schema': PKG_P4_01_SCHEMA,
+        'package_id': 'PKG-P4-01',
+        'authorization': 'user authorized single execution of PKG-P4-01 on VS-SEG-240 (2026-10-25)',
+        'case': 'VS-SEG-240',
+        'case_number': 240,
+        'max_attempts': 1,
+        'attempt_count': 1,
+        'no_retry': True,
+        'status': 'succeeded_artifact_verified',
+        'exit_code': outcome.exit_code,
+        'failure_code': None,
+        'job_id': outcome.job_id,
+        'model_id': KCL_VS_SEG_T1_MODEL_ID,
+        'model_version': KCL_VS_SEG_T1_CODE_COMMIT,
+        'weights_sha256': KCL_VS_SEG_T1_WEIGHT_DIGEST,
+        'preprocess_sha256': KCL_VS_SEG_T1_PREPROCESS_DIGEST,
+        'postprocess_sha256': KCL_VS_SEG_T1_POSTPROCESS_DIGEST,
+        'request_sha256': req_sha,
+        'request_sha256_note': (
+            'Deterministic manifest-backed sequence-evidence digest from default_vs_t1_candidate_identity_provider; '
+            '2026-09-24 batch run.json used an ephemeral /private/tmp/.../sequence-evidence.json record_sha256, '
+            'while source_binding_sha256 and input_sha256 are bit-for-bit identical.'
+        ),
+        'source_binding_sha256': binding_sha,
+        'input_sha256': input_sha,
+        'source_shape_zyx': list(restored.source_shape_zyx),
+        'prepared_shape_cxyz': list(prepared.image_cxyz.shape),
+        'source_grid_restore_verified': True,
+        'actual_candidate_mask_npy_sha256': actual_npy_sha,
+        'actual_candidate_mask_raw_c_sha256': raw_c_sha,
+        'candidate_voxels': actual_voxels,
+        'restored_candidate_mask_path': str(restored_npy_path),
+        'bound_candidate_npz_path': str(npz_path),
+        'bound_candidate_npz_sha256': npz_sha,
+        'bound_candidate_npz_bytes': npz_path.stat().st_size,
+        'candidate_origin': bound.candidate_origin,
+        'candidate_origin_semantics': 'self_declared_origin_tag_not_proof_of_model_execution',
+        'reference_read_before_inference': False,
+        'reference_read_after_verified_success': True,
+        'reference_sha256': ref_sha,
+        'metrics_status': 'computed',
+        'efficacy_metrics': metrics,
+        'device': 'cpu',
+        'threads': 1,
+        'timeout_seconds': int(timeout_seconds),
+        'resource_limit_bytes': max_rss_bytes,
+        'resource_limit_kind': 'sampled_process_group_rss_stop_threshold_not_hard_cap',
+        'rss_poll_interval_seconds': poll_interval,
+        'sampled_peak_rss_bytes': outcome.peak_rss_bytes,
+        'prepare_seconds': prepare_seconds,
+        'inference_wall_seconds': inference_wall_seconds,
+        'type_status': 'unknown',
+        'type_scope': 'no-prediction',
+        'type_prediction': 'none',
+        'product_execution_admission': False,
+        'lesion_type_admission': False,
+        'completing_45_of_45_ledger_auto_closes_gates': False,
+        'worker_job_dir': str(worker_job_dir),
+    }
+    run_path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+    return receipt
+
+
+def seal_45_of_45_positive_ledger(
+    output_path: str | Path,
+    *,
+    project_root: str | Path | None = None,
+) -> dict:
+    """Seal the 45/45 held-out positive cohort ledger (VS-SEG-203..250) after PKG-P4-01 succeeds.
+
+    Strictly preserves all admission gates closed (completing_45_of_45_ledger_auto_closes_gates=False).
+    """
+    root = (
+        Path(project_root).expanduser().resolve()
+        if project_root is not None
+        else Path(__file__).resolve().parent
+    )
+    annotation_root = root / 'Annotation_Projects'
+    ledgers = _audit_sealed_evaluation_ledgers(annotation_root, verify_sample_dicom_inputs=True)
+    summary_45 = ledgers.get('combined_45_case_metrics_with_pkg_p4_01')
+    if summary_45 is None or ledgers.get('completed_valid_cases_including_pkg_p4_01') != 45:
+        raise P4AuditError('Cannot seal 45/45 ledger: PKG-P4-01 (VS-SEG-240) is not verified')
+
+    batch45_dir = annotation_root / 'vs-seg-t1-45-batch-20260924-evidence'
+    batch10_dir = annotation_root / 'vs-seg-t1-10-batch-20260925-evidence'
+    pkg01_dir = annotation_root / PKG_P4_01_REL_DIR
+    per_case_records = []
+    for batch_label, root_dir in (('2026-09-24', batch45_dir), ('2026-09-25', batch10_dir)):
+        for case_dir in sorted((root_dir / 'cases').glob('case_*')):
+            run_data = json.loads((case_dir / 'run.json').read_text(encoding='utf-8'))
+            case_num = int(run_data['case_number'])
+            if case_num == 240:
+                continue
+            metrics_data = json.loads((case_dir / 'metrics.json').read_text(encoding='utf-8'))
+            per_case_records.append({
+                'case': run_data['case'],
+                'case_number': case_num,
+                'evidence_batch': batch_label,
+                'run_json_sha256': _sha256_file(case_dir / 'run.json'),
+                'metrics_json_sha256': _sha256_file(case_dir / 'metrics.json'),
+                'candidate_mask_npy_sha256': run_data['candidate_mask_sha256'],
+                'dice': float(metrics_data['dice']),
+                'hd95_mm': float(metrics_data['hd95_mm']),
+                'prediction_voxels': int(metrics_data['prediction_voxels']),
+                'reference_voxels': int(metrics_data['reference_voxels']),
+                'intersection_voxels': int(metrics_data['intersection_voxels']),
+                'prediction_false_positive_components_26': int(
+                    metrics_data['prediction_false_positive_components_26']
+                ),
+                'reference_components_not_overlapping_prediction_26': int(
+                    metrics_data['reference_components_not_overlapping_prediction_26']
+                ),
+                'inference_wall_seconds': float(run_data['inference_wall_seconds']),
+                'sampled_peak_rss_bytes': int(run_data['sampled_peak_rss_bytes']),
+            })
+
+    run240 = json.loads((pkg01_dir / 'run.json').read_text(encoding='utf-8'))
+    metrics240 = json.loads((pkg01_dir / 'metrics.json').read_text(encoding='utf-8'))
+    per_case_records.append({
+        'case': 'VS-SEG-240',
+        'case_number': 240,
+        'evidence_batch': 'PKG-P4-01-2026-10-25',
+        'run_json_sha256': _sha256_file(pkg01_dir / 'run.json'),
+        'metrics_json_sha256': _sha256_file(pkg01_dir / 'metrics.json'),
+        'candidate_mask_npy_sha256': run240['actual_candidate_mask_npy_sha256'],
+        'bound_candidate_npz_sha256': run240['bound_candidate_npz_sha256'],
+        'dice': float(metrics240['dice']),
+        'hd95_mm': float(metrics240['hd95_mm']),
+        'prediction_voxels': int(metrics240['prediction_voxels']),
+        'reference_voxels': int(metrics240['reference_voxels']),
+        'intersection_voxels': int(metrics240['intersection_voxels']),
+        'prediction_false_positive_components_26': int(
+            metrics240['prediction_false_positive_components_26']
+        ),
+        'reference_components_not_overlapping_prediction_26': int(
+            metrics240['reference_components_not_overlapping_prediction_26']
+        ),
+        'inference_wall_seconds': float(run240['inference_wall_seconds']),
+        'sampled_peak_rss_bytes': int(run240['sampled_peak_rss_bytes']),
+    })
+    per_case_records.sort(key=lambda r: r['case_number'])
+    if len(per_case_records) != 45 or len({r['case_number'] for r in per_case_records}) != 45:
+        raise P4AuditError(f'Expected 45 unique held-out batch cases, got {len(per_case_records)}')
+
+    ledger_doc = {
+        'schema': LEDGER_45_SCHEMA,
+        'package_id': 'PKG-P4-02',
+        'status': 'SEALED_45_OF_45_POSITIVE_HELD_OUT_LEDGER_GATES_REMAIN_CLOSED',
+        'model_id': KCL_VS_SEG_T1_MODEL_ID,
+        'model_version': KCL_VS_SEG_T1_CODE_COMMIT,
+        'weights_sha256': KCL_VS_SEG_T1_WEIGHT_DIGEST,
+        'preprocess_sha256': KCL_VS_SEG_T1_PREPROCESS_DIGEST,
+        'postprocess_sha256': KCL_VS_SEG_T1_POSTPROCESS_DIGEST,
+        'held_out_batch_cases_count': 45,
+        'completed_valid_cases_count': 45,
+        'pilot_case_excluded_from_45_batch': 'VS-SEG-202',
+        'quarantined_training_overlap_cases_excluded': ['VS-SEG-002', 'VS-SEG-003'],
+        'completing_45_of_45_ledger_auto_closes_gates': False,
+        'product_execution_admission': False,
+        'lesion_type_admission': False,
+        'missing_gates_remaining': [
+            'cpu_budget (requires hardware budget sign-off against ~5 min CPU / ~15.6 GiB RSS)',
+            'patient_validation (requires pre-registered acceptance criteria evaluation)',
+            'negative_validation (PKG-P4-03 tumor-free ceT1 cohort missing)',
+            'ood_rejection (PKG-P4-04 non-VS brain tumor ceT1 cohort missing)',
+            'type_region_binding (PKG-P5-01 per-lesion tumor type classifier missing)',
+        ],
+        'summary_45_cases': summary_45,
+        'cases': per_case_records,
+    }
+    out_file = Path(output_path).expanduser().resolve()
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_text(json.dumps(ledger_doc, indent=2, sort_keys=True, ensure_ascii=False) + '\n', encoding='utf-8')
+    return ledger_doc
+
+
 def audit_vs_seg_p4_admission(
     project_root: str | Path | None = None,
     *,
@@ -1425,12 +2036,36 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help='Execute authorized single-attempt PKG-P4-00 reconstruction on VS-SEG-203 into this new directory.',
     )
+    parser.add_argument(
+        '--run-pkg-p4-01-output-dir',
+        type=Path,
+        default=None,
+        help='Execute authorized single-attempt PKG-P4-01 completion on VS-SEG-240 into this new directory.',
+    )
+    parser.add_argument(
+        '--seal-45-ledger-output',
+        type=Path,
+        default=None,
+        help='Seal the 45/45 positive held-out ledger JSON into this path after PKG-P4-01 succeeds.',
+    )
     args = parser.parse_args(argv)
 
     if args.run_pkg_p4_00_output_dir is not None:
         receipt = run_pkg_p4_00_vs_seg_203(args.run_pkg_p4_00_output_dir)
         print(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False))
+        if args.output is None and args.seal_45_ledger_output is None:
+            return 0
+
+    if args.run_pkg_p4_01_output_dir is not None:
+        receipt = run_pkg_p4_01_vs_seg_240(args.run_pkg_p4_01_output_dir)
+        print(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False))
+        if args.output is None and args.seal_45_ledger_output is None:
+            return 0
+
+    if args.seal_45_ledger_output is not None:
+        ledger = seal_45_of_45_positive_ledger(args.seal_45_ledger_output)
         if args.output is None:
+            print(json.dumps(ledger, indent=2, sort_keys=True, ensure_ascii=False))
             return 0
 
     report = audit_vs_seg_p4_admission(verify_sample_dicom_inputs=not args.skip_live_dicom)
@@ -1445,16 +2080,25 @@ def main(argv: list[str] | None = None) -> int:
 
 __all__ = [
     'AUDIT_SCHEMA',
+    'LEDGER_45_SCHEMA',
     'PKG_P4_00_REL_DIR',
     'PKG_P4_00_SCHEMA',
+    'PKG_P4_01_REL_DIR',
+    'PKG_P4_01_SCHEMA',
     'P4AuditError',
     'SEALED_203_CANDIDATE_MASK_NPY_SHA256',
+    'SEALED_240_INPUT_SHA256',
+    'SEALED_240_REFERENCE_MASK_SHA256',
+    'SEALED_240_SOURCE_BINDING_SHA256',
     'audit_vs_seg_p4_admission',
     'load_nifti_zyx_uint8',
     'load_nifti_zyx_uint8_and_lps_affine',
     'main',
     'run_pkg_p4_00_vs_seg_203',
+    'run_pkg_p4_01_vs_seg_240',
+    'seal_45_of_45_positive_ledger',
     'verify_pkg_p4_00_artifact',
+    'verify_pkg_p4_01_artifact',
 ]
 
 

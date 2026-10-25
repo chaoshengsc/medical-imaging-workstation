@@ -26,6 +26,10 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QPushButton
 from annotation_lab import MeshView
 from constants import TOOL_SEG_BRUSH, TOOL_SEG_ERASE
 from main import MedicalViewer
+from p5_lesion_type_audit import (
+    P5_READONLY_AUDIT_SCHEMA,
+    audit_p5_lesion_type_readonly,
+)
 from study_data import read_series_directory
 from tumor_model_admission import (
     VS_SEG_CARD,
@@ -38,12 +42,19 @@ from tumor_model_admission import (
 from vs_seg_t1_adapter import prepare_vs_t1_image
 from vs_seg_t1_p4_audit import (
     AUDIT_SCHEMA,
+    LEDGER_45_SCHEMA,
     PKG_P4_00_REL_DIR,
+    PKG_P4_01_REL_DIR,
+    PKG_P4_01_SCHEMA,
     SEALED_203_CANDIDATE_MASK_NPY_SHA256,
+    SEALED_240_INPUT_SHA256,
+    SEALED_240_REFERENCE_MASK_SHA256,
+    SEALED_240_SOURCE_BINDING_SHA256,
     P4AuditError,
     audit_vs_seg_p4_admission,
     load_nifti_zyx_uint8,
     run_pkg_p4_00_vs_seg_203,
+    run_pkg_p4_01_vs_seg_240,
     verify_pkg_p4_00_artifact,
 )
 from vs_seg_t1_supervisor import VSWorkerSupervisor
@@ -153,9 +164,10 @@ def test_p4_executable_audit_and_tamper_controls() -> dict:
         )
         and on_disk['persisted_historical_model_prediction_arrays_count'] == 0
         and on_disk['has_loadable_historical_model_candidate_mask'] is False
-        and on_disk['persisted_model_candidate_npz_count'] == 1
+        and on_disk['persisted_model_candidate_npz_count'] == 2
         and on_disk['has_loadable_real_model_candidate_mask'] is True
         and on_disk['pkg_p4_00_status'] == 'verified_and_loadable'
+        and on_disk['pkg_p4_01_status'] == 'verified_and_loadable'
         and on_disk['ui_candidate_entry_status'] == 'ready_with_verified_pkg_p4_00_real_model_candidate_artifact'
         and on_disk['candidate_origin_semantics'] == 'self_declared_origin_tag_not_proof_of_model_execution'
         and on_disk['digest_mismatch_policy'] == 'preserve_difference_and_stop_pass_judgment_never_modify_output'
@@ -163,12 +175,13 @@ def test_p4_executable_audit_and_tamper_controls() -> dict:
         and pkg00_ver.get('matches_sealed_20260924_candidate_mask_sha256') is True
         and pkg00_ver.get('restored_candidate_mask_npy_sha256') == SEALED_203_CANDIDATE_MASK_NPY_SHA256
         and pkg00_ver.get('candidate_voxels') == 8449
+        and se.get('completed_valid_cases_including_pkg_p4_01') == 45
         and len(report['bounded_verification_packages']) == 6
         and report['bounded_verification_packages'][0]['package_id'] == 'PKG-P4-00',
-        'VS_SEG_CARD 保持执行/产品/瘤种门关闭，明确 45/45 账本不自动关闭准入门，并核验 PKG-P4-00 真实模型候选产物与封存摘要一致',
+        'VS_SEG_CARD 保持执行/产品/瘤种门关闭，明确 45/45 账本不自动关闭准入门，并核验 PKG-P4-00 与 PKG-P4-01 真实模型候选产物落盘',
     )
 
-    # 负向反例 0a：PKG-P4-00 严格限制单次执行（max_attempts=1），若目标目录已存在则立即拒绝重试
+    # 负向反例 0a：PKG-P4-00 与 PKG-P4-01 严格限制单次执行（max_attempts=1），若目标目录已存在则立即拒绝重试
     pkg00_existing_dir = _ROOT / 'Annotation_Projects' / PKG_P4_00_REL_DIR
     try:
         run_pkg_p4_00_vs_seg_203(pkg00_existing_dir, project_root=_ROOT)
@@ -176,6 +189,14 @@ def test_p4_executable_audit_and_tamper_controls() -> dict:
     except P4AuditError as exc:
         retried_pkg00 = 'max_attempts=1' not in str(exc)
     check(not retried_pkg00, '负向反例：PKG-P4-00 严格单次执行（max_attempts=1），目标目录已存在时拒绝重复运行')
+
+    pkg01_existing_dir = _ROOT / 'Annotation_Projects' / PKG_P4_01_REL_DIR
+    try:
+        run_pkg_p4_01_vs_seg_240(pkg01_existing_dir, project_root=_ROOT)
+        retried_pkg01 = True
+    except P4AuditError as exc:
+        retried_pkg01 = 'max_attempts=1' not in str(exc)
+    check(not retried_pkg01, '负向反例：PKG-P4-01 严格单次执行（max_attempts=1），目标目录已存在时拒绝重复运行')
 
     # 负向反例 0b（收紧口径 #1）：当新旧 mask 摘要不一致时，必须原样保留差异产物并停止通过判定，绝不修改输出去匹配旧摘要
     with tempfile.TemporaryDirectory() as tmp:
@@ -1031,6 +1052,195 @@ def test_real_pkg_p4_00_vs_seg_203_ui_closed_loop() -> None:
             QApplication.processEvents()
 
 
+def test_real_pkg_p4_01_vs_seg_240_and_ledger_45_audit() -> None:
+    print('\n[5. 真实模型预测产物 VS-SEG-240 (PKG-P4-01) 磁盘产物、指标与 45/45 阳性留出账本封存核查]')
+    pkg01_dir = _ROOT / 'Annotation_Projects' / PKG_P4_01_REL_DIR
+    real_npz_path = pkg01_dir / 'VS-SEG-240_bound_candidate.npz'
+    real_npy_path = pkg01_dir / 'restored-candidate-mask-zyx.npy'
+    real_run_path = pkg01_dir / 'run.json'
+    real_metrics_path = pkg01_dir / 'metrics.json'
+    ledger_45_path = _ROOT / 'Annotation_Projects' / 'goal-20261024' / 'P4-vs-seg-audit-01' / 'ledger_45_of_45.json'
+
+    check(
+        real_npz_path.is_file()
+        and real_npy_path.is_file()
+        and real_run_path.is_file()
+        and real_metrics_path.is_file()
+        and ledger_45_path.is_file(),
+        'PKG-P4-01 VS-SEG-240 真实模型候选 .npz、还原 .npy、run.json、metrics.json 与 ledger_45_of_45.json 均已持久化在磁盘',
+    )
+
+    run_doc = json.loads(real_run_path.read_text(encoding='utf-8'))
+    metrics_doc = json.loads(real_metrics_path.read_text(encoding='utf-8'))
+    ledger_doc = json.loads(ledger_45_path.read_text(encoding='utf-8'))
+    pred_arr = np.load(real_npy_path, allow_pickle=False)
+
+    check(
+        run_doc['schema'] == PKG_P4_01_SCHEMA
+        and run_doc['case'] == 'VS-SEG-240'
+        and run_doc['case_number'] == 240
+        and run_doc['status'] == 'succeeded_artifact_verified'
+        and run_doc['exit_code'] == 0
+        and run_doc['max_attempts'] == 1
+        and run_doc['no_retry'] is True
+        and run_doc['device'] == 'cpu'
+        and run_doc['threads'] == 1
+        and run_doc['reference_read_before_inference'] is False
+        and run_doc['reference_read_after_verified_success'] is True
+        and run_doc['product_execution_admission'] is False
+        and run_doc['lesion_type_admission'] is False
+        and run_doc['completing_45_of_45_ledger_auto_closes_gates'] is False
+        and run_doc['source_binding_sha256'] == SEALED_240_SOURCE_BINDING_SHA256
+        and run_doc['input_sha256'] == SEALED_240_INPUT_SHA256
+        and run_doc['reference_sha256'] == SEALED_240_REFERENCE_MASK_SHA256
+        and run_doc['candidate_voxels'] == 13460
+        and run_doc['candidate_origin'] == 'attested_vs_t1_worker'
+        and run_doc['type_status'] == 'unknown'
+        and int(run_doc['sampled_peak_rss_bytes']) < 16 * 1024**3
+        and run_doc['inference_wall_seconds'] < 900.0,
+        'PKG-P4-01 run.json 严格满足单次执行、CPU 单线程、资源限制与准入门全关闭契约',
+    )
+
+    check(
+        metrics_doc['prediction_voxels'] == 13460
+        and metrics_doc['reference_voxels'] == 12446
+        and metrics_doc['intersection_voxels'] == 12091
+        and abs(metrics_doc['dice'] - 0.9334517100285649) < 1e-12
+        and abs(metrics_doc['hd95_mm'] - 1.23046875) < 1e-12
+        and metrics_doc['prediction_false_positive_components_26'] == 0
+        and metrics_doc['reference_components_not_overlapping_prediction_26'] == 0
+        and pred_arr.shape == (120, 512, 512)
+        and int(np.count_nonzero(pred_arr)) == 13460,
+        'PKG-P4-01 metrics.json 真实模型评测指标：Dice=0.9335, HD95=1.2305 mm, 0 漏检, 0 假阳连通域',
+    )
+
+    # 验证 VS-SEG-240 真实模型候选 .npz 能通过默认产品 provider 与 live DICOM 完整解析
+    dicom_240 = _ROOT / 'Annotation_Projects' / 'vs-seg-test-20260923' / 'rtutils-dicom' / 'case_240' / 't1'
+    series_240 = read_series_directory(str(dicom_240)).series[0]
+    id_240 = default_vs_t1_candidate_identity_provider(series_240)
+    assert id_240 is not None
+    card_240, req_240 = id_240
+    prep_240 = prepare_vs_t1_image(req_240, series_240)
+    qualified_npz_240 = load_bound_candidate_npz(
+        real_npz_path, card_240, series_240, request=req_240, prepared=prep_240
+    )
+    check(
+        qualified_npz_240.candidate_origin == 'attested_vs_t1_worker'
+        and qualified_npz_240.type_status == 'unknown'
+        and qualified_npz_240.type_prediction is None
+        and np.array_equal(qualified_npz_240.mask_zyx, pred_arr)
+        and qualified_npz_240.provenance.get('requires_review') is True
+        and qualified_npz_240.provenance.get('auto_adopted') is False,
+        'VS-SEG-240 真实模型 .npz 经 default_vs_t1_candidate_identity_provider 成功校验并装载',
+    )
+
+    # 验证 45/45 阳性留出账本
+    check(
+        ledger_doc['schema'] == LEDGER_45_SCHEMA
+        and ledger_doc['status'] == 'SEALED_45_OF_45_POSITIVE_HELD_OUT_LEDGER_GATES_REMAIN_CLOSED'
+        and ledger_doc['package_id'] == 'PKG-P4-02'
+        and ledger_doc['held_out_batch_cases_count'] == 45
+        and ledger_doc['completed_valid_cases_count'] == 45
+        and ledger_doc['pilot_case_excluded_from_45_batch'] == 'VS-SEG-202'
+        and ledger_doc['quarantined_training_overlap_cases_excluded'] == ['VS-SEG-002', 'VS-SEG-003']
+        and ledger_doc['completing_45_of_45_ledger_auto_closes_gates'] is False
+        and ledger_doc['product_execution_admission'] is False
+        and ledger_doc['lesion_type_admission'] is False
+        and len(ledger_doc['cases']) == 45
+        and len({c['case_number'] for c in ledger_doc['cases']}) == 45
+        and ledger_doc['summary_45_cases']['completed_cases_count'] == 45
+        and ledger_doc['summary_45_cases']['source_grid_restore_verified_count'] == 45
+        and ledger_doc['summary_45_cases']['missed_reference_components_total'] == 0
+        and abs(ledger_doc['summary_45_cases']['dice']['mean'] - 0.9391182443138458) < 1e-12
+        and abs(ledger_doc['summary_45_cases']['dice']['median'] - 0.9436989498249708) < 1e-12
+        and abs(ledger_doc['summary_45_cases']['hd95_mm']['median'] - 0.8203125) < 1e-12,
+        '45/45 留出阳性账本完整封存：45/45 例恢复全部验证、0 漏检、Dice 中位数 0.9437、准入门全部保持关闭',
+    )
+
+
+def test_p5_readonly_audit_and_lesion_type_contracts() -> None:
+    print('\n[6. P5 逐病灶具体肿瘤类型识别（Lesion-Level Tumor Type）只读核查与绑定契约验证]')
+    report = audit_p5_lesion_type_readonly(_ROOT)
+    check(
+        report['schema'] == P5_READONLY_AUDIT_SCHEMA
+        and report['status'] == 'PASS_READONLY_AUDIT_LESION_TYPE_ADMISSION_GATED',
+        'audit_p5_lesion_type_readonly 完成全量只读核查并返回 PASS_READONLY_AUDIT_LESION_TYPE_ADMISSION_GATED',
+    )
+
+    sb = report['scope_boundaries_enforced']
+    check(
+        sb['new_downloads_executed'] is False
+        and sb['model_training_executed'] is False
+        and sb['real_model_inference_executed'] is False
+        and sb['lesion_type_admission_opened'] is False
+        and '类型待确认' in sb['ui_fallback_for_all_current_candidates'],
+        'P5 边界严格执行：无新下载、无训练、无未授权推理、病灶类型准入门保持关闭、界面回退显示类型待确认',
+    )
+
+    comps = {c['component_id']: c for c in report['local_candidate_components']}
+    check(
+        len(comps) == 4
+        and comps['kcl-bmeis-vs-seg-unet2d5-att-hard-t1']['lesion_type_admission'] is False
+        and comps['raidionics-mri-meningioma-onnx-v12']['lesion_type_admission'] is False
+        and comps['mlinslab-neurovfm-encoder-and-dx-mri']['lesion_type_admission'] is False
+        and comps['microsoft-biomedparse-v2']['lesion_type_admission'] is False,
+        '现有 4 个本地/研究组件的 lesion_type_admission 全部为 False（单目标分割器或检查级信号）',
+    )
+
+    # 验证 Raidionics 胶质瘤假阳性激活事实
+    raid_remind = comps['raidionics-mri-meningioma-onnx-v12']['exploratory_local_evidence']['remind_017_glioma_ood_case']
+    check(
+        raid_remind['reference_label'] == 'Glioma'
+        and raid_remind['predicted_foreground_voxels_on_glioma'] == 168
+        and abs(raid_remind['overlap_dice_with_glioma_seg'] - 0.5808695652173913) < 1e-12,
+        'Raidionics 脑膜瘤分割器在 ReMIND-017 胶质瘤上假阳性激活 168 体素（Dice 0.5809），证明专用分割器不能充当类型识别',
+    )
+
+    # 验证 NeuroVFM 检查级池化共激活与机制事实
+    nv = comps['mlinslab-neurovfm-encoder-and-dx-mri']
+    s002 = nv['empirical_study_level_coactivation_on_vs_cases']['VS-SEG-002']
+    s003 = nv['empirical_study_level_coactivation_on_vs_cases']['VS-SEG-003']
+    check(
+        s002['schwannoma'] > 0.99
+        and s002['meningioma'] > 0.83
+        and s003['schwannoma'] > 0.99
+        and s003['meningioma'] > 0.97
+        and nv['technical_mechanism_analysis']['has_patch_level_mlp_logits'] is True,
+        'NeuroVFM 检查级池化在 VS 病例上同时高分共激活 schwannoma 与 meningioma，证明未校准检查级分数不能直接作为病灶类型',
+    )
+
+    # 验证本地数据集与类别覆盖现状
+    dsets = report['local_datasets_and_class_coverage']
+    check(
+        dsets['vestibular_schwannoma_cet1']['held_out_test_cases_count'] == 46
+        and dsets['meningioma_cet1']['archive_total_cases'] == 500
+        and dsets['glioma_cet1']['cases_count'] == 1
+        and dsets['negative_tumor_free_cet1']['cases_count'] == 0,
+        '本地数据集覆盖：VS 46 例留出集、脑膜瘤 500 例归档（NIfTI）、胶质瘤仅 1 例（ReMIND-017）、健康阴性 0 例',
+    )
+
+    # 验证绑定契约与负向反例
+    binding_ver = report['result_identity_and_binding_verification']
+    check(
+        binding_ver['all_real_cards_rejected_for_lesion_type'] is True
+        and len(binding_ver['negative_controls_verified']) == 8
+        and all(nc['rejected'] is True for nc in binding_ver['negative_controls_verified']),
+        'qualify_lesion_type_prediction 严格执行 8 项负向反例（拒绝 study_signal、最高分、prompt、目标名，要求四重绑定）',
+    )
+
+    # 验证提出的后续可执行包
+    pkgs = {p['package_id']: p for p in report['next_verification_packages']}
+    check(
+        len(pkgs) == 3
+        and 'PKG-P4-04A' in pkgs
+        and 'PKG-P5-01A' in pkgs
+        and 'PKG-P5-02' in pkgs
+        and all(p['authorized_in_current_turn'] is False for p in pkgs.values())
+        and all(p['requires_user_authorization'] is True for p in pkgs.values()),
+        '明确定义 PKG-P4-04A（跨瘤种OOD证伪）、PKG-P5-01A（掩膜受限Token探针）与 PKG-P5-02（固定ROI多类头），且未经用户授权不得执行',
+    )
+
+
 class GoalP4VSSegAuditTests(unittest.TestCase):
     def test_01_p4_executable_audit_and_tamper_controls(self):
         test_p4_executable_audit_and_tamper_controls()
@@ -1044,6 +1254,12 @@ class GoalP4VSSegAuditTests(unittest.TestCase):
     def test_04_real_pkg_p4_00_vs_seg_203_ui_closed_loop(self):
         test_real_pkg_p4_00_vs_seg_203_ui_closed_loop()
 
+    def test_05_real_pkg_p4_01_vs_seg_240_and_ledger_45_audit(self):
+        test_real_pkg_p4_01_vs_seg_240_and_ledger_45_audit()
+
+    def test_06_p5_readonly_audit_and_lesion_type_contracts(self):
+        test_p5_readonly_audit_and_lesion_type_contracts()
+
 
 def main() -> int:
     _CHECKS.clear()
@@ -1051,8 +1267,10 @@ def main() -> int:
     test_default_provider_real_vs_seg_202_ui_closed_loop()
     test_supervisor_start_supersedes_active_job()
     test_real_pkg_p4_00_vs_seg_203_ui_closed_loop()
+    test_real_pkg_p4_01_vs_seg_240_and_ledger_45_audit()
+    test_p5_readonly_audit_and_lesion_type_contracts()
     total, passed = len(_CHECKS), sum(_CHECKS)
-    print(f'\nP4 准入核查与实际候选接线验收汇总：{passed}/{total} 项通过')
+    print(f'\nP4/P5 准入核查、45例留出账本与逐病灶类型识别只读方案验收汇总：{passed}/{total} 项通过')
     return 0 if passed == total else 1
 
 

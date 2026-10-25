@@ -97,7 +97,21 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：PKG-P4-00 单例真实模型预测持久化、正常界面闭环与两处收紧口径已通过独立审查（2026-10-25）
+### 当前执行状态：PKG-P4-01 VS-SEG-240 补跑成功、45/45 阳性留出账本封存及 P5 病灶类型只读核查已完成（2026-10-25）
+
+Feedback for review
+Commit: 本节与 `feat(p4,p5): complete PKG-P4-01 VS-SEG-240, seal 45/45 ledger and establish P5 lesion-type audit` 同提交（紧随 `551bac4`）。
+Scope completed: ① 按用户授权执行 `PKG-P4-01`（补跑 `VS-SEG-240` 单例，冻结 KCL VS-Seg T1 模型与预处理，CPU 单线程 `threads=1`、`timeout_seconds=900`、`16 GiB` 采样停止线、单次执行不重试）。真实前向成功完成（耗时 `366.85 s`，采样峰值 RSS `14,491,140,096` bytes = `13.49 GiB < 16 GiB`，无监护异常），输出恢复网格掩膜 `restored-candidate-mask-zyx.npy`（形状 `(120, 512, 512)`，`13,460` 阳性体素，文件 SHA-256 `5f748356bedafff0fa9611b6775763ba8542f53f0c8bc82396d2458217dbd90d`；对轴修正参考掩膜 `12,446` 体素，交集 `12,091`，Dice `0.9334517100285649`，HD95 `1.23046875 mm`，假阳性连通分量 0，漏检参考分量 0），生成受控候选产物 `VS-SEG-240_bound_candidate.npz`（`41,460` bytes，SHA-256 `ce900c6f62aece1030db878352b2e006078df748dd05deb5e358d7d0da30e8c0`，`candidate_origin='attested_vs_t1_worker'`，`type_status='unknown'`）及完整执行回执与指标。② 封存 45/45 留出测试阳性账本 `ledger_45_of_45.json`（严格限定 `VS-SEG-203..250` 中 45 例，排除隔离例 208、219、227 及重叠例 002/003、pilot 202）：45 例 Dice 均值 `0.939118`、中位数 `0.943699`（范围 `0.877464–0.975130`），HD95 均值 `0.911227 mm`、中位数 `0.8203125 mm`，来源网格还原率 45/45，全病例漏检连通分量 0，假阳性分量病例仅 1 例（`VS-SEG-217`）；单线程 CPU 耗时中位数 `276.995 s`，采样峰值 RSS 中位数 `14.79 GiB`。明确记录账本完成不自动开启准入门（`completing_45_of_45_ledger_auto_closes_gates=False`，`product_execution_admission=False`，`lesion_type_admission=False`）。③ 建立 P5 逐病灶类型识别只读核查模块 `p5_lesion_type_audit.py` 并产出 `p5_readonly_audit.json`：只读审查本地 4 种候选模型组件（KCL VS-Seg、Raidionics Meningioma v1.2 ONNX、NeuroVFM、BiomedParse v2），判定全数不满足病灶级多分类准入并拒绝（Raidionics 经验复现对胶质瘤 168 体素假阳性；NeuroVFM 未经 ROI 限制池化导致不同肿瘤类未校准得分同时高度激活且含 CC-BY-NC-SA 限制；BiomedParse 权重缺失）；盘点本地数据集缺口（缺少健康 ceT1 阴性对照，缺少胶质瘤/转移瘤 3D ceT1 验证数据）；实施并校验 8 项 `qualify_lesion_type_prediction` 绑定契约负向对照（非 lesion 图层、版本不一致、mask 哈希失配、序列绑定失配、全局研究池化分数直接冒充病灶等一律拒绝，无依据时回退显示“类型待确认”）；设计并提出 3 项有界后续验证包（`PKG-P4-04A` OOD 假阳性排查、`PKG-P5-01A` NeuroVFM 掩膜限制 token probe 探索、`PKG-P5-02` 开发者阶段固定 3D ROI 分类头方案，均标记当前未授权）。
+Files changed: .gitignore、vs_seg_t1_p4_audit.py、p5_lesion_type_audit.py、tests/test_goal_p4_vs_seg_audit.py、docs/AGENT_SYNC.md。
+Validation: `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p4_vs_seg_audit.py` 64/64 通过（含新增 test 05 真实 PKG-P4-01 产物与 45 例账本核验、test 06 P5 只读核查与 8 项契约负向对照；日志 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/p4_test_run.log`）；`/opt/miniconda3/envs/dicom_gui/bin/ruff check vs_seg_t1_p4_audit.py p5_lesion_type_audit.py tests/test_goal_p4_vs_seg_audit.py` 与 `git diff --check` 均 0 错误。全套 30 项源码、测试、核查脚本、回执与产物哈希已更新至 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json`。
+Known limits / failures: ① `PKG-P4-01` 单例授权已消耗完毕，磁盘上已拥有 `VS-SEG-203` 与 `VS-SEG-240` 两例可载入的真实模型 `.npz` 产物，但没有进一步模型推理授权；② 45/45 阳性留出账本虽已封存，但阴性对照（0/15）、非听神经瘤 OOD 鉴别（0/10）及病灶级肿瘤分类门仍未通过，`product_execution_admission` 与 `lesion_type_admission` 保持 `False`；③ 本地缺乏用于脑肿瘤多分类验证的 ceT1 数据（脑膜瘤仅有 GTV 归档、胶质瘤仅 1 例、转移瘤 0 例、阴性 0 例）；未授权下载、训练或新推理。
+Decision requested: 请用户裁定后续推进方案（选择一项授予具体运行或设计许可）：
+  - 方案 A（优先排查假阳性/OOD）：授权 `PKG-P4-04A`，用已有 VS-Seg 模型对本地已有 1 例胶质瘤（ReMIND-017）和 6 例脑膜瘤（BraTS-MEN-RT）进行只读推理与假阳性排查。
+  - 方案 B（轻量表征探索）：授权 `PKG-P5-01A`，在开发病例上评测 NeuroVFM 经掩膜限制池化后的 token 区分度，评估是否可免训练完成病灶分类。
+  - 方案 C（独立分类头方案）：推进 `PKG-P5-02` 开发者阶段固定 3D ROI 分类头的设计规范与受控训练准备，不要求最终用户训练。
+Next safe task: 等待用户对上述决策项的选择；在获得新授权前保持只读。
+
+### 历史：PKG-P4-00 单例真实模型预测持久化、正常界面闭环与两处收紧口径已通过独立审查（2026-10-25）
 
 Feedback for review
 Commit: 本节与 `feat(p4): execute PKG-P4-00 VS-SEG-203 real model candidate and UI loop` 同提交（紧随 `75ddc71`）。
