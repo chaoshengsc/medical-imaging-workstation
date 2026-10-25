@@ -38,9 +38,13 @@ from tumor_model_admission import (
 from vs_seg_t1_adapter import prepare_vs_t1_image
 from vs_seg_t1_p4_audit import (
     AUDIT_SCHEMA,
+    PKG_P4_00_REL_DIR,
+    SEALED_203_CANDIDATE_MASK_NPY_SHA256,
     P4AuditError,
     audit_vs_seg_p4_admission,
     load_nifti_zyx_uint8,
+    run_pkg_p4_00_vs_seg_203,
+    verify_pkg_p4_00_artifact,
 )
 from vs_seg_t1_supervisor import VSWorkerSupervisor
 from vs_seg_t1_worker import (
@@ -128,6 +132,7 @@ def test_p4_executable_audit_and_tamper_controls() -> dict:
 
     gates = report['admission_gates_and_gaps']
     on_disk = se['on_disk_candidate_mask_artifacts']
+    pkg00_ver = on_disk.get('pkg_p4_00_artifact_verification', {})
     check(
         gates['VS_SEG_CARD']['candidate_mask_admission']['admitted'] is True
         and gates['VS_SEG_CARD']['engineering_readiness_admission']['admitted'] is False
@@ -135,14 +140,112 @@ def test_p4_executable_audit_and_tamper_controls() -> dict:
         and gates['VS_SEG_CARD']['product_execution_admission']['admitted'] is False
         and gates['VS_SEG_CARD']['lesion_type_admission']['admitted'] is False
         and gates['BIOMEDPARSE_CARD']['candidate_mask_admission']['admitted'] is False
+        and gates['completing_45_of_45_ledger_auto_closes_gates'] is False
+        and all(
+            g.get('auto_closed_by_45_of_45_ledger') is False
+            for g in gates['remaining_gaps_for_vs_seg_t1']
+            if g['gate'] in ('cpu_budget', 'patient_validation')
+        )
+        and all(
+            pkg.get('auto_closes_admission_gates') is False
+            for pkg in report['bounded_verification_packages']
+            if pkg['package_id'] in ('PKG-P4-01', 'PKG-P4-02')
+        )
         and on_disk['persisted_historical_model_prediction_arrays_count'] == 0
         and on_disk['has_loadable_historical_model_candidate_mask'] is False
-        and on_disk['ui_candidate_entry_status'] == 'provider_identity_wired_awaiting_real_model_candidate_artifact'
+        and on_disk['persisted_model_candidate_npz_count'] == 1
+        and on_disk['has_loadable_real_model_candidate_mask'] is True
+        and on_disk['pkg_p4_00_status'] == 'verified_and_loadable'
+        and on_disk['ui_candidate_entry_status'] == 'ready_with_verified_pkg_p4_00_real_model_candidate_artifact'
         and on_disk['candidate_origin_semantics'] == 'self_declared_origin_tag_not_proof_of_model_execution'
+        and on_disk['digest_mismatch_policy'] == 'preserve_difference_and_stop_pass_judgment_never_modify_output'
+        and pkg00_ver.get('case') == 'VS-SEG-203'
+        and pkg00_ver.get('matches_sealed_20260924_candidate_mask_sha256') is True
+        and pkg00_ver.get('restored_candidate_mask_npy_sha256') == SEALED_203_CANDIDATE_MASK_NPY_SHA256
+        and pkg00_ver.get('candidate_voxels') == 8449
         and len(report['bounded_verification_packages']) == 6
         and report['bounded_verification_packages'][0]['package_id'] == 'PKG-P4-00',
-        'VS_SEG_CARD 通过待复核候选准入但保持执行/产品/瘤种门关闭，明确历史预测数组未落盘并附上 PKG-P4-00..PKG-P5-01 共 6 个有界包',
+        'VS_SEG_CARD 保持执行/产品/瘤种门关闭，明确 45/45 账本不自动关闭准入门，并核验 PKG-P4-00 真实模型候选产物与封存摘要一致',
     )
+
+    # 负向反例 0a：PKG-P4-00 严格限制单次执行（max_attempts=1），若目标目录已存在则立即拒绝重试
+    pkg00_existing_dir = _ROOT / 'Annotation_Projects' / PKG_P4_00_REL_DIR
+    try:
+        run_pkg_p4_00_vs_seg_203(pkg00_existing_dir, project_root=_ROOT)
+        retried_pkg00 = True
+    except P4AuditError as exc:
+        retried_pkg00 = 'max_attempts=1' not in str(exc)
+    check(not retried_pkg00, '负向反例：PKG-P4-00 严格单次执行（max_attempts=1），目标目录已存在时拒绝重复运行')
+
+    # 负向反例 0b（收紧口径 #1）：当新旧 mask 摘要不一致时，必须原样保留差异产物并停止通过判定，绝不修改输出去匹配旧摘要
+    with tempfile.TemporaryDirectory() as tmp:
+        mismatch_root = Path(tmp)
+        mismatch_out = mismatch_root / 'pkg00_mismatch_out'
+        fake_worker = mismatch_root / 'fake_mismatch_worker.py'
+        fake_worker.write_text(
+            f'import sys\n'
+            f'from pathlib import Path\n'
+            f'import numpy as np\n'
+            f'sys.path.insert(0, {repr(str(_ROOT))})\n'
+            f'from vs_seg_t1_worker import load_staged_worker_input, write_worker_candidate\n'
+            f'job_dir = Path(sys.argv[sys.argv.index("--job-dir") + 1])\n'
+            f'request, image = load_staged_worker_input(job_dir)\n'
+            f'mask_xyz = np.zeros(tuple(int(v) for v in image.shape[1:]), dtype=np.uint8)\n'
+            f'mask_xyz[10:15, 10:15, 5:8] = 1\n'
+            f'write_worker_candidate(job_dir, request, mask_xyz)\n',
+            encoding='utf-8',
+        )
+        orig_sup_init = VSWorkerSupervisor.__init__
+
+        def _patched_sup_init(self, *, python_executable, kcl_source, weights_path, max_rss_bytes, **kwargs):
+            kwargs['worker_script'] = fake_worker
+            orig_sup_init(
+                self,
+                python_executable=sys.executable,
+                kcl_source=kcl_source,
+                weights_path=weights_path,
+                max_rss_bytes=max_rss_bytes,
+                **kwargs,
+            )
+
+        with patch.object(VSWorkerSupervisor, '__init__', _patched_sup_init):
+            try:
+                run_pkg_p4_00_vs_seg_203(mismatch_out, project_root=_ROOT, python_executable=sys.executable)
+                mismatch_stopped = False
+            except P4AuditError as exc:
+                mismatch_stopped = 'candidate_mask_sha256 mismatch' in str(exc)
+
+        preserved_npy = mismatch_out / 'restored-candidate-mask-zyx.npy'
+        preserved_run = json.loads((mismatch_out / 'run.json').read_text(encoding='utf-8'))
+        preserved_arr = np.load(preserved_npy, allow_pickle=False)
+        fake_ann = mismatch_root / 'Annotation_Projects'
+        (fake_ann / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_203').mkdir(parents=True)
+        for fname in ('run.json', 'metrics.json'):
+            shutil.copy2(
+                _ROOT / 'Annotation_Projects' / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_203' / fname,
+                fake_ann / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_203' / fname,
+            )
+        shutil.copytree(mismatch_out, fake_ann / PKG_P4_00_REL_DIR)
+        try:
+            verify_pkg_p4_00_artifact(fake_ann, verify_live_dicom_load=False)
+            verify_rejected_mismatch = False
+        except P4AuditError as exc:
+            verify_rejected_mismatch = 'candidate_mask_sha256 mismatch' in str(exc)
+
+        check(
+            mismatch_stopped
+            and verify_rejected_mismatch
+            and preserved_npy.is_file()
+            and int(np.count_nonzero(preserved_arr)) == 75
+            and preserved_run['status'] == 'stopped_digest_mismatch'
+            and preserved_run['failure_code'] == 'candidate_mask_sha256_mismatch'
+            and preserved_run['digest_mismatch_action'] == 'preserved_difference_and_stopped_pass_judgment'
+            and preserved_run['matches_sealed_20260924_candidate_mask_sha256'] is False
+            and preserved_run['actual_candidate_mask_npy_sha256'] != SEALED_203_CANDIDATE_MASK_NPY_SHA256
+            and preserved_run['reference_read_after_verified_success'] is False
+            and not (mismatch_out / 'VS-SEG-203_bound_candidate.npz').exists(),
+            '收紧口径 #1：新旧 mask 摘要不一致时保留差异 .npy 与 stopped_digest_mismatch 回执、不生成通过 .npz 并立即停止通过判定',
+        )
 
     # 负向反例 1：篡改 manifest 的 author_split_sha256 时，lookup_confirmed_vs_t1_sequence_evidence 拒绝返回证据
     s202 = read_series_directory(
@@ -497,6 +600,7 @@ def test_default_provider_real_vs_seg_202_ui_closed_loop() -> None:
             refined_snapshot = viewer.volume_mask.copy()
             check(viewer.save_project(), 'VS-SEG-202 保存 .miwproj 工程成功')
             viewer.close()
+            viewer._project_settings.sync()
             QApplication.processEvents()
 
             # 普通启动自动恢复会话
@@ -594,6 +698,339 @@ def test_supervisor_start_supersedes_active_job() -> None:
             sup.shutdown(wait=True)
 
 
+def test_real_pkg_p4_00_vs_seg_203_ui_closed_loop() -> None:
+    print('\n[4. 真实模型预测产物 VS-SEG-203 (PKG-P4-00) 正常界面载入 → 复核 → 采用 → 精修 → 3D → 保存重开闭环]')
+    import csv
+    import io
+    import zipfile
+
+    QApplication.instance() or QApplication(sys.argv[:1])
+    dicom_203 = _ROOT / 'Annotation_Projects' / 'vs-seg-test-20260923' / 'rtutils-dicom' / 'case_203' / 't1'
+    ref_203 = (
+        _ROOT / 'Annotation_Projects' / 'vs-seg-test-20260923'
+        / 'rtutils-reference-masks-axis-corrected' / 'case_203'
+        / 'VS-SEG-203_T1_reference_rtutils_axis_corrected.nii.gz'
+    )
+    pkg00_dir = _ROOT / 'Annotation_Projects' / PKG_P4_00_REL_DIR
+    real_npz_path = pkg00_dir / 'VS-SEG-203_bound_candidate.npz'
+    real_npy_path = pkg00_dir / 'restored-candidate-mask-zyx.npy'
+    real_run_path = pkg00_dir / 'run.json'
+    real_metrics_path = pkg00_dir / 'metrics.json'
+
+    check(
+        real_npz_path.is_file()
+        and real_npy_path.is_file()
+        and real_run_path.is_file()
+        and real_metrics_path.is_file(),
+        'PKG-P4-00 VS-SEG-203 真实模型候选 .npz、还原 .npy、run.json 与 metrics.json 均已持久化在磁盘',
+    )
+
+    series_203 = read_series_directory(str(dicom_203)).series[0]
+    id_203 = default_vs_t1_candidate_identity_provider(series_203)
+    assert id_203 is not None
+    card_203, req_203 = id_203
+    prep_203 = prepare_vs_t1_image(req_203, series_203)
+    qualified_npz_203 = load_bound_candidate_npz(
+        real_npz_path, card_203, series_203, request=req_203, prepared=prep_203
+    )
+    ref_mask_zyx = load_nifti_zyx_uint8(ref_203)
+    real_pred_zyx = np.load(real_npy_path, allow_pickle=False)
+    run_doc = json.loads(real_run_path.read_text(encoding='utf-8'))
+    pred_voxels = int(np.count_nonzero(real_pred_zyx))
+    ref_voxels = int(np.count_nonzero(ref_mask_zyx))
+    inter_voxels = int(np.count_nonzero((real_pred_zyx > 0) & (ref_mask_zyx > 0)))
+
+    check(
+        pred_voxels == 8449
+        and ref_voxels == 8436
+        and inter_voxels == 8189
+        and not np.array_equal(real_pred_zyx, ref_mask_zyx)
+        and np.array_equal(qualified_npz_203.mask_zyx, real_pred_zyx)
+        and qualified_npz_203.candidate_origin == 'attested_vs_t1_worker'
+        and run_doc['actual_candidate_mask_npy_sha256'] == SEALED_203_CANDIDATE_MASK_NPY_SHA256
+        and run_doc['matches_sealed_20260924_candidate_mask_sha256'] is True,
+        'VS-SEG-203 真实模型预测掩膜（8449 体素）与参考 RTSTRUCT（8436 体素，交集 8189）严格区分且与 2026-09-24 封存哈希逐位一致',
+    )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        work_root = Path(tmp)
+        ini_path = work_root / 'settings.ini'
+        project_dir = work_root / 'projects'
+        export_dir = work_root / 'exports'
+        project_dir.mkdir(parents=True, exist_ok=True)
+        export_dir.mkdir(parents=True, exist_ok=True)
+
+        with patch.dict(os.environ, {'MUI_PROJECT_SETTINGS_INI': str(ini_path)}):
+            viewer = MedicalViewer(
+                data_dir=str(dicom_203),
+                project_dir=str(project_dir),
+                autosave=False,
+                restore_recent=False,
+            )
+            viewer._project_settings.setValue('directory', str(project_dir))
+            viewer._project_settings.sync()
+            viewer.export_dir = str(export_dir)
+            viewer.show()
+            QApplication.processEvents()
+
+            check(
+                viewer.candidate_identity_provider is default_vs_t1_candidate_identity_provider,
+                'VS-SEG-203: MedicalViewer 使用默认产品 provider（无任何测试桩）',
+            )
+
+            # 1) 从正常界面点击“载入候选分割结果 (.npz)”载入 PKG-P4-00 真实模型产物
+            with patch('annotation_lab.QFileDialog.getOpenFileName', return_value=(str(real_npz_path), '')):
+                viewer.btn_load_candidate.click()
+                QApplication.processEvents()
+
+            doc = viewer.study_document
+            sid = viewer.active_series_uid
+            record = doc.series[sid]
+            cand_version = viewer._last_candidate_version
+            check(
+                isinstance(cand_version, str)
+                and cand_version.startswith('ai-')
+                and cand_version in record.layers
+                and viewer._display_layer_id == cand_version
+                and record.layers[cand_version].readonly is True
+                and np.array_equal(record.layers[cand_version].mask, real_pred_zyx)
+                and int(np.count_nonzero(record.layers[cand_version].mask)) == 8449
+                and not record.working_mask.any()
+                and viewer.btn_adopt_ai.isEnabled()
+                and ('类型未知' in viewer.cb_layers.currentText() or 'type unknown' in viewer.cb_layers.currentText()),
+                'VS-SEG-203: 正常界面载入 PKG-P4-00 真实模型 .npz 进入只读复核图层（8449 体素、工作层未自动修改、类型未知）',
+            )
+
+            # 2) 显式采用 -> Undo 撤回采用 -> 再次采用
+            viewer.btn_adopt_ai.click()
+            QApplication.processEvents()
+            check(
+                viewer._display_layer_id is None
+                and record.active_layer_id == 'working-manual'
+                and np.array_equal(viewer.volume_mask, real_pred_zyx)
+                and int(np.count_nonzero(viewer.volume_mask)) == 8449,
+                'VS-SEG-203: 点击采用后 working-manual 获得真实模型预测的 8449 体素',
+            )
+            viewer._undo_mask_edit()
+            QApplication.processEvents()
+            check(
+                not viewer.volume_mask.any()
+                and int(np.count_nonzero(record.layers[cand_version].mask)) == 8449,
+                'VS-SEG-203: 采用操作可经 Undo 完整撤回至空工作层，只读真实候选层保持 8449 体素',
+            )
+            viewer.cb_layers.setCurrentIndex(viewer.cb_layers.findData(cand_version))
+            QApplication.processEvents()
+            viewer.btn_adopt_ai.click()
+            QApplication.processEvents()
+            check(
+                int(np.count_nonzero(viewer.volume_mask)) == 8449,
+                'VS-SEG-203: 重新选择候选层并再次点击采用恢复 8449 体素',
+            )
+
+            # 3) 在真实病灶中心切片上做 1 体素画笔添加 (+1 -> 8450) 与 1 体素橡皮擦除 (-1 -> 8449)
+            occupied_z = np.flatnonzero(np.any(viewer.volume_mask, axis=(1, 2)))
+            z_target = int(occupied_z[len(occupied_z) // 2])
+            ys, xs = np.nonzero(viewer.volume_mask[z_target])
+            cy, cx = int(ys[len(ys) // 2]), int(xs[len(xs) // 2])
+
+            for vid in (1, 2, 3):
+                viewer.views[vid]['view'].brush_radius = 0
+            add_y, add_x = 12, 12
+            assert viewer.volume_mask[z_target, add_y, add_x] == 0
+            viewer.current_3d_pos = [z_target, add_y, add_x]
+            viewer.update_display()
+            QApplication.processEvents()
+            viewer.change_active_tool(TOOL_SEG_BRUSH)
+            mapping_v1 = viewer.views[1].get('patient_plane')
+            if mapping_v1 is not None:
+                sx, sy, _ = mapping_v1.voxel_to_scene((z_target, add_y, add_x))
+                pt_add = (sx + 0.5, sy + 0.5)
+            else:
+                pt_add = (float(add_x) + 0.5, float(add_y) + 0.5)
+            viewer._capture_edit_context(1)
+            viewer.handle_seg_paint(1, [pt_add], False)
+            check(
+                int(np.count_nonzero(viewer.volume_mask)) == 8450
+                and int(viewer.volume_mask[z_target, add_y, add_x]) == 1,
+                'VS-SEG-203: 真实模型采用结果上画笔单体素精修 (+1 -> 8450) 成功',
+            )
+
+            viewer.current_3d_pos = [z_target, cy, cx]
+            viewer.update_display()
+            QApplication.processEvents()
+            viewer.change_active_tool(TOOL_SEG_ERASE)
+            mapping_v1 = viewer.views[1].get('patient_plane')
+            if mapping_v1 is not None:
+                ex, ey, _ = mapping_v1.voxel_to_scene((z_target, cy, cx))
+                pt_erase = (ex + 0.5, ey + 0.5)
+            else:
+                pt_erase = (float(cx) + 0.5, float(cy) + 0.5)
+            viewer._capture_edit_context(1)
+            viewer.handle_seg_paint(1, [pt_erase], True)
+            check(
+                int(np.count_nonzero(viewer.volume_mask)) == 8449
+                and int(viewer.volume_mask[z_target, cy, cx]) == 0
+                and np.array_equal(record.layers[cand_version].mask, real_pred_zyx),
+                'VS-SEG-203: 真实模型采用结果上橡皮单体素擦除 (-1 -> 8449) 成功且只读候选层完好无损',
+            )
+
+            # 4) 真实 3D 重建、鼠标旋转交互与 STL 导出
+            dialog_stats = {'opened': False, 'rotated': False, 'stl_exported': False}
+
+            def _drive_3d_203():
+                dlg = next(
+                    (w for w in QApplication.topLevelWidgets()
+                     if isinstance(w, QDialog) and w.isVisible() and w.windowTitle().startswith('3D ·')),
+                    None,
+                )
+                if dlg is None:
+                    return
+                dialog_stats['opened'] = True
+                mv = dlg.findChild(MeshView)
+                if mv is not None:
+                    p0, p1 = QPointF(180.0, 180.0), QPointF(240.0, 140.0)
+                    mv.mousePressEvent(QMouseEvent(
+                        QMouseEvent.Type.MouseButtonPress, p0, mv.mapToGlobal(QPoint(180, 180)),
+                        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                    ))
+                    mv.mouseMoveEvent(QMouseEvent(
+                        QMouseEvent.Type.MouseMove, p1, mv.mapToGlobal(QPoint(240, 140)),
+                        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                    ))
+                    mv.mouseReleaseEvent(QMouseEvent(
+                        QMouseEvent.Type.MouseButtonRelease, p1, mv.mapToGlobal(QPoint(240, 140)),
+                        Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                    ))
+                    dialog_stats['rotated'] = (mv.azimuth != 30.0)
+                for btn in dlg.findChildren(QPushButton):
+                    if btn.text() in ('Export STL', '导出 STL'):
+                        btn.click()
+                        dialog_stats['stl_exported'] = True
+                        break
+                dlg.accept()
+
+            with patch.object(QMessageBox, 'information', return_value=QMessageBox.Ok):
+                QTimer.singleShot(50, _drive_3d_203)
+                viewer.show_mesh3d()
+            stl_files = list(export_dir.glob('*.stl'))
+            check(
+                dialog_stats['opened']
+                and dialog_stats['rotated']
+                and dialog_stats['stl_exported']
+                and len(stl_files) >= 1,
+                'VS-SEG-203: 真实模型精修结果完成 3D 表面重建、鼠标旋转交互与 STL 导出',
+            )
+
+            # 5) 导出工作层 .npz 并保存 .miwproj 工程包
+            working_npz_path = export_dir / 'VS-SEG-203_working_lesion.npz'
+            with patch.object(QMessageBox, 'information', return_value=QMessageBox.Ok):
+                exported_ok = viewer.export_working_mask(str(working_npz_path))
+            check(exported_ok and working_npz_path.is_file(), 'VS-SEG-203: 导出精修后工作层独立 .npz 成功')
+
+            refined_snapshot = viewer.volume_mask.copy()
+            check(viewer.save_project(), 'VS-SEG-203: 保存 .miwproj 工程包成功')
+            project_path = Path(doc.project_path)
+            with zipfile.ZipFile(project_path) as zf:
+                summary_rows = list(csv.DictReader(io.StringIO(zf.read('summary.csv').decode('utf-8'))))
+            lesion_rows = [r for r in summary_rows if r['layer_id'] in (cand_version, 'working-manual')]
+            check(
+                len(lesion_rows) == 2
+                and all(r['type_status'] == 'unknown' and r['type_prediction'] == '' for r in lesion_rows),
+                'VS-SEG-203: .miwproj summary.csv 中只读候选与工作层的 type_status 均为 unknown、无伪造瘤种',
+            )
+            viewer.close()
+            viewer._project_settings.sync()
+            QApplication.processEvents()
+
+            # 6a) 跨进程直接执行正式入口 `python main.py` 验证恢复真实模型候选层、精修工作层与 Undo
+            import subprocess
+            site_dir = work_root / 'site_hook'
+            site_dir.mkdir(parents=True, exist_ok=True)
+            (site_dir / 'sitecustomize.py').write_text(
+                'import json, numpy as np\n'
+                'from PySide6.QtWidgets import QApplication, QMessageBox\n'
+                'QMessageBox.warning = staticmethod(lambda *a, **k: QMessageBox.Ok)\n'
+                'QMessageBox.information = staticmethod(lambda *a, **k: QMessageBox.Ok)\n'
+                'QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.No)\n'
+                'def _inspect_and_exit(app=None):\n'
+                '    inst = QApplication.instance()\n'
+                '    inst.processEvents()\n'
+                '    v = [w for w in inst.topLevelWidgets() if type(w).__name__ == "MedicalViewer"][0]\n'
+                '    doc = v.study_document\n'
+                '    rec = doc.series[v.active_series_uid]\n'
+                f'    cand_layer = rec.layers[{repr(cand_version)}]\n'
+                '    out = {\n'
+                '        "cand_readonly": bool(cand_layer.readonly),\n'
+                '        "cand_voxels": int(np.count_nonzero(cand_layer.mask)),\n'
+                '        "cand_type_status": cand_layer.provenance.get("type_status"),\n'
+                '        "working_voxels_before_undo": int(np.count_nonzero(v.volume_mask)),\n'
+                '        "history_len": len(doc.history),\n'
+                '    }\n'
+                '    v._autosave_enabled = False\n'
+                '    v.close()\n'
+                '    inst.processEvents()\n'
+                '    print("MAIN_PY_RESTORE:" + json.dumps(out), flush=True)\n'
+                '    return 0\n'
+                'QApplication.exec = _inspect_and_exit\n',
+                encoding='utf-8',
+            )
+            sub_env = os.environ.copy()
+            sub_env['QT_QPA_PLATFORM'] = 'offscreen'
+            sub_env['MUI_PROJECT_SETTINGS_INI'] = str(ini_path)
+            sub_env['PYTHONPATH'] = f'{site_dir}{os.pathsep}{_ROOT}'
+            proc = subprocess.run(
+                [sys.executable, str(_ROOT / 'main.py')],
+                cwd=str(_ROOT),
+                env=sub_env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            assert proc.returncode == 0, (
+                f'main.py exited with {proc.returncode}:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}'
+            )
+            marker_line = next(
+                line for line in proc.stdout.splitlines() if line.startswith('MAIN_PY_RESTORE:')
+            )
+            main_py_info = json.loads(marker_line.split('MAIN_PY_RESTORE:', 1)[1])
+            check(
+                main_py_info['cand_readonly'] is True
+                and main_py_info['cand_voxels'] == 8449
+                and main_py_info['cand_type_status'] == 'unknown'
+                and main_py_info['working_voxels_before_undo'] == 8449
+                and main_py_info['history_len'] == 3,
+                'VS-SEG-203: 跨进程直接执行正式入口 `python main.py` 完整恢复真实模型候选层（8449 体素）、精修工作层与 3 步历史',
+            )
+
+            # 6b) 进程内普通启动自动恢复会话并逐步 Undo
+            reopened = MedicalViewer(project_dir=str(project_dir), autosave=False, restore_recent=True)
+            reopened.show()
+            QApplication.processEvents()
+            r_doc = reopened.study_document
+            r_rec = r_doc.series[reopened.active_series_uid]
+            check(
+                cand_version in r_rec.layers
+                and r_rec.layers[cand_version].readonly is True
+                and np.array_equal(r_rec.layers[cand_version].mask, real_pred_zyx)
+                and np.array_equal(reopened.volume_mask, refined_snapshot)
+                and len(r_doc.history) == 3,
+                f'VS-SEG-203: 普通启动重开完整恢复 {cand_version} 真实模型只读候选（8449 体素）、精修工作层与 3 步 Undo 历史',
+            )
+            reopened._undo_mask_edit()
+            check(int(np.count_nonzero(reopened.volume_mask)) == 8450, 'VS-SEG-203: 重开后第 1 次 Undo 回退橡皮擦除 (-> 8450)')
+            reopened._undo_mask_edit()
+            check(int(np.count_nonzero(reopened.volume_mask)) == 8449, 'VS-SEG-203: 重开后第 2 次 Undo 回退画笔添加 (-> 8449)')
+            reopened._undo_mask_edit()
+            check(
+                not reopened.volume_mask.any()
+                and np.array_equal(r_rec.layers[cand_version].mask, real_pred_zyx),
+                f'VS-SEG-203: 重开后第 3 次 Undo 回退采用操作，工作层归零且 {cand_version} 真实模型候选层完好',
+            )
+            reopened.close()
+            QApplication.processEvents()
+
+
 class GoalP4VSSegAuditTests(unittest.TestCase):
     def test_01_p4_executable_audit_and_tamper_controls(self):
         test_p4_executable_audit_and_tamper_controls()
@@ -604,12 +1041,16 @@ class GoalP4VSSegAuditTests(unittest.TestCase):
     def test_03_supervisor_start_supersedes_active_job(self):
         test_supervisor_start_supersedes_active_job()
 
+    def test_04_real_pkg_p4_00_vs_seg_203_ui_closed_loop(self):
+        test_real_pkg_p4_00_vs_seg_203_ui_closed_loop()
+
 
 def main() -> int:
     _CHECKS.clear()
     test_p4_executable_audit_and_tamper_controls()
     test_default_provider_real_vs_seg_202_ui_closed_loop()
     test_supervisor_start_supersedes_active_job()
+    test_real_pkg_p4_00_vs_seg_203_ui_closed_loop()
     total, passed = len(_CHECKS), sum(_CHECKS)
     print(f'\nP4 准入核查与实际候选接线验收汇总：{passed}/{total} 项通过')
     return 0 if passed == total else 1

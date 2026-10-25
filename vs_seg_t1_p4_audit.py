@@ -55,9 +55,20 @@ from vs_seg_t1_adapter import (
     prepare_vs_t1_image,
     restore_vs_t1_mask,
 )
-from vs_seg_t1_worker import verify_kcl_assets
+from vs_seg_t1_supervisor import VSWorkerSupervisor
+from vs_seg_t1_worker import (
+    attested_candidate_record,
+    load_bound_candidate_npz,
+    save_bound_candidate_npz,
+    stage_vs_t1_worker_job,
+    verify_kcl_assets,
+    verify_worker_candidate,
+)
 
 AUDIT_SCHEMA = 'mui-p4-vs-seg-t1-admission-audit-v1'
+PKG_P4_00_SCHEMA = 'mui-p4-pkg00-vs-seg-203-reconstruction-v1'
+PKG_P4_00_REL_DIR = Path('goal-20261024') / 'P4-vs-seg-pkg00-203'
+SEALED_203_CANDIDATE_MASK_NPY_SHA256 = '88d2355d7d616675991e20cab536b4ef6671b6e67a409c472ec7dc9862b1a5dd'
 FULL_GRID_CORNER_MAX_ERROR_MM = 0.001
 
 
@@ -94,8 +105,8 @@ def _project_source_mask_to_model_xyz(mask_zyx: np.ndarray, prepared: VST1Prepar
     return np.ascontiguousarray(model, dtype=np.uint8)
 
 
-def load_nifti_zyx_uint8(nifti_gz_path: Path) -> np.ndarray:
-    """Read an uncompressed/gzipped 3D uint8 NIfTI-1 mask into zyx order without nibabel."""
+def load_nifti_zyx_uint8_and_lps_affine(nifti_gz_path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read an uncompressed/gzipped 3D uint8 NIfTI-1 mask into zyx order plus its 4x4 LPS affine."""
     import gzip
 
     raw = gzip.decompress(nifti_gz_path.read_bytes()) if nifti_gz_path.suffix == '.gz' else nifti_gz_path.read_bytes()
@@ -111,16 +122,32 @@ def load_nifti_zyx_uint8(nifti_gz_path: Path) -> np.ndarray:
     datatype = int.from_bytes(raw[70:72], 'little')
     bitpix = int.from_bytes(raw[72:74], 'little')
     vox_offset = int(np.frombuffer(raw[108:112], dtype='<f4')[0])
+    sform_code = int.from_bytes(raw[254:256], 'little', signed=True)
     if ndim < 3 or datatype != 2 or bitpix != 8:
         raise P4AuditError(
             f'Expected 3D uint8 NIfTI mask in {nifti_gz_path}, got ndim={ndim} datatype={datatype} bitpix={bitpix}'
         )
+    if sform_code <= 0:
+        raise P4AuditError(f'Expected positive sform_code in {nifti_gz_path}, got {sform_code}')
+    sform_ras = np.eye(4, dtype=np.float64)
+    sform_ras[0] = np.frombuffer(raw[280:296], dtype='<f4')
+    sform_ras[1] = np.frombuffer(raw[296:312], dtype='<f4')
+    sform_ras[2] = np.frombuffer(raw[312:328], dtype='<f4')
+    affine_lps = np.diag([-1.0, -1.0, 1.0, 1.0]) @ sform_ras
+
     expected_voxels = nx * ny * nz
     payload = raw[vox_offset:vox_offset + expected_voxels]
     if len(payload) != expected_voxels:
         raise P4AuditError(f'Truncated NIfTI payload in {nifti_gz_path}')
     arr_xyz = np.frombuffer(payload, dtype=np.uint8).reshape((nx, ny, nz), order='F')
-    return np.ascontiguousarray(np.transpose(arr_xyz, (2, 1, 0)), dtype=np.uint8)
+    mask_zyx = np.ascontiguousarray(np.transpose(arr_xyz, (2, 1, 0)), dtype=np.uint8)
+    return mask_zyx, affine_lps
+
+
+def load_nifti_zyx_uint8(nifti_gz_path: Path) -> np.ndarray:
+    """Read an uncompressed/gzipped 3D uint8 NIfTI-1 mask into zyx order without nibabel."""
+    mask_zyx, _ = load_nifti_zyx_uint8_and_lps_affine(nifti_gz_path)
+    return mask_zyx
 
 
 def _summary_stats(values: list[float]) -> dict:
@@ -422,7 +449,173 @@ def _audit_assets_and_spatial_roundtrip(
     }
 
 
-def _audit_sealed_evaluation_ledgers(annotation_root: Path) -> dict:
+def verify_pkg_p4_00_artifact(
+    annotation_root: Path,
+    *,
+    verify_live_dicom_load: bool = True,
+) -> dict:
+    """Verify the persisted PKG-P4-00 VS-SEG-203 reconstruction receipt and bound .npz artifact.
+
+    Enforces Tightening #1: if a reconstructed mask digest disagrees with the
+    sealed 2026-09-24 receipt (88d2355d7d616675991e20cab536b4ef6671b6e67a409c472ec7dc9862b1a5dd),
+    the discrepancy must be preserved on disk and the pass determination must
+    immediately stop (raise P4AuditError) without altering the output.
+    """
+    pkg00_dir = annotation_root / PKG_P4_00_REL_DIR
+    run_path = pkg00_dir / 'run.json'
+    if not pkg00_dir.is_dir() or not run_path.is_file():
+        return {
+            'persisted_model_candidate_npz_count': 0,
+            'persisted_historical_model_prediction_arrays_count': 0,
+            'has_loadable_historical_model_candidate_mask': False,
+            'has_loadable_real_model_candidate_mask': False,
+            'pkg_p4_00_status': 'not_executed',
+            'ui_candidate_entry_status': 'provider_identity_wired_awaiting_real_model_candidate_artifact',
+            'candidate_origin_semantics': 'self_declared_origin_tag_not_proof_of_model_execution',
+            'digest_mismatch_policy': 'preserve_difference_and_stop_pass_judgment_never_modify_output',
+            'reconstruction_request_package_id': 'PKG-P4-00',
+            'explanation': (
+                'Per privacy/storage rules during the 2026-09-24/25 batches, only the 95 JSON '
+                'receipts (including per-case candidate_mask_sha256) were copied into '
+                'Annotation_Projects; temporary /private/tmp restored-candidate-mask-zyx.npy arrays '
+                'were not persisted. Having metrics.json/run.json does not equal having a loadable '
+                'candidate mask, and reference annotations or synthetic fixtures must never be '
+                'substituted for real model outputs. Connecting default_vs_t1_candidate_identity_provider '
+                'only establishes verified sequence/model identity selection; true user-level candidate '
+                'loading availability requires reconstructing and persisting a real model-produced .npz '
+                'artifact under bounded package PKG-P4-00. Note also that candidate_origin is a '
+                'self-declared origin statement in the .npz schema, not cryptographic proof that a '
+                'model forward pass actually executed.'
+            ),
+        }
+
+    sealed_run_path = (
+        annotation_root / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_203' / 'run.json'
+    )
+    sealed_metrics_path = (
+        annotation_root / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_203' / 'metrics.json'
+    )
+    if not sealed_run_path.is_file() or not sealed_metrics_path.is_file():
+        raise P4AuditError('Missing sealed 2026-09-24 case_203 receipts required to audit PKG-P4-00')
+    sealed_run = json.loads(sealed_run_path.read_text(encoding='utf-8'))
+    sealed_metrics = json.loads(sealed_metrics_path.read_text(encoding='utf-8'))
+    expected_npy_sha = sealed_run.get('candidate_mask_sha256')
+    if expected_npy_sha != SEALED_203_CANDIDATE_MASK_NPY_SHA256:
+        raise P4AuditError('Sealed case_203 candidate_mask_sha256 does not match pinned constant')
+
+    run_doc = json.loads(run_path.read_text(encoding='utf-8'))
+    if run_doc.get('schema') != PKG_P4_00_SCHEMA or run_doc.get('case') != 'VS-SEG-203':
+        raise P4AuditError('Invalid PKG-P4-00 run.json schema or case identifier')
+    if (run_doc.get('max_attempts') != 1
+            or run_doc.get('attempt_count') != 1
+            or run_doc.get('no_retry') is not True
+            or run_doc.get('reference_read_before_inference') is not False
+            or run_doc.get('device') != 'cpu'
+            or run_doc.get('threads') != 1):
+        raise P4AuditError('PKG-P4-00 run.json violates single-attempt CPU or reference-isolation contract')
+
+    restored_npy_path = pkg00_dir / 'restored-candidate-mask-zyx.npy'
+    if not restored_npy_path.is_file():
+        raise P4AuditError(f'Missing PKG-P4-00 restored mask array: {restored_npy_path}')
+    actual_npy_sha = _sha256_file(restored_npy_path)
+    if (run_doc.get('status') == 'stopped_digest_mismatch'
+            or run_doc.get('matches_sealed_20260924_candidate_mask_sha256') is not True
+            or run_doc.get('actual_candidate_mask_npy_sha256') != expected_npy_sha
+            or actual_npy_sha != expected_npy_sha):
+        raise P4AuditError(
+            f'PKG-P4-00 candidate_mask_sha256 mismatch against sealed 2026-09-24 receipt '
+            f'(expected {expected_npy_sha}, got {actual_npy_sha}); difference preserved, pass judgment stopped'
+        )
+
+    metrics_path = pkg00_dir / 'metrics.json'
+    npz_path = pkg00_dir / 'VS-SEG-203_bound_candidate.npz'
+    if not metrics_path.is_file() or not npz_path.is_file():
+        raise P4AuditError('PKG-P4-00 missing metrics.json or VS-SEG-203_bound_candidate.npz')
+    metrics_doc = json.loads(metrics_path.read_text(encoding='utf-8'))
+    if metrics_doc != sealed_metrics or run_doc.get('efficacy_metrics') != sealed_metrics:
+        raise P4AuditError('PKG-P4-00 metrics.json does not match sealed 2026-09-24 case_203 metrics')
+    actual_npz_sha = _sha256_file(npz_path)
+    if (run_doc.get('bound_candidate_npz_sha256') != actual_npz_sha
+            or run_doc.get('status') != 'succeeded_artifact_verified'
+            or run_doc.get('type_status') != 'unknown'
+            or run_doc.get('type_scope') != 'no-prediction'
+            or run_doc.get('type_prediction') != 'none'
+            or run_doc.get('product_execution_admission') is not False
+            or run_doc.get('lesion_type_admission') is not False):
+        raise P4AuditError('PKG-P4-00 run.json metadata or admission boundary check failed')
+
+    restored_arr = np.load(restored_npy_path, allow_pickle=False)
+    if (restored_arr.dtype != np.uint8
+            or tuple(restored_arr.shape) != tuple(sealed_run['source_shape_zyx'])
+            or int(np.count_nonzero(restored_arr)) != int(sealed_run['candidate_voxels'])):
+        raise P4AuditError('PKG-P4-00 restored-candidate-mask-zyx.npy shape/dtype/voxel count mismatch')
+
+    raw_c_sha = hashlib.sha256(np.ascontiguousarray(restored_arr, dtype=np.uint8).tobytes(order='C')).hexdigest()
+    if run_doc.get('actual_candidate_mask_raw_c_sha256') != raw_c_sha:
+        raise P4AuditError('PKG-P4-00 raw C-order mask SHA-256 mismatch in run.json')
+
+    if verify_live_dicom_load:
+        dicom_203 = annotation_root / 'vs-seg-test-20260923' / 'rtutils-dicom' / 'case_203' / 't1'
+        series_203 = read_series_directory(str(dicom_203)).series[0]
+        identity = default_vs_t1_candidate_identity_provider(series_203, manifest_root=annotation_root)
+        if identity is None:
+            raise P4AuditError('Default provider failed to resolve VS-SEG-203 during PKG-P4-00 audit')
+        card, req = identity
+        prepared = prepare_vs_t1_image(req, series_203)
+        loaded_bound = load_bound_candidate_npz(
+            npz_path, card, series_203, request=req, prepared=prepared
+        )
+        if (loaded_bound.mask_sha256 != raw_c_sha
+                or _npy_bytes_sha256(loaded_bound.mask_zyx) != expected_npy_sha
+                or not np.array_equal(loaded_bound.mask_zyx, restored_arr)
+                or loaded_bound.candidate_origin != 'attested_vs_t1_worker'
+                or loaded_bound.type_status != 'unknown'
+                or loaded_bound.provenance.get('requires_review') is not True
+                or loaded_bound.provenance.get('auto_adopted') is not False):
+            raise P4AuditError('PKG-P4-00 VS-SEG-203_bound_candidate.npz failed live qualification')
+
+    return {
+        'persisted_model_candidate_npz_count': 1,
+        'persisted_historical_model_prediction_arrays_count': 0,
+        'has_loadable_historical_model_candidate_mask': False,
+        'has_loadable_real_model_candidate_mask': True,
+        'pkg_p4_00_status': 'verified_and_loadable',
+        'ui_candidate_entry_status': 'ready_with_verified_pkg_p4_00_real_model_candidate_artifact',
+        'candidate_origin_semantics': 'self_declared_origin_tag_not_proof_of_model_execution',
+        'digest_mismatch_policy': 'preserve_difference_and_stop_pass_judgment_never_modify_output',
+        'reconstruction_request_package_id': 'PKG-P4-00',
+        'pkg_p4_00_artifact_verification': {
+            'case': 'VS-SEG-203',
+            'artifact_rel_dir': str(PKG_P4_00_REL_DIR),
+            'bound_candidate_npz_rel_path': str(PKG_P4_00_REL_DIR / 'VS-SEG-203_bound_candidate.npz'),
+            'bound_candidate_npz_sha256': actual_npz_sha,
+            'restored_candidate_mask_npy_sha256': actual_npy_sha,
+            'sealed_20260924_candidate_mask_npy_sha256': expected_npy_sha,
+            'matches_sealed_20260924_candidate_mask_sha256': True,
+            'candidate_mask_raw_c_sha256': raw_c_sha,
+            'candidate_voxels': int(sealed_run['candidate_voxels']),
+            'inference_wall_seconds': float(run_doc['inference_wall_seconds']),
+            'sampled_peak_rss_bytes': int(run_doc['sampled_peak_rss_bytes']),
+            'live_dicom_qualification_verified': bool(verify_live_dicom_load),
+        },
+        'explanation': (
+            'Historical 2026-09-24/25 batches archived only the 95 JSON receipts (0 historical '
+            'prediction arrays on disk). Under authorized single-execution package PKG-P4-00, '
+            'held-out case VS-SEG-203 was run once on single-thread CPU with the frozen KCL model, '
+            'verified to match the sealed 2026-09-24 candidate_mask_sha256 bit-for-bit '
+            f'({expected_npy_sha}), and persisted as a loadable bound candidate .npz '
+            '(VS-SEG-203_bound_candidate.npz). Note that candidate_origin remains a self-declared '
+            'schema tag rather than cryptographic execution proof; execution provenance is '
+            'established by the PKG-P4-00 supervisor/worker receipts and sealed digest match.'
+        ),
+    }
+
+
+def _audit_sealed_evaluation_ledgers(
+    annotation_root: Path,
+    *,
+    verify_sample_dicom_inputs: bool = True,
+) -> dict:
     batch45_dir = annotation_root / 'vs-seg-t1-45-batch-20260924-evidence'
     batch10_dir = annotation_root / 'vs-seg-t1-10-batch-20260925-evidence'
     manifest45_path = batch45_dir / 'manifest.json'
@@ -545,27 +738,10 @@ def _audit_sealed_evaluation_ledgers(annotation_root: Path) -> dict:
                 'SHA-256-verified JSON receipts on disk.'
             ),
         },
-        'on_disk_candidate_mask_artifacts': {
-            'persisted_model_candidate_npz_count': 0,
-            'persisted_historical_model_prediction_arrays_count': 0,
-            'has_loadable_historical_model_candidate_mask': False,
-            'ui_candidate_entry_status': 'provider_identity_wired_awaiting_real_model_candidate_artifact',
-            'candidate_origin_semantics': 'self_declared_origin_tag_not_proof_of_model_execution',
-            'reconstruction_request_package_id': 'PKG-P4-00',
-            'explanation': (
-                'Per privacy/storage rules during the 2026-09-24/25 batches, only the 95 JSON '
-                'receipts (including per-case candidate_mask_sha256) were copied into '
-                'Annotation_Projects; temporary /private/tmp restored-candidate-mask-zyx.npy arrays '
-                'were not persisted. Having metrics.json/run.json does not equal having a loadable '
-                'candidate mask, and reference annotations or synthetic fixtures must never be '
-                'substituted for real model outputs. Connecting default_vs_t1_candidate_identity_provider '
-                'only establishes verified sequence/model identity selection; true user-level candidate '
-                'loading availability requires reconstructing and persisting a real model-produced .npz '
-                'artifact under bounded package PKG-P4-00. Note also that candidate_origin is a '
-                'self-declared origin statement in the .npz schema, not cryptographic proof that a '
-                'model forward pass actually executed.'
-            ),
-        },
+        'on_disk_candidate_mask_artifacts': verify_pkg_p4_00_artifact(
+            annotation_root,
+            verify_live_dicom_load=verify_sample_dicom_inputs,
+        ),
         'excluded_case_240': {
             'case': 'VS-SEG-240',
             'case_number': 240,
@@ -652,6 +828,15 @@ def _audit_admission_gates_and_packages(sealed_ledgers: dict) -> tuple[dict, lis
             'product_execution_admission': _dec(bm_product),
             'lesion_type_admission': _dec(bm_type),
         },
+        'completing_45_of_45_ledger_auto_closes_gates': False,
+        'ledger_completion_policy': (
+            'Completing VS-SEG-240 (PKG-P4-01) and freezing the 45/45 positive held-out ledger '
+            '(PKG-P4-02) only completes the positive held-out ledger; it does NOT automatically '
+            'close patient_validation or cpu_budget. Both gates still require evaluation against '
+            'pre-registered acceptance criteria and hardware budget sign-off, and negative_validation '
+            '(PKG-P4-03), ood_rejection (PKG-P4-04), and per-lesion type_region_binding (PKG-P5-01) '
+            'remain missing.'
+        ),
         'remaining_gaps_for_vs_seg_t1': [
             {
                 'gate': 'cpu_budget',
@@ -663,10 +848,13 @@ def _audit_admission_gates_and_packages(sealed_ledgers: dict) -> tuple[dict, lis
                     f'(median {rss_med_gib:.2f} GiB, < 16 GiB stop threshold).'
                 ),
                 'missing': (
-                    f'VS-SEG-240 terminated due to rss_monitor_failed (-15), and {rss_max_gib:.2f} GiB '
-                    'peak RSS requires explicit product hardware/resource budget sign-off.'
+                    f'VS-SEG-240 terminated due to rss_monitor_failed (-15); completing 45/45 '
+                    f'does not auto-close cpu_budget, as {rss_max_gib:.2f} GiB peak RSS and ~5 min '
+                    'single-thread CPU wall time still require evaluation against pre-registered '
+                    'product hardware/resource budget criteria.'
                 ),
                 'closing_package_id': 'PKG-P4-01',
+                'auto_closed_by_45_of_45_ledger': False,
             },
             {
                 'gate': 'patient_validation',
@@ -681,9 +869,12 @@ def _audit_admission_gates_and_packages(sealed_ledgers: dict) -> tuple[dict, lis
                 ),
                 'missing': (
                     f'Single uncompleted held-out batch case VS-SEG-240 prevents freezing the '
-                    f'complete {n_target}/{n_target} held-out batch ledger.'
+                    f'complete {n_target}/{n_target} held-out batch ledger; even after 45/45 ledger '
+                    'completion, patient_validation is not auto-closed and must be evaluated against '
+                    'pre-registered acceptance criteria alongside negative and OOD cohorts.'
                 ),
                 'closing_package_id': 'PKG-P4-02',
+                'auto_closed_by_45_of_45_ledger': False,
             },
             {
                 'gate': 'negative_validation',
@@ -748,7 +939,7 @@ def _audit_admission_gates_and_packages(sealed_ledgers: dict) -> tuple[dict, lis
             ],
             'stopping_conditions': [
                 'Single execution only (max_attempts=1) on held-out VS-SEG-203.',
-                'Restored mask SHA-256 must match sealed run.json candidate_mask_sha256.',
+                'Restored mask SHA-256 must match sealed run.json candidate_mask_sha256; if a digest mismatch occurs, preserve the difference on disk and stop pass judgment (never modify output to match old digest).',
                 'Never substitute RTSTRUCT reference masks or synthetic fixtures as real model candidates.',
             ],
         },
@@ -756,6 +947,7 @@ def _audit_admission_gates_and_packages(sealed_ledgers: dict) -> tuple[dict, lis
             'package_id': 'PKG-P4-01',
             'title': 'VS-SEG-240 单例补齐与 RSS 监护复核包',
             'closes_gates': ['cpu_budget', 'patient_validation'],
+            'auto_closes_admission_gates': False,
             'requires_user_authorization': True,
             'cases': ['VS-SEG-240'],
             'model_id': KCL_VS_SEG_T1_MODEL_ID,
@@ -781,12 +973,14 @@ def _audit_admission_gates_and_packages(sealed_ledgers: dict) -> tuple[dict, lis
                 'Single execution only (max_attempts=1); no retry on timeout or RSS limit.',
                 'Reference NIfTI mask must not be read before worker verification succeeds.',
                 'No threshold, window, or post-processing changes.',
+                'Completing 45/45 ledger does not auto-close patient_validation or cpu_budget; still requires pre-registered criteria evaluation.',
             ],
         },
         {
             'package_id': 'PKG-P4-02',
-            'title': '45/45 留出批次阳性队列（VS-SEG-203..250）患者级指标封存与硬件预算签收包',
+            'title': '45/45 留出批次阳性队列（VS-SEG-203..250）患者级指标封存与硬件预算评估包',
             'closes_gates': ['patient_validation', 'cpu_budget'],
+            'auto_closes_admission_gates': False,
             'requires_user_authorization': False,
             'cases': [f'VS-SEG-{n}' for n in range(203, 251) if n not in (208, 219, 227)],
             'model_id': KCL_VS_SEG_T1_MODEL_ID,
@@ -801,6 +995,7 @@ def _audit_admission_gates_and_packages(sealed_ledgers: dict) -> tuple[dict, lis
             'stopping_conditions': [
                 'Runs only after PKG-P4-01 produces a verified run.json + metrics.json for VS-SEG-240.',
                 'Pilot case VS-SEG-202 and quarantined training-overlap cases VS-SEG-002/003 remain strictly separated.',
+                'Freezing the 45/45 positive ledger does NOT automatically close patient_validation or cpu_budget; pre-registered criteria evaluation, negative cohort (PKG-P4-03), OOD cohort (PKG-P4-04), and per-lesion type binding (PKG-P5-01) remain required.',
             ],
         },
         {
@@ -880,6 +1075,298 @@ def _audit_admission_gates_and_packages(sealed_ledgers: dict) -> tuple[dict, lis
     return gates_report, packages
 
 
+def run_pkg_p4_00_vs_seg_203(
+    output_dir: str | Path,
+    *,
+    project_root: str | Path | None = None,
+    python_executable: str | Path | None = None,
+) -> dict:
+    """Execute authorized PKG-P4-00 once on held-out VS-SEG-203 and persist real model candidate .npz.
+
+    Contract:
+    - Case: VS-SEG-203 only.
+    - Frozen KCL VS-Seg T1 model & preprocess; single-thread CPU; 900s timeout;
+      16 GiB sampled process-group RSS stop threshold; max_attempts=1 (no retry).
+    - Reference mask is NOT read before worker completion and spatial restoration.
+    - Tightening #1: if the restored mask SHA-256 differs from the sealed
+      2026-09-24 receipt (88d2355d7d616675991e20cab536b4ef6671b6e67a409c472ec7dc9862b1a5dd),
+      preserve the difference on disk, write run.json with status='stopped_digest_mismatch',
+      do not emit a passed .npz, and raise P4AuditError.
+    """
+    import os
+    import time
+
+    from experiments.vs_seg_t1_metrics import compute_binary_segmentation_metrics
+    from tumor_model_admission import qualify_bound_candidate_mask
+
+    root = (
+        Path(project_root).expanduser().resolve()
+        if project_root is not None
+        else Path(__file__).resolve().parent
+    )
+    annotation_root = root / 'Annotation_Projects'
+    out_dir = Path(output_dir).expanduser().resolve()
+    if out_dir.exists() or out_dir.is_symlink():
+        raise P4AuditError(
+            f'PKG-P4-00 allows only a single execution (max_attempts=1, no_retry=True); '
+            f'output directory already exists: {out_dir}'
+        )
+
+    sealed_run_path = (
+        annotation_root / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_203' / 'run.json'
+    )
+    sealed_metrics_path = (
+        annotation_root / 'vs-seg-t1-45-batch-20260924-evidence' / 'cases' / 'case_203' / 'metrics.json'
+    )
+    sealed_run = json.loads(sealed_run_path.read_text(encoding='utf-8'))
+    sealed_metrics = json.loads(sealed_metrics_path.read_text(encoding='utf-8'))
+    expected_npy_sha = sealed_run['candidate_mask_sha256']
+    if expected_npy_sha != SEALED_203_CANDIDATE_MASK_NPY_SHA256:
+        raise P4AuditError('Sealed case_203 candidate_mask_sha256 mismatch against pinned constant')
+
+    dicom_203 = annotation_root / 'vs-seg-test-20260923' / 'rtutils-dicom' / 'case_203' / 't1'
+    ref_203 = (
+        annotation_root
+        / 'vs-seg-test-20260923'
+        / 'rtutils-reference-masks-axis-corrected'
+        / 'case_203'
+        / 'VS-SEG-203_T1_reference_rtutils_axis_corrected.nii.gz'
+    )
+    model_dir = annotation_root / 'vs-seg-t1-20260923'
+    probe_dir = model_dir / 'cpu-strict-load-20260923'
+    kcl_source = probe_dir / 'kcl_source'
+    weights_zip = model_dir / 'UNet2d5_Att_Hard_T1_final.zip'
+    py_exec = (
+        Path(python_executable).expanduser().absolute()
+        if python_executable is not None
+        else (probe_dir / 'venv' / 'bin' / 'python').absolute()
+    )
+
+    series_list = read_series_directory(str(dicom_203)).series
+    if len(series_list) != 1:
+        raise P4AuditError(f'Expected 1 DICOM series in {dicom_203}, got {len(series_list)}')
+    series = series_list[0]
+    identity = default_vs_t1_candidate_identity_provider(series, manifest_root=annotation_root)
+    if identity is None:
+        raise P4AuditError('Default provider failed to resolve VS-SEG-203')
+    card, req = identity
+
+    t_prep_start = time.monotonic()
+    prepared = prepare_vs_t1_image(req, series)
+    prepare_seconds = round(time.monotonic() - t_prep_start, 3)
+
+    binding_sha = _canonical_sha256(asdict(req.source_binding))
+    input_sha = _npy_bytes_sha256(prepared.image_cxyz)
+    req_sha = vs_request_digest(req)
+    if (binding_sha != sealed_run['source_binding_sha256']
+            or input_sha != sealed_run['input_sha256']):
+        raise P4AuditError('VS-SEG-203 preflight digest mismatch against sealed 2026-09-24 run.json')
+
+    out_dir.mkdir(parents=True, exist_ok=False)
+
+    worker_job_dir = out_dir / 'worker-job'
+    staged = stage_vs_t1_worker_job(prepared, worker_job_dir)
+    max_rss_bytes = 16 * 1024**3
+    timeout_seconds = 900.0
+    poll_interval = 0.5
+
+    thread_env_keys = (
+        'OMP_NUM_THREADS',
+        'MKL_NUM_THREADS',
+        'OPENBLAS_NUM_THREADS',
+        'VECLIB_MAXIMUM_THREADS',
+        'NUMEXPR_NUM_THREADS',
+    )
+    prior_env = {k: os.environ.get(k) for k in thread_env_keys}
+    for k in thread_env_keys:
+        os.environ[k] = '1'
+
+    supervisor = VSWorkerSupervisor(
+        python_executable=py_exec,
+        kcl_source=kcl_source,
+        weights_path=weights_zip,
+        max_rss_bytes=max_rss_bytes,
+        timeout_seconds=timeout_seconds,
+        rss_poll_interval_seconds=poll_interval,
+    )
+    try:
+        t_inf_start = time.monotonic()
+        handle = supervisor.start(staged, case_token='pkg-p4-00-vs-seg-203')
+        outcome = handle.wait(timeout=timeout_seconds + 15.0)
+        inference_wall_seconds = round(time.monotonic() - t_inf_start, 3)
+    finally:
+        supervisor.shutdown(wait=True)
+        for k, val in prior_env.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+
+    run_Path = out_dir / 'run.json'
+    if outcome.status != 'succeeded':
+        failed_receipt = {
+            'schema': PKG_P4_00_SCHEMA,
+            'package_id': 'PKG-P4-00',
+            'case': 'VS-SEG-203',
+            'case_number': 203,
+            'max_attempts': 1,
+            'attempt_count': 1,
+            'no_retry': True,
+            'status': outcome.status,
+            'exit_code': outcome.exit_code,
+            'failure_code': outcome.failure_code,
+            'device': 'cpu',
+            'threads': 1,
+            'timeout_seconds': int(timeout_seconds),
+            'resource_limit_bytes': max_rss_bytes,
+            'rss_poll_interval_seconds': poll_interval,
+            'sampled_peak_rss_bytes': outcome.peak_rss_bytes,
+            'prepare_seconds': prepare_seconds,
+            'inference_wall_seconds': inference_wall_seconds,
+            'reference_read_before_inference': False,
+            'reference_read_after_verified_success': False,
+            'product_execution_admission': False,
+            'lesion_type_admission': False,
+        }
+        run_Path.write_text(json.dumps(failed_receipt, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+        raise P4AuditError(f'PKG-P4-00 worker failed with status={outcome.status}, failure_code={outcome.failure_code}')
+
+    restored = verify_worker_candidate(staged, prepared, series)
+    restored_npy_path = out_dir / 'restored-candidate-mask-zyx.npy'
+    with restored_npy_path.open('xb') as stream:
+        np.save(stream, np.asarray(restored.mask_zyx, dtype=np.uint8), allow_pickle=False)
+    actual_npy_sha = _sha256_file(restored_npy_path)
+    raw_c_sha = hashlib.sha256(
+        np.ascontiguousarray(restored.mask_zyx, dtype=np.uint8).tobytes(order='C')
+    ).hexdigest()
+    actual_voxels = int(np.count_nonzero(restored.mask_zyx))
+
+    # Tightening #1: if old and new mask digests differ, preserve the difference on disk
+    # and stop pass determination immediately without modifying the output.
+    if actual_npy_sha != expected_npy_sha:
+        mismatch_receipt = {
+            'schema': PKG_P4_00_SCHEMA,
+            'package_id': 'PKG-P4-00',
+            'case': 'VS-SEG-203',
+            'case_number': 203,
+            'max_attempts': 1,
+            'attempt_count': 1,
+            'no_retry': True,
+            'status': 'stopped_digest_mismatch',
+            'exit_code': outcome.exit_code,
+            'failure_code': 'candidate_mask_sha256_mismatch',
+            'digest_mismatch_action': 'preserved_difference_and_stopped_pass_judgment',
+            'sealed_20260924_candidate_mask_npy_sha256': expected_npy_sha,
+            'actual_candidate_mask_npy_sha256': actual_npy_sha,
+            'actual_candidate_mask_raw_c_sha256': raw_c_sha,
+            'matches_sealed_20260924_candidate_mask_sha256': False,
+            'candidate_voxels': actual_voxels,
+            'restored_candidate_mask_path': str(restored_npy_path),
+            'device': 'cpu',
+            'threads': 1,
+            'timeout_seconds': int(timeout_seconds),
+            'resource_limit_bytes': max_rss_bytes,
+            'rss_poll_interval_seconds': poll_interval,
+            'sampled_peak_rss_bytes': outcome.peak_rss_bytes,
+            'prepare_seconds': prepare_seconds,
+            'inference_wall_seconds': inference_wall_seconds,
+            'reference_read_before_inference': False,
+            'reference_read_after_verified_success': False,
+            'product_execution_admission': False,
+            'lesion_type_admission': False,
+        }
+        run_Path.write_text(json.dumps(mismatch_receipt, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+        raise P4AuditError(
+            f'PKG-P4-00 candidate_mask_sha256 mismatch (expected {expected_npy_sha}, got {actual_npy_sha}); '
+            'preserved difference on disk and stopped pass judgment'
+        )
+
+    attested_rec = attested_candidate_record(staged, restored)
+    bound = qualify_bound_candidate_mask(card, attested_rec, series, request=req, prepared=prepared)
+    npz_path = out_dir / 'VS-SEG-203_bound_candidate.npz'
+    save_bound_candidate_npz(npz_path, bound)
+    reloaded = load_bound_candidate_npz(npz_path, card, series, request=req, prepared=prepared)
+    if reloaded.mask_sha256 != raw_c_sha or not np.array_equal(reloaded.mask_zyx, restored.mask_zyx):
+        raise P4AuditError('Reloaded VS-SEG-203_bound_candidate.npz failed integrity check')
+
+    # Read reference NIfTI ONLY after worker output, spatial restoration, and digest match are verified
+    ref_mask_zyx, ref_affine_lps = load_nifti_zyx_uint8_and_lps_affine(ref_203)
+    ref_sha = _sha256_file(ref_203)
+    if ref_sha != sealed_run['reference_sha256']:
+        raise P4AuditError('Reference NIfTI SHA-256 mismatch against sealed 2026-09-24 run.json')
+    metrics = compute_binary_segmentation_metrics(
+        restored.mask_zyx,
+        ref_mask_zyx,
+        prediction_affine_lps=restored.affine_lps,
+        reference_affine_lps=ref_affine_lps,
+    )
+    if metrics != sealed_metrics:
+        raise P4AuditError('Computed VS-SEG-203 metrics do not match sealed 2026-09-24 metrics.json')
+
+    metrics_out_path = out_dir / 'metrics.json'
+    metrics_out_path.write_text(json.dumps(metrics, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+
+    npz_sha = _sha256_file(npz_path)
+    receipt = {
+        'schema': PKG_P4_00_SCHEMA,
+        'package_id': 'PKG-P4-00',
+        'authorization': 'user authorized single execution of PKG-P4-00 on VS-SEG-203 (2026-10-25)',
+        'case': 'VS-SEG-203',
+        'case_number': 203,
+        'max_attempts': 1,
+        'attempt_count': 1,
+        'no_retry': True,
+        'status': 'succeeded_artifact_verified',
+        'exit_code': outcome.exit_code,
+        'failure_code': None,
+        'job_id': outcome.job_id,
+        'model_id': KCL_VS_SEG_T1_MODEL_ID,
+        'model_version': KCL_VS_SEG_T1_CODE_COMMIT,
+        'weights_sha256': KCL_VS_SEG_T1_WEIGHT_DIGEST,
+        'preprocess_sha256': KCL_VS_SEG_T1_PREPROCESS_DIGEST,
+        'postprocess_sha256': KCL_VS_SEG_T1_POSTPROCESS_DIGEST,
+        'request_sha256': req_sha,
+        'source_binding_sha256': binding_sha,
+        'input_sha256': input_sha,
+        'source_shape_zyx': list(restored.source_shape_zyx),
+        'prepared_shape_cxyz': list(prepared.image_cxyz.shape),
+        'source_grid_restore_verified': True,
+        'sealed_20260924_candidate_mask_npy_sha256': expected_npy_sha,
+        'actual_candidate_mask_npy_sha256': actual_npy_sha,
+        'actual_candidate_mask_raw_c_sha256': raw_c_sha,
+        'matches_sealed_20260924_candidate_mask_sha256': True,
+        'candidate_voxels': actual_voxels,
+        'restored_candidate_mask_path': str(restored_npy_path),
+        'bound_candidate_npz_path': str(npz_path),
+        'bound_candidate_npz_sha256': npz_sha,
+        'bound_candidate_npz_bytes': npz_path.stat().st_size,
+        'candidate_origin': bound.candidate_origin,
+        'candidate_origin_semantics': 'self_declared_origin_tag_not_proof_of_model_execution',
+        'reference_read_before_inference': False,
+        'reference_read_after_verified_success': True,
+        'reference_sha256': ref_sha,
+        'metrics_status': 'computed',
+        'efficacy_metrics': metrics,
+        'device': 'cpu',
+        'threads': 1,
+        'timeout_seconds': int(timeout_seconds),
+        'resource_limit_bytes': max_rss_bytes,
+        'resource_limit_kind': 'sampled_process_group_rss_stop_threshold_not_hard_cap',
+        'rss_poll_interval_seconds': poll_interval,
+        'sampled_peak_rss_bytes': outcome.peak_rss_bytes,
+        'prepare_seconds': prepare_seconds,
+        'inference_wall_seconds': inference_wall_seconds,
+        'type_status': 'unknown',
+        'type_scope': 'no-prediction',
+        'type_prediction': 'none',
+        'product_execution_admission': False,
+        'lesion_type_admission': False,
+        'worker_job_dir': str(worker_job_dir),
+    }
+    run_Path.write_text(json.dumps(receipt, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+    return receipt
+
+
 def audit_vs_seg_p4_admission(
     project_root: str | Path | None = None,
     *,
@@ -900,7 +1387,10 @@ def audit_vs_seg_p4_admission(
         annotation_root,
         verify_sample_dicom_inputs=verify_sample_dicom_inputs,
     )
-    sealed_ledgers = _audit_sealed_evaluation_ledgers(annotation_root)
+    sealed_ledgers = _audit_sealed_evaluation_ledgers(
+        annotation_root,
+        verify_sample_dicom_inputs=verify_sample_dicom_inputs,
+    )
     gates_report, packages = _audit_admission_gates_and_packages(sealed_ledgers)
 
     return {
@@ -929,7 +1419,19 @@ def main(argv: list[str] | None = None) -> int:
         action='store_true',
         help='Skip live DICOM series rebuild and input_sha256 cross-check.',
     )
+    parser.add_argument(
+        '--run-pkg-p4-00-output-dir',
+        type=Path,
+        default=None,
+        help='Execute authorized single-attempt PKG-P4-00 reconstruction on VS-SEG-203 into this new directory.',
+    )
     args = parser.parse_args(argv)
+
+    if args.run_pkg_p4_00_output_dir is not None:
+        receipt = run_pkg_p4_00_vs_seg_203(args.run_pkg_p4_00_output_dir)
+        print(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False))
+        if args.output is None:
+            return 0
 
     report = audit_vs_seg_p4_admission(verify_sample_dicom_inputs=not args.skip_live_dicom)
     serialized = json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False)
@@ -943,10 +1445,16 @@ def main(argv: list[str] | None = None) -> int:
 
 __all__ = [
     'AUDIT_SCHEMA',
+    'PKG_P4_00_REL_DIR',
+    'PKG_P4_00_SCHEMA',
     'P4AuditError',
+    'SEALED_203_CANDIDATE_MASK_NPY_SHA256',
     'audit_vs_seg_p4_admission',
     'load_nifti_zyx_uint8',
+    'load_nifti_zyx_uint8_and_lps_affine',
     'main',
+    'run_pkg_p4_00_vs_seg_203',
+    'verify_pkg_p4_00_artifact',
 ]
 
 
