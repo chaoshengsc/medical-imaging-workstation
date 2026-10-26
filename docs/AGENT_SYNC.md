@@ -97,7 +97,55 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-AC-20261026-01 修订 1（R1-R3 共享适配路径、Dry-run CLI 与分类数据路线闭合）（2026-10-26）
+### 当前执行状态：MUI-AC-20261026-02（三瘤种分类数据准备、健康阴性 ceT1 来源核实与训练资源预算审计完成）（2026-10-26）
+
+Feedback for review
+Phase ID: MUI-AC-20261026-02
+Commit: 本节与 `feat(p5): establish classification data preparation, healthy negative audit, and training resource budget` 同提交。
+Scope completed: 清点本地三瘤种可用资产，辨析健康无瘤 ceT1 阴性对照的医学与伦理约束并确立健侧解剖镜像首选方案，隔离三项独立评估维度并将开集能量拒识界定为待测假设，制定划分前强制去重门与患者级划分方案，给出 3D ResNet-18 开发者训练与用户零训练推理资源预算。
+- 本地资产清点与隔离：
+  1. 前庭神经鞘瘤（VS）：48 例本地资产（45 例受控测试留出集隔离封存，绝不参与训练；1 例验证夹具；2 例重叠用例隔离为接口桩）；本地可用训练集为 0；外部资产缺口为 TCIA VS-Seg 剩余 194 例（约 25 GB，CC-BY-3.0）；
+  2. 脑膜瘤：`BraTS2024-MEN-RT-TrainingData.zip`（11.31 GB，500 例）已在本地归档，0 下载需求；临床元数据覆盖 570 行（明确初发/复发与手术史缺失）；9 例前期检验用例划入开发验证集，可用训练用例 491 例；
+  3. 胶质瘤：本地 1 例 `ReMIND-017`（176 帧 ceT1 DICOM + DICOM SEG），识别外部数据集缺口候选为 BraTS Adult Glioma Challenge（拟提取 200 例子集，约 30 GB，CC-BY-NC-SA 4.0）及 TCIA TCGA-LGG/GBM 备选源。
+- 健康阴性 ceT1 来源核实与医学/伦理边界：
+  1. 辨析健康志愿者注射含钆对比剂（GBCA）的伦理与医学约束（FDA/EMA 脑部钆沉积与 NSF 警示），阐明 IXI、OASIS、HCP 等纯平扫数据库完全不含 ceT1；
+  2. 严厉揭示并排除 Kaggle/Mendeley 常见数据集将非对比剂平扫混为“无瘤”导致的严重对比剂快捷学习（Shortcut Learning, PMC8994792）——模型仅检测对比剂强信号而非肿瘤形态；确立绝对禁止将平扫 T1 冒充 ceT1 阴性对照的强制红线；
+  3. 创新确立首选方案：单侧病灶病例的健侧 CPA/内听道解剖对称镜像 ROI（100% 同机、同对比剂动力学、零下载、伦理完全合规；本地 48 例可提取 48 个阴性 ROI，完整下载后可达 242 个）；
+  4. 严禁混淆：非目标肿瘤（脑膜瘤、胶质瘤）属于 OOD 病理，绝不能计为健康阴性对照。
+- 三项独立评估维度与开集能量拒识边界：
+  1. 严格隔离三大评估维度：目标病种分割效果（VS 45 例）、非目标病种响应（7 例 OOD 候选；全零仅为未激活现象，绝不等于解剖特异性已确证，非零激活如实记录）、健康阴性假阳性（健侧镜像 ROI 对照集 N=48，患者级 FPR 目标 <= 5.0%）；
+  2. 严正界定开集能量拒识为“待验证方法学设计假设（UNIMPLEMENTED_EMPIRICAL_HYPOTHESIS）”，明确当前“类型待确认”纯粹基于工程协议层 Fail-Closed 拦截，绝不伪称为已实现能量拒识智能。
+- 跨数据集强制去重门与患者级划分：
+  1. 设立 `cross_dataset_deduplication_gate: MANDATORY_GATE_PENDING_BEFORE_SPLIT`，包含 3D 感知哈希、元数据交叉碰撞、测试账本零泄漏三级排查算法，未产出 0 碰撞回执前严禁划分；
+  2. 严格遵循患者级（Patient-Level）划分规范，严禁切片级或病灶级混合。
+- 开发者训练与终端用户推理资源预算：
+  1. 3D ResNet-18（11.17M 参数，44.7 MB 权重，33.2 GFLOPs/ROI）；
+  2. 训练预算：4.76 PetaFLOPs（60 epochs，796 ROIs），GPU 峰值显存 3.5 GiB（RTX 3090 约 20-45 分钟，T4 约 1-1.5 小时），CPU 约 6-10 小时；
+  3. 终端用户零训练交付原则：单 CPU 线程单病灶推理仅需 0.25-0.45 秒、峰值内存约 250 MB，无 GPU 依赖。
+- 审计产物与独立审查：
+  1. 产出并校验 `Annotation_Projects/goal-20261024/P5-classification-data-prep/data_preparation_and_negative_audit.json`；
+  2. 新增单元测试 `tests/test_goal_p5_classification_prep.py`（7/7 PASS）；
+  3. `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json` 已更新至 36 项记录全量匹配；
+  4. 独立审查子代理执行只读复核并给出 PASS 审评结论。
+Files changed: `p5_data_preparation_and_negative_audit.py`、`tests/test_goal_p5_classification_prep.py`、`Annotation_Projects/goal-20261024/P5-classification-data-prep/data_preparation_and_negative_audit.json`、`Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json`、`docs/AGENT_SYNC.md`。
+Validation:
+- `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p5_classification_prep.py` 7/7 PASS；
+- `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p4_vs_seg_audit.py` 7/7 PASS（全套 84 项断言通过）；
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check p5_data_preparation_and_negative_audit.py tests/test_goal_p5_classification_prep.py` 0 警告 0 错误；
+- `git diff --check` 0 格式问题；
+- 独立审查报告：子代理 11d5822d-a5a6-4444-b1aa-15490a561951 结论为 PASS。
+Known limits / failures:
+1. 7 例真实前向推理仍在等待明确授权（保持未经授权 fail-closed 拦截）；
+2. 外部数据集（TCIA VS 剩余 194 例与 BraTS Adult Glioma）未下载；
+3. 分类模型未训练，开集能量拒识未校准；
+4. `product_execution_admission` 与 `lesion_type_admission` 保持全部关闭。
+Decision requested: 请用户对后续分项授权逐项进行裁定（相互独立，不捆绑）：
+  - 授权项 1：是否授权执行 `PKG-P4-04A`（在 7 例 OOD 候选用例上单次运行冻结 VS-Seg 模型，CPU 单线程、16 GiB 采样停止线、900 秒超时，排查跨瘤种假阳性激活并核查类型未知保持）？
+  - 授权项 2：是否授权下载外部多瘤种分类数据集（TCIA VS 其余 194 例 ~25 GB 与 BraTS Adult Glioma ~30 GB）以闭合训练数据缺口？
+  - 授权项 3：是否授权在开发者端训练固定 3D ROI 分类头（用户零训练交付）？
+Next safe task: 将本阶段工作成果提交至 `private-backup` 并核验远端；保持只读，等待用户对分项授权的批复。
+
+### 历史：MUI-AC-20261026-01 修订 1（R1-R3 共享适配路径、Dry-run CLI 与分类数据路线闭合）（2026-10-26）
 
 Feedback for review
 Phase ID: MUI-AC-20261026-01-rev1
