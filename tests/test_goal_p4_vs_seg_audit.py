@@ -30,6 +30,13 @@ from p5_lesion_type_audit import (
     P5_READONLY_AUDIT_SCHEMA,
     audit_p5_lesion_type_readonly,
 )
+from p5_ood_and_feasibility import (
+    SCHEMA_VERSION as OOD_FEASIBILITY_SCHEMA,
+)
+from p5_ood_and_feasibility import (
+    audit_p4_ood_input_contracts,
+    audit_p5_classification_feasibility,
+)
 from study_data import read_series_directory
 from tumor_model_admission import (
     VS_SEG_CARD,
@@ -1241,6 +1248,114 @@ def test_p5_readonly_audit_and_lesion_type_contracts() -> None:
     )
 
 
+def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
+    """验证 P4-A 跨瘤种 OOD 输入合同预检与 P5-C 分类可行性设计（只读、无推理、无训练）。"""
+    ood_res = audit_p4_ood_input_contracts(_ROOT)
+    feas_res = audit_p5_classification_feasibility(_ROOT)
+
+    # 1. 验证 A: ReMIND-017 胶质瘤输入合同与几何判定
+    remind = ood_res['candidate_cases_precheck']['remind_017_glioma']
+    check(
+        remind['tumor_type'] == 'glioma'
+        and remind['modality'] == 'MR'
+        and remind['contrast_enhanced'] is True
+        and remind['matrix_shape_zyx'] == [176, 256, 224]
+        and remind['reference_ground_truth']['foreground_voxels'] == 407
+        and remind['geometry_contract']['strict_linear_1_micron_gate'] is False
+        and remind['geometry_contract']['bounded_mr_grid_fit_gate'] is True
+        and remind['applicability_decision'] == 'APPLICABLE',
+        'ReMIND-017 胶质瘤输入合同预检：176层ceT1、严格线性1微米残差超限但bounded MR拟合成立、407体素真值、适用',
+    )
+
+    # 2. 验证 A: BraTS-MEN-RT 6例脑膜瘤输入合同
+    brats = ood_res['candidate_cases_precheck']['brats_men_rt_6_meningioma']
+    check(
+        len(brats) == 6
+        and all(c['tumor_type'] == 'meningioma' for c in brats)
+        and all(c['modality'] == 'MR' for c in brats)
+        and all(c['contrast_enhanced'] is True for c in brats)
+        and all(c['applicability_decision'] == 'APPLICABLE_UNDER_NIFTI_BRIDGE' for c in brats)
+        and sum(1 for c in brats if c['needs_axis_reorientation_to_ras']) == 1,
+        'BraTS-MEN-RT 6例脑膜瘤输入合同预检：均为T1c NIfTI与GTV、5例原生RAS、1例LAS经翻转成立、NIfTI桥接适用',
+    )
+
+    # 3. 验证 A: 健康阴性对照缺口
+    neg = ood_res['candidate_cases_precheck']['healthy_negative_controls']
+    check(
+        neg['cases_count'] == 0
+        and neg['status'] == 'MISSING_ON_LOCAL_DISK'
+        and neg['applicability_decision'] == 'NOT_APPLICABLE_CURRENTLY_ABSENT',
+        '健康无瘤 ceT1 阴性对照核查：本地 0 例，如实标记缺失，不伪造阴性结果',
+    )
+
+    # 4. 验证 A: 验证能回答什么与不能回答什么
+    ans_yes = ood_res['what_verification_answers']
+    ans_no = ood_res['what_verification_cannot_answer']
+    check(
+        len(ans_yes) == 3
+        and len(ans_no) == 3
+        and any('特异性' in a for a in ans_yes)
+        and any('不能回答病灶究竟是什么瘤' in a for a in ans_no),
+        'OOD 验证边界核定：回答特异性与假阳性排查、解剖空间约束与类型安全；明确不能做瘤种分类或替代阴性门',
+    )
+
+    # 5. 验证 A: 冻结包 PKG-P4-04A 规范
+    pkg_a = ood_res['frozen_package_specification']
+    check(
+        pkg_a['package_id'] == 'PKG-P4-04A'
+        and len(pkg_a['cases']) == 7
+        and pkg_a['authorized_in_current_turn'] is False
+        and pkg_a['requires_user_authorization'] is True
+        and pkg_a['resource_limits']['device'] == 'cpu'
+        and pkg_a['resource_limits']['threads'] == 1
+        and pkg_a['resource_limits']['sampled_process_group_rss_stop_bytes'] == 16 * 1024**3,
+        'PKG-P4-04A 冻结规范：7例受控用例、CPU单线程、16 GiB停止线、900秒超时，明确标记当前未授权',
+    )
+
+    # 6. 验证 C: 数据与标签缺口量化
+    gaps = feas_res['data_gap_quantification']
+    check(
+        gaps['vestibular_schwannoma']['held_out_test_cases_quarantined'] == 45
+        and gaps['vestibular_schwannoma']['status'] == 'HELD_OUT_TEST_PROTECTED_CANNOT_BE_USED_FOR_TRAINING'
+        and gaps['meningioma']['local_archive_cases'] == 500
+        and gaps['meningioma']['grade_distribution']['WHO_Grade_1'] == 169
+        and 'pre_postoperative_status' in gaps['meningioma']['missing_metadata']
+        and gaps['glioma']['local_cases'] == 1
+        and gaps['brain_metastasis']['local_cases'] == 0
+        and gaps['healthy_negative_controls']['local_cases'] == 0,
+        'C 数据缺口量化：VS 45例留出集受保护禁用、脑膜瘤 500 例缺术前后元数据、胶质瘤仅 1 例、转移瘤 0 例、阴性 0 例',
+    )
+
+    # 7. 验证 C: 患者级划分方案（防泄漏铁律）
+    split = feas_res['patient_level_split_feasibility']
+    check(
+        split['core_principle'] == 'STRICT_PATIENT_LEVEL_SPLITTING_NO_DATA_LEAKAGE'
+        and len(split['rules']) == 4
+        and split['proposed_meningioma_split_plan']['estimated_case_counts'] == {'train': 300, 'val': 100, 'test': 100},
+        'C 患者级划分设计：严格按患者 ID 隔离、VS 留出集绝对隔离、脑膜瘤 500 例按 Grade/Age/Sex 分层 60/20/20 划分',
+    )
+
+    # 8. 验证 C: 固定 3D ROI 分类头网络与开集拒识架构
+    arch = feas_res['fixed_3d_roi_classifier_architecture']
+    check(
+        arch['model_nature'] == 'DEVELOPER_TRAINED_FIXED_WEIGHTS_ZERO_USER_TRAINING'
+        and arch['input_contract']['roi_crop_shape'] == [64, 64, 64]
+        and arch['input_contract']['channels'] == 2
+        and len(arch['closed_set_classes']) == 4
+        and arch['open_set_abstention_mechanism']['abstention_threshold']['max_softmax_prob_threshold'] == 0.70
+        and '类型待确认' in arch['open_set_abstention_mechanism']['ui_behavior']['when_abstained_or_unconfident'],
+        'C 固定 3D ROI 分类头设计：双通道输入、轻量 3D CNN、闭集 4 类加能量/置信度开集拒识、用户零训练交付',
+    )
+
+    # 9. 验证落盘文件校验
+    json_path = _ROOT / 'Annotation_Projects' / 'goal-20261024' / 'P4-vs-seg-audit-01' / 'ood_precheck_and_p5_feasibility.json'
+    check(
+        json_path.is_file()
+        and json.loads(json_path.read_text(encoding='utf-8'))['schema'] == OOD_FEASIBILITY_SCHEMA,
+        'ood_precheck_and_p5_feasibility.json 落盘报告完整且 Schema 一致',
+    )
+
+
 class GoalP4VSSegAuditTests(unittest.TestCase):
     def test_01_p4_executable_audit_and_tamper_controls(self):
         test_p4_executable_audit_and_tamper_controls()
@@ -1260,6 +1375,9 @@ class GoalP4VSSegAuditTests(unittest.TestCase):
     def test_06_p5_readonly_audit_and_lesion_type_contracts(self):
         test_p5_readonly_audit_and_lesion_type_contracts()
 
+    def test_07_p4_a_ood_precheck_and_p5_c_classification_feasibility(self):
+        test_p4_a_ood_precheck_and_p5_c_classification_feasibility()
+
 
 def main() -> int:
     _CHECKS.clear()
@@ -1269,6 +1387,7 @@ def main() -> int:
     test_real_pkg_p4_00_vs_seg_203_ui_closed_loop()
     test_real_pkg_p4_01_vs_seg_240_and_ledger_45_audit()
     test_p5_readonly_audit_and_lesion_type_contracts()
+    test_p4_a_ood_precheck_and_p5_c_classification_feasibility()
     total, passed = len(_CHECKS), sum(_CHECKS)
     print(f'\nP4/P5 准入核查、45例留出账本与逐病灶类型识别只读方案验收汇总：{passed}/{total} 项通过')
     return 0 if passed == total else 1

@@ -97,7 +97,20 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：PKG-P4-01 VS-SEG-240 补跑成功、45/45 阳性留出账本封存及 P5 病灶类型只读核查已完成（2026-10-25）
+### 当前执行状态：P4-A 跨瘤种 OOD 输入合同预检与 P5-C 分类可行性设计已完成（2026-10-26）
+
+Feedback for review
+Commit: 本节与 `feat(p4,p5): complete OOD input precheck and P5 classification feasibility design` 同提交（紧随 `8fb6f9d`）。
+Scope completed: ① 完成方案 A（跨瘤种 OOD 假阳性排查包 `PKG-P4-04A`）输入合同预检：对本地全部可用非 VS 脑肿瘤增强 T1 影像开展完整输入合同预检（ReMIND-017 胶质瘤 DICOM 176 层、`256x224`、`1.0x1.0x1.0mm`，虽然严格线性 1 微米几何因全栈 1.76 微米微小残差超限，但 bounded MR grid 拟合完全成立，确认为适用用例；BraTS-MEN-RT 6 例脑膜瘤 T1c NIfTI，5 例原生 RAS、1 例 LAS 翻转后成立，经 NIfTI 桥接完全适配 KCL VS-Seg 输入合同，确认为适用用例；健康阴性对照核查为本地 0 例，如实标记缺失）。② 明确核定 OOD 验证边界：回答特异性与假阳性排查、解剖空间 IAC/CPA 约束及类型安全 unknown 保持；明确不能做瘤种分类、不能替代阴性对照门、不能做总体流行病学统计推断。形成冻结可执行包 `PKG-P4-04A` 规范（7 例受控用例、CPU 单线程、16 GiB 采样 RSS、900 秒超时、单次运行不重试，标记当前未授权）。③ 推进方案 C（固定 3D ROI 分类头方案 `PKG-P5-02`）可行性设计：量化分类数据缺口（VS 45 例留出集严格受保护不可用于训练；脑膜瘤 500 例缺少术前/术后状态元数据且 GTV 包含放疗靶区；胶质瘤仅 1 例；转移瘤 0 例；阴性 0 例；标注格式不统一需统一 ROI 裁剪规范）；制定患者级划分方案（严格按患者 ID 隔离防泄漏、VS 留出集终身隔离、BraTS 500 例按 Grade/Age/Sex 分层 60/20/20 划分）；设计固定 3D ROI 分类头网络与开集拒识架构（双通道输入 `(2, 64, 64, 64)`、轻量 3D CNN、开源商业友好许可、闭集 4 类加能量/置信度开集拒识、低于阈值显示“类型待确认”、开发阶段固定权重、最终用户零训练交付）。④ 严格遵守约束：暂缓 B，无新增推理、无新下载、无模型训练。产出确定性落盘报告 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/ood_precheck_and_p5_feasibility.json`。
+Files changed: p5_ood_and_feasibility.py、tests/test_goal_p4_vs_seg_audit.py、docs/AGENT_SYNC.md。
+Validation: `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p4_vs_seg_audit.py` 73/73 通过（新增 test 07 覆盖 A 输入预检 5 项判定、C 缺口量化与患者划分 3 项判定及落盘报告校验；日志 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/p4_test_run.log`）；`/opt/miniconda3/envs/dicom_gui/bin/ruff check tests/test_goal_p4_vs_seg_audit.py p5_ood_and_feasibility.py` 与 `git diff --check` 均 0 错误。全套 32 项源码、测试、核查脚本与产物哈希已更新至 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json`。
+Known limits / failures: ① 本地无任何健康/阴性 ceT1 脑部 MRI，`negative_validation` 依然缺乏基础数据；② 胶质瘤仅 1 例、转移瘤 0 例，若要训练多瘤种分类头，必须在后续阶段授权引入公开数据集；③ `PKG-P4-04A` 与 `PKG-P5-02` 均标记为未授权，本轮未执行任何模型前向或训练。
+Decision requested: 请用户裁定下一步执行方向：
+  - 授权执行 `PKG-P4-04A`：在 CPU 监护下单次运行冻结 VS-Seg 在这 7 例非 VS 病例（1 胶质瘤 + 6 脑膜瘤）上的假阳性证伪前向推理，核实是否产生假阳性激活并检验类型安全保持。
+  - 或继续保持只读，启动针对公开数据源（胶质瘤/转移瘤/阴性对照）与训练准入条件的详细规格制定。
+Next safe task: 等待用户对 `PKG-P4-04A` 执行授权的决策；在获得授权前保持只读。
+
+### 历史：PKG-P4-01 VS-SEG-240 补跑成功、45/45 阳性留出账本封存及 P5 病灶类型只读核查已完成（2026-10-25）
 
 Feedback for review
 Commit: 本节与 `feat(p4,p5): complete PKG-P4-01 VS-SEG-240, seal 45/45 ledger and establish P5 lesion-type audit` 同提交（紧随 `551bac4`）。
