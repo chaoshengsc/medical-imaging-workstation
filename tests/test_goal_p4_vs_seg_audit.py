@@ -1249,70 +1249,110 @@ def test_p5_readonly_audit_and_lesion_type_contracts() -> None:
 
 
 def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
-    """验证 P4-A 跨瘤种 OOD 输入合同预检与 P5-C 分类可行性设计（只读、无推理、无训练）。"""
+    """验证 P4-A 跨瘤种 OOD 实际研究适配路径预检、真实无前向空间还原与 P5-C 分类可行性设计。"""
     ood_res = audit_p4_ood_input_contracts(_ROOT)
     feas_res = audit_p5_classification_feasibility(_ROOT)
 
-    # 1. 验证 A: ReMIND-017 胶质瘤输入合同与几何判定
+    # 1. 验证 A: ReMIND-017 胶质瘤产品路径拒绝原因与研究路径无前向还原
     remind = ood_res['candidate_cases_precheck']['remind_017_glioma']
+    remind_prod = remind['product_admission_path']
+    remind_res = remind['research_adaptation_path']
+    remind_marker = remind_res['asymmetric_synthetic_marker_verification']
     check(
         remind['tumor_type'] == 'glioma'
         and remind['modality'] == 'MR'
-        and remind['contrast_enhanced'] is True
         and remind['matrix_shape_zyx'] == [176, 256, 224]
-        and remind['reference_ground_truth']['foreground_voxels'] == 407
-        and remind['geometry_contract']['strict_linear_1_micron_gate'] is False
-        and remind['geometry_contract']['bounded_mr_grid_fit_gate'] is True
-        and remind['applicability_decision'] == 'APPLICABLE',
-        'ReMIND-017 胶质瘤输入合同预检：176层ceT1、严格线性1微米残差超限但bounded MR拟合成立、407体素真值、适用',
+        and remind_prod['status'] == 'REJECTED_BY_PRODUCT_ADMISSION'
+        and remind['product_verdict'] == 'UNSUPPORTED'
+        and remind['research_verdict'] == 'PASS_RESEARCH_INPUT'
+        and 'geometry' in remind_prod['failed_gates']
+        and len(remind_prod['failure_reasons']) == 2
+        and remind_res['status'] == 'PASS_RESEARCH_ADAPTATION_VERIFIED'
+        and remind_res['no_forward_preprocessing']['model_cxyz_shape'] == [1, 224, 256, 176]
+        and remind_res['spatial_restoration_round_trip']['max_absolute_voxel_diff'] == 0.0
+        and remind_res['spatial_restoration_round_trip']['bit_identical_restoration'] is True
+        and remind_marker['bit_identical_restoration'] is True
+        and remind_marker['independent_of_ground_truth'] is True
+        and remind['precheck_verdict'] == 'APPLICABLE_UNDER_RESEARCH_BOUNDED_MR_ADAPTER',
+        'ReMIND-017 胶质瘤预检：记录产品路径几何与序列拦截原因；研究路径无前向预处理与非对称合成标记空间还原 0 残差 bit-identical',
     )
 
-    # 2. 验证 A: BraTS-MEN-RT 6例脑膜瘤输入合同
+    # 2. 验证 A: BraTS-MEN-RT 6例脑膜瘤产品格式拒绝与研究适配路径无前向还原
     brats = ood_res['candidate_cases_precheck']['brats_men_rt_6_meningioma']
     check(
         len(brats) == 6
-        and all(c['tumor_type'] == 'meningioma' for c in brats)
-        and all(c['modality'] == 'MR' for c in brats)
-        and all(c['contrast_enhanced'] is True for c in brats)
-        and all(c['applicability_decision'] == 'APPLICABLE_UNDER_NIFTI_BRIDGE' for c in brats)
-        and sum(1 for c in brats if c['needs_axis_reorientation_to_ras']) == 1,
-        'BraTS-MEN-RT 6例脑膜瘤输入合同预检：均为T1c NIfTI与GTV、5例原生RAS、1例LAS经翻转成立、NIfTI桥接适用',
+        and all(c['product_admission_path']['status'] == 'REJECTED_BY_PRODUCT_ADMISSION' for c in brats)
+        and all(c['product_verdict'] == 'UNSUPPORTED' for c in brats)
+        and all(c['research_verdict'] == 'PASS_RESEARCH_INPUT' for c in brats)
+        and all(c['product_admission_path']['failed_gates'] == ['format_rejection'] for c in brats)
+        and all(c['research_adaptation_path']['status'] == 'PASS_RESEARCH_ADAPTATION_VERIFIED' for c in brats)
+        and all(c['research_adaptation_path']['spatial_restoration_round_trip']['max_absolute_voxel_diff'] == 0 for c in brats)
+        and all(c['research_adaptation_path']['spatial_restoration_round_trip']['restoration_dice_with_ground_truth'] == 1.0 for c in brats)
+        and all(c['research_adaptation_path']['asymmetric_synthetic_marker_verification']['bit_identical_restoration'] is True for c in brats)
+        and all(c['precheck_verdict'] == 'APPLICABLE_UNDER_NIFTI_RESEARCH_ADAPTER' for c in brats),
+        'BraTS 6例脑膜瘤预检：记录产品路径 DICOM 格式拒绝；研究适配路径无前向空间还原与非对称合成标记全部 bit-identical',
     )
 
-    # 3. 验证 A: 健康阴性对照缺口
+    # 3. 验证 A: 健康阴性对照缺口真实记录与已知坏例负向拒识
     neg = ood_res['candidate_cases_precheck']['healthy_negative_controls']
+    bad_control = ood_res['candidate_cases_precheck']['known_bad_input_control']
     check(
         neg['cases_count'] == 0
         and neg['status'] == 'MISSING_ON_LOCAL_DISK'
-        and neg['applicability_decision'] == 'NOT_APPLICABLE_CURRENTLY_ABSENT',
-        '健康无瘤 ceT1 阴性对照核查：本地 0 例，如实标记缺失，不伪造阴性结果',
+        and neg['product_verdict'] == 'UNSUPPORTED'
+        and neg['research_verdict'] == 'UNSUPPORTED'
+        and neg['precheck_verdict'] == 'NOT_APPLICABLE_CURRENTLY_ABSENT'
+        and '未存放任何健康无瘤' in neg['failure_reason']
+        and bad_control['status'] == 'FAILED'
+        and bad_control['research_verdict'] == 'FAILED'
+        and len(bad_control['failure_reasons']) >= 2,
+        '健康无瘤 ceT1 阴性对照缺口如实记录；已知退化坏例（NaN/std=0）被研究适配路径严格判定为 FAILED 拒绝',
     )
 
-    # 4. 验证 A: 验证能回答什么与不能回答什么
-    ans_yes = ood_res['what_verification_answers']
-    ans_no = ood_res['what_verification_cannot_answer']
+    # 4. 验证 A: 修正全零输出解释，明确性能、样本量、阈值为待验证项
+    zero_corr = ood_res['zero_output_scientific_correction']
+    pending_items = zero_corr['explicit_pending_verification_items']
     check(
-        len(ans_yes) == 3
-        and len(ans_no) == 3
-        and any('特异性' in a for a in ans_yes)
-        and any('不能回答病灶究竟是什么瘤' in a for a in ans_no),
-        'OOD 验证边界核定：回答特异性与假阳性排查、解剖空间约束与类型安全；明确不能做瘤种分类或替代阴性门',
+        '未激活' in zero_corr['corrected_scientific_framing']
+        and len(zero_corr['potential_causes_of_non_activation']) == 3
+        and 'pending_item_1_performance' in pending_items
+        and 'pending_item_2_sample_size' in pending_items
+        and 'pending_item_3_threshold' in pending_items,
+        '修正全零输出解释：全零仅为默认未校准阈值下的非激活，将模型性能、统计样本量与判定阈值严格列为待验证项',
     )
 
-    # 5. 验证 A: 冻结包 PKG-P4-04A 规范
-    pkg_a = ood_res['frozen_package_specification']
+    # 5. 验证 A: 真正可执行的 7 例运行包 PKG-P4-04A v2 规范与未捆绑授权申请清单
+    pkg_a = ood_res['frozen_executable_package_specification']
+    reqs = pkg_a['unbundled_future_authorization_requests']
     check(
         pkg_a['package_id'] == 'PKG-P4-04A'
+        and pkg_a['specification_version'] == 'v2'
         and len(pkg_a['cases']) == 7
         and pkg_a['authorized_in_current_turn'] is False
         and pkg_a['requires_user_authorization'] is True
-        and pkg_a['resource_limits']['device'] == 'cpu'
+        and 'vs_seg_t1_p4_audit.py' in pkg_a['executable_command']
         and pkg_a['resource_limits']['threads'] == 1
-        and pkg_a['resource_limits']['sampled_process_group_rss_stop_bytes'] == 16 * 1024**3,
-        'PKG-P4-04A 冻结规范：7例受控用例、CPU单线程、16 GiB停止线、900秒超时，明确标记当前未授权',
+        and pkg_a['resource_limits']['sampled_process_group_rss_stop_bytes'] == 16 * 1024**3
+        and len(pkg_a['fail_stop_conditions']) == 3
+        and len(reqs) == 3
+        and all(not r['currently_authorized'] for r in reqs.values()),
+        'PKG-P4-04A v2 真正可执行规范：给出完整命令行、7例受控用例、CPU单线程、16 GiB停止线与三项独立分项授权申请',
     )
 
-    # 6. 验证 C: 数据与标签缺口量化
+    # 6. 验证 C: 分类数据来源混杂的处理方案（四支柱）
+    hetero = feas_res['heterogeneous_data_handling_scheme']
+    pillars = hetero['four_pillar_technical_solution']
+    check(
+        'Shortcut Learning' in hetero['core_challenge']
+        and len(pillars) == 4
+        and 'pillar_1_physical_space_standardization' in pillars
+        and 'pillar_2_intensity_harmonization' in pillars
+        and 'pillar_3_anti_shortcut_context_suppression' in pillars
+        and 'pillar_4_cross_site_stratification_and_abstention' in pillars,
+        'C 数据来源混杂处理方案：各向同性重采样、颅脑掩膜分位数归一化、病灶周围背景扰动掩蔽、多中心分层与开集能量拒识',
+    )
+
+    # 7. 验证 C: 数据与标签缺口量化（含病理与放疗GTV元数据核对）
     gaps = feas_res['data_gap_quantification']
     check(
         gaps['vestibular_schwannoma']['held_out_test_cases_quarantined'] == 45
@@ -1320,31 +1360,34 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
         and gaps['meningioma']['local_archive_cases'] == 500
         and gaps['meningioma']['grade_distribution']['WHO_Grade_1'] == 169
         and 'pre_postoperative_status' in gaps['meningioma']['missing_metadata']
+        and 'gross_tumor_vs_gtv_boundary' in gaps['meningioma']['missing_metadata']
         and gaps['glioma']['local_cases'] == 1
         and gaps['brain_metastasis']['local_cases'] == 0
         and gaps['healthy_negative_controls']['local_cases'] == 0,
-        'C 数据缺口量化：VS 45例留出集受保护禁用、脑膜瘤 500 例缺术前后元数据、胶质瘤仅 1 例、转移瘤 0 例、阴性 0 例',
+        'C 数据缺口量化：VS 45例留出集受保护禁用、脑膜瘤 500 例缺术前后与纯肿瘤边界元数据、胶质瘤仅 1 例、转移瘤 0 例、阴性 0 例',
     )
 
-    # 7. 验证 C: 患者级划分方案（防泄漏铁律）
+    # 8. 验证 C: 患者级划分方案（防泄漏复合键）、候选数据组合核查与固定 3D ROI 分类头
     split = feas_res['patient_level_split_feasibility']
-    check(
-        split['core_principle'] == 'STRICT_PATIENT_LEVEL_SPLITTING_NO_DATA_LEAKAGE'
-        and len(split['rules']) == 4
-        and split['proposed_meningioma_split_plan']['estimated_case_counts'] == {'train': 300, 'val': 100, 'test': 100},
-        'C 患者级划分设计：严格按患者 ID 隔离、VS 留出集绝对隔离、脑膜瘤 500 例按 Grade/Age/Sex 分层 60/20/20 划分',
-    )
-
-    # 8. 验证 C: 固定 3D ROI 分类头网络与开集拒识架构
+    combos = feas_res['candidate_dataset_combinations_audit']
+    crit = feas_res['draft_evaluation_and_stopping_criteria']
     arch = feas_res['fixed_3d_roi_classifier_architecture']
     check(
-        arch['model_nature'] == 'DEVELOPER_TRAINED_FIXED_WEIGHTS_ZERO_USER_TRAINING'
-        and arch['input_contract']['roi_crop_shape'] == [64, 64, 64]
+        split['core_principle'] == 'STRICT_PATIENT_LEVEL_SPLITTING_NO_DATA_LEAKAGE'
+        and split['composite_grouping_key_pattern'] == "f'{dataset_namespace}::{patient_id}'"
+        and split['proposed_meningioma_split_plan']['estimated_case_counts'] == {'train': 300, 'val': 100, 'test': 100}
+        and len(combos) == 3
+        and combos['candidate_combination_1_recommended']['status'] == 'RECOMMENDED_MULTICLASS_ROUTE'
+        and combos['candidate_combination_2_backup']['status'] == 'BACKUP_BINARY_CPA_ROUTE'
+        and combos['candidate_combination_3_minimal_poc']['status'] == 'CANNOT_CLOSE_STATISTICAL_TRAINING_FEASIBILITY'
+        and len(crit['closed_set_evaluation_metrics']) == 3
+        and len(crit['early_stopping_rules']) == 3
+        and arch['model_nature'] == 'DEVELOPER_TRAINED_FIXED_WEIGHTS_ZERO_USER_TRAINING'
         and arch['input_contract']['channels'] == 2
         and len(arch['closed_set_classes']) == 4
         and arch['open_set_abstention_mechanism']['abstention_threshold']['max_softmax_prob_threshold'] == 0.70
         and '类型待确认' in arch['open_set_abstention_mechanism']['ui_behavior']['when_abstained_or_unconfident'],
-        'C 固定 3D ROI 分类头设计：双通道输入、轻量 3D CNN、闭集 4 类加能量/置信度开集拒识、用户零训练交付',
+        'C 患者级划分与分类可行性：复合命名空间键、3组候选数据组合核查、预设评价/早停准则、双通道ROI分类头与开集拒识',
     )
 
     # 9. 验证落盘文件校验

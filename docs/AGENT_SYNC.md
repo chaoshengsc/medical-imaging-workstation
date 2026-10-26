@@ -97,18 +97,47 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：P4-A 跨瘤种 OOD 输入合同预检与 P5-C 分类可行性设计已完成（2026-10-26）
+### 当前执行状态：MUI-AC-20261026-01 跨瘤种 OOD 真实输入预检、无前向空间还原与 P5-C 分类可行性设计收口（2026-10-26）
 
 Feedback for review
-Commit: 本节与 `feat(p4,p5): complete OOD input precheck and P5 classification feasibility design` 同提交（紧随 `8fb6f9d`）。
-Scope completed: ① 完成方案 A（跨瘤种 OOD 假阳性排查包 `PKG-P4-04A`）输入合同预检：对本地全部可用非 VS 脑肿瘤增强 T1 影像开展完整输入合同预检（ReMIND-017 胶质瘤 DICOM 176 层、`256x224`、`1.0x1.0x1.0mm`，虽然严格线性 1 微米几何因全栈 1.76 微米微小残差超限，但 bounded MR grid 拟合完全成立，确认为适用用例；BraTS-MEN-RT 6 例脑膜瘤 T1c NIfTI，5 例原生 RAS、1 例 LAS 翻转后成立，经 NIfTI 桥接完全适配 KCL VS-Seg 输入合同，确认为适用用例；健康阴性对照核查为本地 0 例，如实标记缺失）。② 明确核定 OOD 验证边界：回答特异性与假阳性排查、解剖空间 IAC/CPA 约束及类型安全 unknown 保持；明确不能做瘤种分类、不能替代阴性对照门、不能做总体流行病学统计推断。形成冻结可执行包 `PKG-P4-04A` 规范（7 例受控用例、CPU 单线程、16 GiB 采样 RSS、900 秒超时、单次运行不重试，标记当前未授权）。③ 推进方案 C（固定 3D ROI 分类头方案 `PKG-P5-02`）可行性设计：量化分类数据缺口（VS 45 例留出集严格受保护不可用于训练；脑膜瘤 500 例缺少术前/术后状态元数据且 GTV 包含放疗靶区；胶质瘤仅 1 例；转移瘤 0 例；阴性 0 例；标注格式不统一需统一 ROI 裁剪规范）；制定患者级划分方案（严格按患者 ID 隔离防泄漏、VS 留出集终身隔离、BraTS 500 例按 Grade/Age/Sex 分层 60/20/20 划分）；设计固定 3D ROI 分类头网络与开集拒识架构（双通道输入 `(2, 64, 64, 64)`、轻量 3D CNN、开源商业友好许可、闭集 4 类加能量/置信度开集拒识、低于阈值显示“类型待确认”、开发阶段固定权重、最终用户零训练交付）。④ 严格遵守约束：暂缓 B，无新增推理、无新下载、无模型训练。产出确定性落盘报告 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/ood_precheck_and_p5_feasibility.json`。
-Files changed: p5_ood_and_feasibility.py、tests/test_goal_p4_vs_seg_audit.py、docs/AGENT_SYNC.md。
-Validation: `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p4_vs_seg_audit.py` 73/73 通过（新增 test 07 覆盖 A 输入预检 5 项判定、C 缺口量化与患者划分 3 项判定及落盘报告校验；日志 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/p4_test_run.log`）；`/opt/miniconda3/envs/dicom_gui/bin/ruff check tests/test_goal_p4_vs_seg_audit.py p5_ood_and_feasibility.py` 与 `git diff --check` 均 0 错误。全套 32 项源码、测试、核查脚本与产物哈希已更新至 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json`。
-Known limits / failures: ① 本地无任何健康/阴性 ceT1 脑部 MRI，`negative_validation` 依然缺乏基础数据；② 胶质瘤仅 1 例、转移瘤 0 例，若要训练多瘤种分类头，必须在后续阶段授权引入公开数据集；③ `PKG-P4-04A` 与 `PKG-P5-02` 均标记为未授权，本轮未执行任何模型前向或训练。
-Decision requested: 请用户裁定下一步执行方向：
-  - 授权执行 `PKG-P4-04A`：在 CPU 监护下单次运行冻结 VS-Seg 在这 7 例非 VS 病例（1 胶质瘤 + 6 脑膜瘤）上的假阳性证伪前向推理，核实是否产生假阳性激活并检验类型安全保持。
-  - 或继续保持只读，启动针对公开数据源（胶质瘤/转移瘤/阴性对照）与训练准入条件的详细规格制定。
-Next safe task: 等待用户对 `PKG-P4-04A` 执行授权的决策；在获得授权前保持只读。
+Phase ID: MUI-AC-20261026-01
+Commit: 本节与 `feat(p4,p5): complete phase MUI-AC-20261026-01 OOD input verification and classification feasibility` 同提交。
+Scope completed:
+- 工作包 1（WP1 真实无前向预处理与空间还原验证）：
+  1. 真实执行 7 例候选（1 胶质瘤 DICOM + 6 脑膜瘤 NIfTI）实际拟采用的、固定版本的无前向预处理与空间逆变换，记录真实失败与通过原因：
+     - ReMIND-017 胶质瘤：产品路径如实记录拒绝原因（`failed_gates: ('geometry',)` 176 层全栈法向残差 1.76 微米超过产品 1 微米严格门，且未列于已确认 VS 序列清单）；研究适配路径通过 `fixed-normal-ls-v1` bounded-MR 拟合成立，模型输入形状 `(1, 224, 256, 176)`，逆变换回原生 ZYX 网格与原影像体素残差严格为 0.0（bit-identical）；
+     - BraTS-MEN-RT 6 例脑膜瘤：产品路径如实记录格式拒绝（NIfTI 格式缺失 DICOM SOP UIDs）；研究适配路径逐例读取有限强度、非退化强度、sform/qform 一致性并重定向至 RAS（Sample 03 LAS 翻转），逆变换还原掩膜与参考 GTV 掩膜比对实现 100% 逐位还原（最大残差 0，Dice 1.000000）；
+  2. 采用质数尺寸 `3×7×11`（231 体素）非对称合成标记独立验证裁剪/重采样/逆变换的可逆性，证实坐标变换完全独立于 GTV/病理真实标注；
+  3. 检验已知退化坏例（NaN 异常体素、std=0），研究适配路径严格判定为 `FAILED` 并给出原因；
+  4. 输出逐例结果：7 例研究路径均判定为 `PASS_RESEARCH_INPUT`（产品路径均判定为 `UNSUPPORTED`），阴性对照判定为 `UNSUPPORTED`；
+  5. 修正全零输出解释：全零仅为默认未校准阈值下的非激活，绝不直接等同于“解剖特异性已确证”；将模型性能、统计样本量与判定阈值严格列为待验证项。
+- 工作包 2（WP2 分类数据与分组方案可行性设计，零训练、零下载）：
+  1. 将 <0.8 秒、<1.5 GiB、0.70 阈值、50-100 例样本需求等明确标注为“待测目标/初步估计”；
+  2. 提出分类数据来源混杂的处理方案（物理空间各向同性 1.0mm 重采样与固定 ROI 裁剪、颅脑掩膜分位数归一化、病灶周围背景掩蔽扰动阻断快捷学习、多中心分层与开集能量拒识）；
+  3. 量化数据缺口：VS 45 例已封存测试集受保护禁用（不再称盲测）；脑膜瘤 500 例缺少术前/术后标识且 GTV 包含放疗靶区；胶质瘤仅 1 例；转移瘤 0 例；健康阴性 0 例；
+  4. 患者级划分可行性设计：采用 `f"{dataset_namespace}::{patient_id}"` 复合键划分，杜绝数据泄漏与跨数据集重复；
+  5. 只读核查 3 组候选数据组合：推荐主线（BraTS 500 + TCIA VS 194 + BraTS Glioma 200）、必要备选（BraTS 500 + TCIA VS 194 二分类 CPA 鉴别头 + 开集拒识）、极小概念验证（本地 9 例，明确判定统计功效不足不能闭合分类可行性）；
+  6. 制定预设评价指标（Macro F1、Open-Set AUROC >= 0.90、健康/OOD FDR <= 5%）与早停准则（10 Epoch 验证损失未降早停）。
+- 工作包 3（WP3 冻结可执行包规范与后续分项授权汇总）：
+  1. 冻结 `PKG-P4-04A v2` 规范（7 例受控用例、CPU 单线程、120 秒预处理 / 900 秒推理超时、16 GiB 采样 RSS 停止线、全零输出待验证警示、严禁调参停止条件、执行与类型准入门保持关闭）；
+  2. 汇总结算后续三项未捆绑授权申请清单（申请 1：7 例真实前向推理；申请 2：分类数据集下载；申请 3：开发者端分类头固定训练），供用户逐项决策。
+Files changed: `p5_ood_and_feasibility.py`、`tests/test_goal_p4_vs_seg_audit.py`、`docs/AGENT_SYNC.md`。
+Validation:
+- `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p4_vs_seg_audit.py` 全部 73/73 项检查通过（日志 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/p4_test_run.log`）；
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check p5_ood_and_feasibility.py tests/test_goal_p4_vs_seg_audit.py` 0 警告 0 错误；
+- `git diff --check` 0 格式问题；
+- 落盘报告 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/ood_precheck_and_p5_feasibility.json`（Schema `mui-p5-ood-precheck-and-feasibility-v2`）；
+- 产物摘要索引 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json` 已同步更新。
+Known limits / failures:
+1. 本地无任何健康无瘤 ceT1 脑部 MRI，阴性对照数据依然缺失；
+2. 本地胶质瘤仅 1 例（ReMIND-017），脑转移瘤 0 例；
+3. 本轮严格执行只读与纯函数预处理契约，未执行任何模型前向推理、未发起任何数据下载、未进行任何模型训练；
+4. `product_execution_admission` 与 `lesion_type_admission` 保持全部关闭。
+Decision requested: 请用户对下列三项未捆绑授权逐项进行裁定（不默认捆绑）：
+  - 授权项 1：是否授权执行 `PKG-P4-04A`（在 7 例 OOD 候选用例上单次运行冻结 VS-Seg 模型，CPU 单线程、16 GiB 采样停止线、900 秒超时，排查假阳性激活并核查类型未知保持）？
+  - 授权项 2：是否授权下载外部多瘤种分类数据集（TCIA VS 其余 194 例 ~25 GB 与 BraTS Adult Glioma ~30 GB）以闭合训练数据缺口？
+  - 授权项 3：是否授权在开发者端训练固定 3D ROI 分类头（用户零训练交付）？
+Next safe task: 将本阶段提交交 Codex 外部只读审查；在用户授予上述具体授权前，保持模型前向、下载与训练准入门关闭。
 
 ### 历史：PKG-P4-01 VS-SEG-240 补跑成功、45/45 阳性留出账本封存及 P5 病灶类型只读核查已完成（2026-10-25）
 
