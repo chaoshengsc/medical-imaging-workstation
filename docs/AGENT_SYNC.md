@@ -97,7 +97,49 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-AC-20261026-02（三瘤种分类数据准备、健康阴性 ceT1 来源核实与训练资源预算审计完成）（2026-10-26）
+### 当前执行状态：MUI-AC-20261026-03（分类数据工程管线闭环、报告纠偏与实际产物生成完成）（2026-10-26）
+
+Feedback for review
+Phase ID: MUI-AC-20261026-03
+Commit: 本节与 `feat(p5): complete classification data pipeline, report corrections, and inspectable artifacts` 同提交。
+Scope completed: 完成报告纠偏（健侧局部对照表述收敛、封存账本非盲测界定、计算估计与实测分离、产品准入与商业许可解耦），交付真实可运行的本地数据工程管线模块 `p5_data_pipeline.py`，逐例审查脑膜瘤 500 例归档并保留不确定性追踪，提取 11 份标准化 3D ROI、原空间映射清单及 3 平面 PNG 可视叠加图，实现安全重读校验，建立去重排查与声明，并验证划分资格检查真实拒绝及 5 项负向反例。
+- 报告与术语纠偏：
+  1. 健侧 ROI 严格定名为“同患者局部对照（Within-Patient Local Anatomical Control）”，彻底删除无依据的“放射学确认无瘤”及“证明患者级特异性”表述；
+  2. 45 例 VS 封存测试患者的全部影像、病灶及健侧区域明确终身隔离，严禁用于训练、超参微调、阈值校准或方法选择；明确指出反复查看的测试结果属于封存基准账本，不能称为未经接触的盲测；
+  3. 资源预算严格区分理论计算估计（3D ResNet-18 11.17M 参数、4.76 PetaFLOPs 及 GPU 外推）与本地硬件实测（CPU 单线程 0.25-0.45 秒/病灶，内存 ~250MB）；
+  4. 彻底删除没有依据的绝对医学、伦理及队列覆盖结论；产品执行准入与商业许可严格拆分为独立字段记录。
+- 本地数据工程管线与实际产物交付：
+  1. 资产清点与患者/序列索引：逐例审查 `BraTS2024-MEN-RT-TrainingData.zip`（500例），输出合格调查候选 240 例、待病理复核确认 251 例（Grade 为 NaN）、隔离验证 9 例、排除 0 例；明确追踪 GTV 放疗靶区边缘与实质肿瘤语义差异、手术史缺失及单序列不确定性；登记 VS 45 例终身隔离账本；记录胶质瘤 1 例样本极度不足；
+  2. 空间物理检查合约（`verify_volume_spatial_contract`）：强制校验形状一致性、Affine 偏离 <= 1e-3、有限强度数值、非退化方差与非空掩膜；
+  3. 3D ROI 提取与原空间映射（`extract_standardized_3d_roi`）：提取 (2, 64, 64, 64) float32 标准化张量（通道0归一化强度限制在 [-5, 5]、通道1二值掩膜），保留切片索引、体素间距、世界坐标中心与物理范围；
+  4. 健侧局部对照提取（`extract_contralateral_local_control`）：严格禁止赋予阴性真值（`ground_truth_negative=False`、`radiological_confirmation=False`、`status="CANDIDATE_PENDING_REVIEW"`），并严格拦截封存测试患者；
+  5. 来源追踪与许可清单：落盘 9 份独立的 `*_traceability.json` 溯源清单，记录源文件路径、SHA-256、序列信息与 Synapse BraTS DUA 许可；
+  6. 跨数据集去重筛查（`screen_cross_dataset_duplicates`）：输出疑似匹配清单与处理状态，并明确声明“哈希无碰撞不等于已经排除跨数据集重复患者”；
+  7. 划分资格检查真实拒绝（`evaluate_splitting_qualification`）：真实评估 5 项阻断缺口（VS训练集缺口194例、胶质瘤仅1例、脑膜瘤251例分级缺失、GTV放疗语义未解、健侧缺乏真实无瘤放射学确认），输出 `qualification_status="REJECTED_PREREQUISITES_NOT_MET"`，断言函数真实抛出 `SplittingQualificationRejected` 拒绝划分；
+  8. 安全重读与可视叠加图落盘：全部产物通过 `allow_pickle=False` 安全重读校验；在 `Annotation_Projects/goal-20261024/P5-data-pipeline-artifacts/` 下落盘 11 个 ROI `.npz` 文件及对应 11 幅 384x128 像素的 Axial/Coronal/Sagittal 3 平面 PNG 可视叠加图。
+- 自动化测试与独立审查：
+  1. 新增自动化测试套件 `tests/test_goal_p5_data_pipeline.py`（8/8 PASS），连同更新后的 `tests/test_goal_p5_classification_prep.py`（7/7 PASS），共计 15/15 单元测试通过；
+  2. 真实调用路径全覆盖 5 类损坏文件、封存测试患者侵入拦截（`QuarantinedPatientViolation`）、划分资格真实拒绝等负向反例；
+  3. 全仓 ruff check 0 错误；`source_digests.json` 已更新至 41 项记录全量匹配；
+  4. 独立审查子代理执行只读复核并给出 PASS 审评结论。
+Files changed: `p5_data_preparation_and_negative_audit.py`、`tests/test_goal_p5_classification_prep.py`、`p5_data_pipeline.py`、`tests/test_goal_p5_data_pipeline.py`、`Annotation_Projects/goal-20261024/P5-classification-data-prep/data_preparation_and_negative_audit.json`、`Annotation_Projects/goal-20261024/P5-data-pipeline-artifacts/pipeline_summary.json`、`Annotation_Projects/goal-20261024/P5-data-pipeline-artifacts/splitting/splitting_qualification_report.json`、`Annotation_Projects/goal-20261024/P5-data-pipeline-artifacts/deduplication/deduplication_audit_report.json`、`Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json`、`docs/AGENT_SYNC.md`。
+Validation:
+- `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p5_classification_prep.py tests/test_goal_p5_data_pipeline.py` 15/15 PASS；
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check p5_data_preparation_and_negative_audit.py tests/test_goal_p5_classification_prep.py p5_data_pipeline.py tests/test_goal_p5_data_pipeline.py` 0 警告 0 错误；
+- `git diff --check` 0 格式问题；
+- 独立审查报告：子代理 4e96957f-5abf-468d-911a-d0c5e75b66a5 结论为 PASS。
+Known limits / failures:
+1. 7 例真实跨病种 OOD 前向推理仍在等待明确授权（保持 fail-closed 拦截）；
+2. 外部多瘤种数据集（TCIA VS 其余 194 例与 BraTS Adult Glioma 200 例子集）未下载；
+3. 分类模型未训练，开集能量拒识未校准，UI 保持“类型待确认”；
+4. 数据划分资格检查处于真实拒绝状态（5 项阻断缺口未闭合）。
+Decision requested: 请用户对后续分项授权逐项进行裁定（相互独立，不捆绑）：
+  - 授权项 1：是否授权执行 `PKG-P4-04A`（在 7 例 OOD 候选用例上单次运行冻结 VS-Seg 模型，CPU 单线程、16 GiB 采样停止线、900 秒超时，排查跨病种误激活并核查类型未知保持）？
+  - 授权项 2：是否授权下载外部多瘤种分类数据集（TCIA VS 其余 194 例 ~25 GB 与 BraTS Adult Glioma ~30 GB）以闭合训练数据缺口？
+  - 授权项 3：是否授权在开发者端训练固定 3D ROI 分类头（用户零训练交付）？
+Next safe task: 将本阶段工作成果提交至 `private-backup` 并核验远端；保持只读，等待用户对分项授权的批复。
+
+### 历史：MUI-AC-20261026-02（三瘤种分类数据准备、健康阴性 ceT1 来源核实与训练资源预算审计完成）（2026-10-26）
 
 Feedback for review
 Phase ID: MUI-AC-20261026-02

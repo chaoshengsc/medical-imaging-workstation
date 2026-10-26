@@ -143,13 +143,16 @@ class TestGoalP5ClassificationDataPreparation(unittest.TestCase):
         self.assertEqual(arch["output_classes"], ["vestibular_schwannoma", "meningioma", "glioma"])
         self.assertEqual(arch["gflops_per_roi_forward"], 33.2)
 
-        # Developer training budget
-        dev = budget["developer_training_budget"]
-        self.assertEqual(dev["samples_per_epoch"], 796)
-        self.assertEqual(dev["target_epochs"], 60)
-        self.assertEqual(dev["total_estimated_petaflops"], 4.76)
-        self.assertEqual(dev["hardware_profiles"]["gpu_profile_high_end"]["peak_vram_required_gib"], 3.5)
-        self.assertEqual(dev["hardware_profiles"]["cpu_fallback_profile"]["peak_system_rss_gib"], 4.0)
+        # Compute estimates & measurements
+        theo = budget["theoretical_compute_estimates"]
+        self.assertEqual(theo["samples_per_epoch"], 796)
+        self.assertEqual(theo["target_epochs"], 60)
+        self.assertEqual(theo["total_estimated_petaflops"], 4.76)
+
+        hw = budget["hardware_benchmark_measurements"]
+        self.assertEqual(hw["local_cpu_measured"]["benchmark_status"], "BENCHMARKED_ON_LOCAL_HARDWARE")
+        self.assertEqual(hw["gpu_theoretical_extrapolations"]["high_end_profile"]["estimated_vram_gib"], 3.5)
+        self.assertEqual(hw["gpu_theoretical_extrapolations"]["cpu_training_profile"]["estimated_rss_gib"], 4.0)
 
         # End user profile
         user = budget["end_user_inference_profile"]
@@ -168,7 +171,8 @@ class TestGoalP5ClassificationDataPreparation(unittest.TestCase):
         self.assertFalse(bounds["real_forward_inference_executed"])
         self.assertFalse(bounds["external_downloads_executed"])
         self.assertFalse(bounds["model_training_executed"])
-        self.assertFalse(bounds["product_admission_opened"])
+        self.assertFalse(bounds["product_execution_admission"])
+        self.assertEqual(bounds["commercial_and_data_licensing"], "ACADEMIC_RESEARCH_ONLY_NO_COMMERCIAL_ADMISSION")
         self.assertFalse(bounds["lesion_type_admission_opened"])
 
         # Check existing disk artifact

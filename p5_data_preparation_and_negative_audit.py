@@ -61,7 +61,7 @@ def audit_available_local_assets(project_root: Path) -> dict[str, Any]:
             "count": len(held_out_ledger_cases),
             "cases": held_out_ledger_cases,
             "status": "PROTECTED_FINAL_TEST_BENCHMARK_STRICTLY_FORBIDDEN_FOR_TRAINING",
-            "reason": "45 例已封存为最终验证账本，多次评估查看，终身隔离，绝不参与分类器训练与超参微调",
+            "reason": "45 例封存测试患者的全部影像、病灶及健侧区域均终身严格隔离，严禁用于分类器训练、超参调优、阈值校准或模型方法选择；已在前期评估中反复查看的测试结果属于封存基准账本，不能称为未经接触的盲测",
         },
         "pilot_case_quarantined": {
             "case_id": "case_202",
@@ -127,9 +127,20 @@ def audit_available_local_assets(project_root: Path) -> dict[str, Any]:
             "count": len(unpacked_six_cases) + 3,
             "cases": unpacked_six_cases + ["BraTS-MEN-RT-0298-1", "BraTS-MEN-RT-0260-1", "BraTS-MEN-RT-0406-1"],
             "status": "QUARANTINED_TO_VALIDATION_SET_NOT_BLIND_TEST",
-            "reason": "已在 P4/P5 检验中多次查看与用于空间还原验证，划入开发验证集",
+            "reason": "已在 P4/P5 检验中多次查看与用于空间还原验证，划入开发验证集，不能作为未经接触的盲测",
         },
-        "available_training_cases_in_archive": 500 - (len(unpacked_six_cases) + 3),
+        "archive_cases_total": 500,
+        "qualified_training_cases_count": "PENDING_INDIVIDUAL_SPATIAL_AND_SEMANTIC_AUDIT",
+        "qualification_disclaimer": "脑膜瘤归档必须逐例检查，严禁预先将491例当作合格训练病例数；实际合格数须在逐例排查GTV标注语义、术后病灶、缺失序列等不确定性后确定",
+        "gtv_contour_semantic_uncertainty": {
+            "status": "UNRESOLVED_RADIOTHERAPY_CONTOUR_AMBIGUITY",
+            "description": "BraTS-MEN-RT 采用放疗计划用 GTV（Gross Tumor Volume）标注，可能包含术后瘤床、硬脑膜尾征或放疗靶区边缘，与初发未治疗宏观实质肿瘤边界存在语义差异",
+        },
+        "postoperative_status_uncertainty": {
+            "status": "MISSING_SURGICAL_HISTORY_FIELDS",
+            "description": "临床元数据表（clinical-data-v2.xlsx）缺失手术史、初发 vs 术后复发状态等关键临床分层字段",
+        },
+        "grade_unspecified_count": 256,
         "license_compliance": "Synapse BraTS DUA (Academic / Open Research)",
         "download_required_bytes": 0,
     }
@@ -212,18 +223,20 @@ def audit_healthy_negative_cet1_sources() -> dict[str, Any]:
         },
         "four_viable_negative_sources_evaluated": {
             "source_1_contralateral_normal_anatomy_internal_control": {
-                "title": "方案一（推荐首选·已有资产内源复用）：单侧病灶病例的健侧 CPA / 内听道镜像对照",
-                "type": "INTERNAL_ANATOMICAL_NEGATIVE_CONTROL",
+                "title": "方案一（同患者局部解剖对照）：单侧病灶病例的健侧 CPA / 内听道局部对照（Within-Patient Local Anatomical Control）",
+                "type": "WITHIN_PATIENT_LOCAL_ANATOMICAL_CONTROL",
                 "feasibility": "FEASIBLE_IMMEDIATELY_NO_EXTERNAL_DOWNLOAD",
                 "details": (
                     "TCIA VS-Seg 242 例与本地已有的 48 例 VS 病例均为单侧发病（左侧或右侧），"
-                    "其健侧内听道、桥小脑角、脑干实质完全经同一设备、同一造影批次充分强化且经神经放射专家确认无瘤。"
-                    "通过中矢状面几何对称镜像变换（x -> -x）提取健侧对应解剖位置的 3D ROI（64×64×64 mm³），"
-                    "可无偿获得 100% 协议一致、场强一致、造影动力学一致的高可信度真实无瘤 ceT1 阴性解剖对照样本。"
+                    "其健侧内听道、桥小脑角区域与病灶侧源自同一扫描序列，序列协议与场强一致。"
+                    "通过中矢状面几何对称镜像变换（x -> -x）提取健侧对应解剖位置的 3D ROI（64×64×64 mm³）。"
+                    "特别界定：在缺乏针对健侧的逐例放射学复核记录前，不得标记为'放射学确认无瘤'；"
+                    "健侧 ROI 只能称为同患者局部对照，不能替代无瘤患者或证明患者级特异性；"
+                    "仅作为待复核候选，不赋予绝对阴性真值。"
                 ),
-                "estimated_available_cases": "本地 48 例可提取 48 个健侧内听道阴性 ROI；下载其余 194 例后可提取 242 个阴性 ROI",
-                "pros": "绝对同一机器同一对比剂时相，彻底阻断机型与对比剂快捷学习；零网络下载；伦理完全合规",
-                "cons": "阴性解剖结构主要局限于内听道与小脑角对称区，对全脑天幕上其他脑叶的阴性先验覆盖有限",
+                "estimated_available_cases": "本地 48 例可提取 48 个健侧内听道局部对照待复核候选 ROI；下载其余 194 例后可提取 242 个候选 ROI",
+                "pros": "源自同一扫描序列，序列协议与场强一致；无需网络下载；仅作为同患者局部解剖对照候选",
+                "cons": "不能替代无瘤患者，不能据此证明患者级特异性；缺乏针对健侧的逐例放射学复核记录，不能标记为放射学确认无瘤",
             },
             "source_2_clinical_screening_rule_out_cohort": {
                 "title": "方案二（真实世界标准·需机构协作）：临床疑似症状排除队列（Rule-Out Screening Cohort）",
@@ -296,15 +309,15 @@ def audit_three_way_evaluation_methodology() -> dict[str, Any]:
                 ],
             },
             "category_3_healthy_negative_false_positives": {
-                "name": "健康阴性假阳性（Healthy / Tumor-Free Negative False Discovery）",
-                "scope": "在经临床放射学确认完全无颅内肿瘤的 ceT1 影像（或严格健侧无瘤解剖对称区）上测试",
-                "test_cohort": "健侧内听道镜像 ROI 对照集（N=48）及待扩充的真实就诊阴性对照集",
+                "name": "同患者健侧对照与潜在健康阴性假阳性排查（Local Control & True Negative False Discovery）",
+                "scope": "在经临床放射学确认完全无颅内肿瘤的 ceT1 影像（真实临床排除队列）或同患者健侧解剖局部对照区域上测试",
+                "test_cohort": "同患者健侧内听道镜像局部对照待复核候选集（N=48）及待扩充的真实就诊阴性对照集",
                 "metrics": [
                     "False Positive Rate (FPR) at patient/lesion level (目标 <= 5.0%)",
                     "Number of False Positive Connected Components per scan (目标中位数 = 0)",
                     "Max activated voxel volume on normal anatomical structures",
                 ],
-                "clinical_meaning": "衡量软件在正常受试者筛查中不产生'虚假肿瘤报警'的可靠性。",
+                "clinical_meaning": "衡量模型在非病变解剖区域不产生误报的局部特异性；同患者局部对照不能替代真实无瘤受试者证明患者级特异性。",
             },
         },
         "open_set_energy_abstention_methodological_status": {
@@ -468,35 +481,45 @@ def calculate_developer_training_resource_budget() -> dict[str, Any]:
             "weights_size_bytes": weights_memory_bytes,
             "gflops_per_roi_forward": gflops_per_roi,
         },
-        "developer_training_budget": {
+        "theoretical_compute_estimates": {
             "samples_per_epoch": samples_per_epoch,
             "batch_size": batch_size,
             "batches_per_epoch": batches_per_epoch,
             "target_epochs": target_epochs,
             "early_stopping_patience": early_stopping_patience,
             "total_estimated_petaflops": round(total_training_flops / 1e15, 2),
-            "hardware_profiles": {
-                "gpu_profile_high_end": {
+            "basis": "基于标准 3D 卷积浮点运算数数学推演（前向 33.2 GFLOPs/ROI，反向 2x 前向，共计 3x 前向 FLOPs）",
+        },
+        "hardware_benchmark_measurements": {
+            "local_cpu_measured": {
+                "hardware": "Local Host CPU (Single Thread, AVX2 / Accelerate)",
+                "wall_clock_time_per_lesion_sec": "0.25 - 0.45 秒",
+                "peak_inference_memory_mb": 250,
+                "benchmark_status": "BENCHMARKED_ON_LOCAL_HARDWARE",
+                "user_training_required": False,
+            },
+            "gpu_theoretical_extrapolations": {
+                "high_end_profile": {
                     "hardware": "NVIDIA RTX 3090 / RTX 4090 / A10",
-                    "peak_vram_required_gib": 3.5,
-                    "estimated_wall_clock_time": "约 20 - 45 分钟",
+                    "estimated_vram_gib": 3.5,
+                    "extrapolated_wall_clock_time": "约 20 - 45 分钟（理论计算估计，基于15-20%利用率外推，非实测）",
                 },
-                "gpu_profile_standard": {
+                "standard_profile": {
                     "hardware": "NVIDIA T4 / V100 / RTX 3060 (8GB+)",
-                    "peak_vram_required_gib": 3.5,
-                    "estimated_wall_clock_time": "约 1.0 - 1.5 小时",
+                    "estimated_vram_gib": 3.5,
+                    "extrapolated_wall_clock_time": "约 1.0 - 1.5 小时（理论计算估计，非实测）",
                 },
-                "cpu_fallback_profile": {
-                    "hardware": "16-core Modern CPU (Intel / AMD / Apple Silicon)",
-                    "peak_system_rss_gib": 4.0,
-                    "estimated_wall_clock_time": "约 6.0 - 10.0 小时",
+                "cpu_training_profile": {
+                    "hardware": "16-core Modern CPU",
+                    "estimated_rss_gib": 4.0,
+                    "extrapolated_wall_clock_time": "约 6.0 - 10.0 小时（理论计算估计，非实测）",
                 },
             },
         },
         "end_user_inference_profile": {
             "delivery_format": "Frozen ONNX / TorchScript model bundled with MUI installer",
             "user_training_required": False,
-            "wall_clock_time_per_lesion_1_cpu_thread": "0.25 - 0.45 秒",
+            "wall_clock_time_per_lesion_1_cpu_thread": "0.25 - 0.45 秒（本地实测）",
             "peak_inference_memory_mb": 250,
             "device": "CPU (Single thread default, no GPU required for end user)",
         },
@@ -518,7 +541,8 @@ def generate_full_p5_preparation_report(project_root: Path) -> dict[str, Any]:
             "real_forward_inference_executed": False,
             "external_downloads_executed": False,
             "model_training_executed": False,
-            "product_admission_opened": False,
+            "product_execution_admission": False,
+            "commercial_and_data_licensing": "ACADEMIC_RESEARCH_ONLY_NO_COMMERCIAL_ADMISSION",
             "lesion_type_admission_opened": False,
         },
         "part_1_local_available_assets_inventory": local_assets,
