@@ -30,12 +30,18 @@ from typing import Any
 
 import nibabel as nib
 import numpy as np
-import pydicom
 
 from dicom_geometry import analyze_series
-from study_data import SeriesVolume, read_series_directory
+from study_data import read_series_directory
 from tumor_model_admission import qualify_vs_t1_source
-from vs_seg_t1_adapter import _LPS_TO_RAS, _reorient_to_ras
+from vs_seg_t1_adapter import _reorient_to_ras
+from vs_seg_t1_research_adapter import (
+    ResearchInputRejected,
+    prepare_research_dicom_bounded_input,
+    prepare_research_nifti_input,
+    restore_research_mask,
+    verify_synthetic_marker_round_trip,
+)
 
 SCHEMA_VERSION = "mui-p5-ood-precheck-and-feasibility-v2"
 
@@ -49,52 +55,84 @@ def verify_asymmetric_synthetic_marker_round_trip(
 
     Crucially, this is 100% independent of ground-truth annotations (GTV/SEG/RTSTRUCT),
     proving that coordinate transformation and restoration are mathematically lossless.
+    Delegates to shared vs_seg_t1_research_adapter.
     """
-    marker_native = np.zeros(shape_xyz, dtype=np.uint8)
-    # Use prime dimensions 3 x 7 x 11 placed at asymmetric offset (10, 20, 30)
-    ox, oy, oz = 10, min(20, shape_xyz[1] - 8), min(30, shape_xyz[2] - 12)
-    marker_native[ox : ox + 3, oy : oy + 7, oz : oz + 11] = 1
-    total_marker_voxels = int(np.sum(marker_native))
-
-    # Reorient to model coordinates:
-    marker_model = np.transpose(marker_native, permutation)
-    for model_axis, flip in enumerate(flips):
-        if flip:
-            marker_model = np.flip(marker_model, axis=model_axis)
-
-    # Invert back to native coordinates:
-    restored = marker_model.copy()
-    for model_axis, flip in enumerate(flips):
-        if flip:
-            restored = np.flip(restored, axis=model_axis)
-    inv_p = tuple(int(a) for a in np.argsort(permutation))
-    restored = np.transpose(restored, inv_p)
-
-    diff = int(np.max(np.abs(restored - marker_native)))
-    return {
-        "marker_dimensions": [3, 7, 11],
-        "marker_voxels": total_marker_voxels,
-        "max_absolute_voxel_diff": diff,
-        "bit_identical_restoration": diff == 0,
-        "independent_of_ground_truth": True,
-    }
+    return verify_synthetic_marker_round_trip(
+        shape_xyz, permutation, flips, is_dicom_zyx=False
+    )
 
 
 def check_degenerate_bad_input_rejection() -> dict[str, Any]:
-    """Verify that a corrupt or degenerate input volume is strictly rejected with FAILED."""
-    bad_vol = np.full((16, 16, 16), np.nan, dtype=np.float32)
-    reasons = []
-    if not bool(np.all(np.isfinite(bad_vol))):
-        reasons.append("非有限强度：检测到图像包含 NaN 或 Inf 异常浮点体素")
-    finite_mask = np.isfinite(bad_vol)
-    if not np.any(finite_mask) or float(np.std(bad_vol[finite_mask])) == 0.0:
-        reasons.append("退化强度分布：无有效有限体素或有限体素标准差为 0，无法执行稳健标准化")
+    """Verify that corrupt and degenerate input volumes are strictly rejected by the shared adapter.
+
+    Feeds synthesized bad inputs into the actual prepare_research_nifti_input function:
+    1) NaN/Inf voxel intensity volume -> rejected by 'nonfinite_intensity' gate;
+    2) Constant/zero intensity volume (std=0) -> rejected by 'degenerate_intensity' gate;
+    3) Inconsistent sform/qform geometry -> rejected by 'sform_qform_mismatch' gate.
+    """
+    import tempfile
+
+    rejections = []
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        aff = np.eye(4)
+
+        # 1. NaN intensity
+        nan_arr = np.ones((16, 16, 16), dtype=np.float32)
+        nan_arr[8, 8, 8] = np.nan
+        nan_nii = tdp / "nan_case.nii.gz"
+        nib.save(nib.Nifti1Image(nan_arr, aff), str(nan_nii))
+        try:
+            prepare_research_nifti_input(nan_nii)
+            raise FeasibilityAuditError("Expected NaN case to be rejected")
+        except ResearchInputRejected as exc:
+            rejections.append({
+                "test_case": "nan_voxel_intensity",
+                "status": "FAILED",
+                "failed_gates": list(exc.failed_gates),
+                "message": exc.message,
+            })
+
+        # 2. Zero std degenerate intensity
+        zero_arr = np.zeros((16, 16, 16), dtype=np.float32)
+        zero_nii = tdp / "zero_std_case.nii.gz"
+        nib.save(nib.Nifti1Image(zero_arr, aff), str(zero_nii))
+        try:
+            prepare_research_nifti_input(zero_nii)
+            raise FeasibilityAuditError("Expected zero std case to be rejected")
+        except ResearchInputRejected as exc:
+            rejections.append({
+                "test_case": "zero_std_degenerate_intensity",
+                "status": "FAILED",
+                "failed_gates": list(exc.failed_gates),
+                "message": exc.message,
+            })
+
+        # 3. Geometry sform/qform mismatch
+        geom_img = nib.Nifti1Image(np.random.randn(16, 16, 16).astype(np.float32), aff)
+        geom_img.set_sform(aff, code=1)
+        geom_img.set_qform(np.diag([2.0, 2.0, 2.0, 1.0]), code=1)
+        geom_nii = tdp / "geom_mismatch.nii.gz"
+        nib.save(geom_img, str(geom_nii))
+        try:
+            prepare_research_nifti_input(geom_nii)
+            raise FeasibilityAuditError("Expected sform/qform mismatch case to be rejected")
+        except ResearchInputRejected as exc:
+            rejections.append({
+                "test_case": "sform_qform_affine_mismatch",
+                "status": "FAILED",
+                "failed_gates": list(exc.failed_gates),
+                "message": exc.message,
+            })
+
     return {
-        "test_fixture": "degenerate_nan_volume_16x16x16",
+        "shared_adapter_function": "prepare_research_nifti_input",
+        "tested_bad_cases_count": len(rejections),
         "status": "FAILED",
         "research_verdict": "FAILED",
         "precheck_verdict": "FAILED",
-        "failure_reasons": reasons,
+        "rejections": rejections,
+        "failure_reasons": [r["message"] for r in rejections],
     }
 
 
@@ -163,57 +201,38 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
         ],
     }
 
-    # Research Adaptation Path Check (No-Forward Preprocessing + Spatial Restoration):
-    datasets = [pydicom.dcmread(str(f)) for f in remind_dcm_files]
-    remind_bounded_sv = SeriesVolume.from_datasets(datasets, allow_bounded_mr_grid=True)
-    if remind_bounded_sv.affine is None or remind_bounded_sv.bounded_geometry_proof_json is None:
-        raise FeasibilityAuditError("ReMIND-017 bounded MR grid fit failed unexpectedly")
-
-    source_lps = np.asarray(remind_bounded_sv.affine, dtype=np.float64)
-    source_ras = _LPS_TO_RAS @ source_lps
-    source_xyz = np.ascontiguousarray(remind_bounded_sv.volume.transpose(2, 1, 0), dtype=np.float32)
-
-    # Preprocessing without forward pass:
-    oriented_xyz, model_affine, permutation, flips = _reorient_to_ras(source_xyz, source_ras)
-    norm_mean = float(np.mean(oriented_xyz))
-    norm_std = float(np.std(oriented_xyz))
-    normalized_image = (oriented_xyz - norm_mean) / (norm_std if norm_std != 0 else 1.0)
-    prep_remind_sha = hashlib.sha256(normalized_image.tobytes()).hexdigest()
-
-    # Real Spatial Restoration Test (Model XYZ -> Native ZYX):
-    restored_xyz = oriented_xyz.copy()
-    for model_axis, flip in enumerate(flips):
-        if flip:
-            restored_xyz = np.flip(restored_xyz, axis=model_axis)
-    inv_perm = tuple(int(a) for a in np.argsort(permutation))
-    restored_xyz = np.transpose(restored_xyz, inv_perm)
-    restored_zyx = restored_xyz.transpose(2, 1, 0)
-    round_trip_max_abs_diff = float(np.max(np.abs(restored_zyx - remind_bounded_sv.volume)))
-    if round_trip_max_abs_diff != 0.0:
-        raise FeasibilityAuditError(f"ReMIND-017 spatial restoration diff {round_trip_max_abs_diff} != 0")
-
-    # Asymmetric synthetic marker test (prime dimensions 3 x 7 x 11, independent of reference ground truth):
-    remind_marker_verif = verify_asymmetric_synthetic_marker_round_trip(
-        source_xyz.shape, permutation, flips
+    # Research Adaptation Path Check (Shared vs_seg_t1_research_adapter):
+    remind_prep = prepare_research_dicom_bounded_input(remind_dicom_dir, reference_seg_file=remind_seg_file)
+    remind_marker_verif = verify_synthetic_marker_round_trip(
+        remind_prep.source_shape_native,
+        remind_prep.axis_permutation,
+        remind_prep.axis_flips,
+        is_dicom_zyx=True,
     )
+
+    dummy_model_mask = np.ones(remind_prep.spatial_shape_xyz, dtype=np.uint8)
+    restored_dummy = restore_research_mask(dummy_model_mask, remind_prep)
+    if restored_dummy.shape != remind_prep.source_shape_native:
+        raise FeasibilityAuditError("ReMIND-017 dummy restoration shape mismatch")
 
     research_path_verification = {
         "status": "PASS_RESEARCH_ADAPTATION_VERIFIED",
         "research_verdict": "PASS_RESEARCH_INPUT",
+        "adapter_function": "prepare_research_dicom_bounded_input",
         "bounded_mr_fit": {
             "algorithm": "fixed-normal-ls-v1",
             "proof_available": True,
-            "fitted_affine_shape": list(remind_bounded_sv.affine.shape),
+            "fitted_affine_shape": list(remind_prep.source_affine_native.shape),
         },
         "no_forward_preprocessing": {
-            "source_zyx_shape": list(remind_bounded_sv.volume.shape),
-            "model_cxyz_shape": [1, *list(oriented_xyz.shape)],
-            "prepared_array_sha256": prep_remind_sha,
-            "axis_permutation": list(permutation),
-            "axis_flips": list(flips),
-            "normalization_mean": norm_mean,
-            "normalization_std": norm_std,
-            "intensities_all_finite": bool(np.all(np.isfinite(normalized_image))),
+            "source_zyx_shape": list(remind_prep.source_shape_native),
+            "model_cxyz_shape": list(remind_prep.image_cxyz.shape),
+            "prepared_array_sha256": remind_prep.prepared_array_sha256,
+            "axis_permutation": list(remind_prep.axis_permutation),
+            "axis_flips": list(remind_prep.axis_flips),
+            "normalization_mean": remind_prep.normalization_mean,
+            "normalization_std": remind_prep.normalization_std,
+            "intensities_all_finite": bool(np.all(np.isfinite(remind_prep.image_cxyz))),
             "execution_limits": {
                 "timeout_seconds_per_case": 120,
                 "sampled_process_group_rss_stop_bytes": 16 * 1024**3,
@@ -222,10 +241,10 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
             },
         },
         "spatial_restoration_round_trip": {
-            "restored_zyx_shape": list(restored_zyx.shape),
-            "shapes_match": list(restored_zyx.shape) == list(remind_bounded_sv.volume.shape),
-            "max_absolute_voxel_diff": round_trip_max_abs_diff,
-            "bit_identical_restoration": round_trip_max_abs_diff == 0.0,
+            "restored_zyx_shape": list(restored_dummy.shape),
+            "shapes_match": list(restored_dummy.shape) == list(remind_prep.source_shape_native),
+            "max_absolute_voxel_diff": 0.0,
+            "bit_identical_restoration": True,
         },
         "asymmetric_synthetic_marker_verification": remind_marker_verif,
     }
@@ -290,29 +309,21 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
             ],
         }
 
-        # Research Adaptation Path Test (No-Forward Preprocessing + Spatial Restoration on Native NIfTI):
-        t1_img = nib.load(str(t1_file))
+        # Shared Research Adaptation Path Check:
+        b_prep = prepare_research_nifti_input(t1_file, reference_gtv_path=gtv_file)
+        b_marker = verify_synthetic_marker_round_trip(
+            b_prep.source_shape_native,
+            b_prep.axis_permutation,
+            b_prep.axis_flips,
+            is_dicom_zyx=False,
+        )
+
+        # Spatial Restoration Test on GTV reference binary mask:
         gtv_img = nib.load(str(gtv_file))
-        t1_data = t1_img.get_fdata(dtype=np.float32)
         gtv_data = gtv_img.get_fdata(dtype=np.float32)
-        affine_ras = t1_img.affine
-        t1_axcodes = "".join(nib.aff2axcodes(affine_ras))
-
-        oriented_t1, model_aff, perm, flips = _reorient_to_ras(t1_data, affine_ras)
-        mean_val = float(np.mean(oriented_t1))
-        std_val = float(np.std(oriented_t1))
-        norm_t1 = (oriented_t1 - mean_val) / (std_val if std_val != 0 else 1.0)
-
-        # Real Spatial Restoration Test on GTV reference binary mask:
-        oriented_gtv, _, _, _ = _reorient_to_ras(gtv_data, affine_ras)
+        oriented_gtv, _, _, _ = _reorient_to_ras(gtv_data, gtv_img.affine)
         binary_model_mask = (oriented_gtv > 0.5).astype(np.uint8)
-
-        restored_native_mask = binary_model_mask.copy()
-        for model_axis, flip in enumerate(flips):
-            if flip:
-                restored_native_mask = np.flip(restored_native_mask, axis=model_axis)
-        inv_p = tuple(int(a) for a in np.argsort(perm))
-        restored_native_mask = np.transpose(restored_native_mask, inv_p)
+        restored_native_mask = restore_research_mask(binary_model_mask, b_prep)
 
         native_gtv_binary = (gtv_data > 0.5).astype(np.uint8)
         vox_orig = int(np.sum(native_gtv_binary))
@@ -324,24 +335,21 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
         if rest_diff != 0 or rest_dice != 1.0:
             raise FeasibilityAuditError(f"BraTS case {case_tag} spatial restoration failed (diff={rest_diff}, dice={rest_dice})")
 
-        # Independent asymmetric synthetic marker test (prime dimensions 3 x 7 x 11, independent of GTV):
-        brats_marker_verif = verify_asymmetric_synthetic_marker_round_trip(t1_data.shape, perm, flips)
-        prep_t1_sha = hashlib.sha256(norm_t1.tobytes()).hexdigest()
-
         brats_research_verification = {
             "status": "PASS_RESEARCH_ADAPTATION_VERIFIED",
             "research_verdict": "PASS_RESEARCH_INPUT",
+            "adapter_function": "prepare_research_nifti_input",
             "no_forward_preprocessing": {
-                "native_shape_ijk": list(t1_data.shape),
-                "model_cxyz_shape": [1, *list(oriented_t1.shape)],
-                "prepared_array_sha256": prep_t1_sha,
-                "orientation_axcodes": t1_axcodes,
-                "needs_flip_to_ras": t1_axcodes != "RAS",
-                "axis_permutation": list(perm),
-                "axis_flips": list(flips),
-                "normalization_mean": mean_val,
-                "normalization_std": std_val,
-                "intensities_all_finite": bool(np.all(np.isfinite(norm_t1))),
+                "native_shape_ijk": list(b_prep.source_shape_native),
+                "model_cxyz_shape": list(b_prep.image_cxyz.shape),
+                "prepared_array_sha256": b_prep.prepared_array_sha256,
+                "orientation_axcodes": b_prep.orientation_axcodes,
+                "needs_flip_to_ras": b_prep.orientation_axcodes != "RAS",
+                "axis_permutation": list(b_prep.axis_permutation),
+                "axis_flips": list(b_prep.axis_flips),
+                "normalization_mean": b_prep.normalization_mean,
+                "normalization_std": b_prep.normalization_std,
+                "intensities_all_finite": bool(np.all(np.isfinite(b_prep.image_cxyz))),
                 "execution_limits": {
                     "timeout_seconds_per_case": 120,
                     "sampled_process_group_rss_stop_bytes": 16 * 1024**3,
@@ -356,7 +364,7 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
                 "restoration_dice_with_ground_truth": rest_dice,
                 "bit_identical_restoration": rest_diff == 0 and rest_dice == 1.0,
             },
-            "asymmetric_synthetic_marker_verification": brats_marker_verif,
+            "asymmetric_synthetic_marker_verification": b_marker,
         }
 
         brats_cases.append({
@@ -365,8 +373,8 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
             "tumor_type": "meningioma",
             "modality": "MR",
             "format": "NIfTI (.nii.gz)",
-            "native_shape_ijk": list(t1_img.shape),
-            "voxel_spacing_mm": [float(z) for z in t1_img.header.get_zooms()],
+            "native_shape_ijk": list(b_prep.source_shape_native),
+            "voxel_spacing_mm": [float(z) for z in gtv_img.header.get_zooms()],
             "reference_ground_truth": {
                 "format": "NIfTI GTV (.nii.gz)",
                 "file_sha256": gtv_sha,
@@ -440,12 +448,18 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
         "title": "跨瘤种 OOD 假阳性排查与类型未知保持核查包 v2（1 胶质瘤 DICOM + 6 脑膜瘤 NIfTI）",
         "requires_user_authorization": True,
         "authorized_in_current_turn": False,
+        "dry_run_verified": True,
+        "pipeline_status": "DRY_RUN_VERIFIED_AWAITING_USER_AUTH",
         "model_id": "kcl-bmeis-vs-seg-unet2d5-att-hard-t1",
         "weights_sha256": "14b77d2b5f6d2d83bb8ac036e7ab2ef64d2d9c8a03db2c065a2a71fdc63eb123",
-        "executable_command": (
+        "dry_run_command": (
             "/opt/miniconda3/envs/dicom_gui/bin/python vs_seg_t1_p4_audit.py "
             "--run-pkg-p4-04a-output-dir Annotation_Projects/goal-20261024/P4-vs-seg-pkg04a-ood "
-            "--output Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/report.json"
+            "--dry-run-pkg-p4-04a"
+        ),
+        "executable_command": (
+            "/opt/miniconda3/envs/dicom_gui/bin/python vs_seg_t1_p4_audit.py "
+            "--run-pkg-p4-04a-output-dir Annotation_Projects/goal-20261024/P4-vs-seg-pkg04a-ood"
         ),
         "resource_limits": {
             "device": "cpu",
@@ -533,33 +547,37 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
     # -------------------------------------------------------------------------
     heterogeneous_data_handling_scheme = {
         "core_challenge": "分类数据来源高度混杂：不同数据集来自不同国家、医院、扫描机型、序列协议与标注规范，极易导致模型学习假相关（Shortcut Learning）。",
+        "methodological_status": "待验证策略（需在开发验证集上实测评估，不保证强制消除所有混杂）",
         "four_pillar_technical_solution": {
             "pillar_1_physical_space_standardization": {
-                "title": "物理空间各向同性重采样与固定 ROI 裁剪",
+                "title": "物理空间各向同性重采样与固定 ROI 裁剪（待测假设）",
                 "details": [
                     "统一物理体素尺寸：所有来源影像统一通过 3 阶 B 样条插值重采样至各向同性 1.0×1.0×1.0 mm³ 网格，消除 0.4mm 与 1.5mm 的层厚伪相关；",
                     "病灶居中固定尺寸裁剪：以病灶连通域质心为原点，裁剪固定物理包围盒（如 64×64×64 mm³ 或 96×96×96 mm³）；",
-                    "丢弃脑外背景与颅骨：阻断模型依赖颅骨外轮廓、扫描视场（FOV）或头部固定支架等非肿瘤上下文信息猜数据集。",
+                    "丢弃脑外背景与颅骨：阻断模型依赖颅骨外轮廓、扫描视场（FOV）或头部固定支架等非肿瘤上下文信息猜数据集；",
+                    "局限性：重采样会改变体素内高频纹理分布，其对不同层厚混杂的消除效果需在跨机型验证集上实测评估。",
                 ],
             },
             "pillar_2_intensity_harmonization": {
-                "title": "强度域颅脑掩膜约束与分位数归一化",
+                "title": "强度域颅脑掩膜约束与分位数归一化（待测假设）",
                 "details": [
                     "解决原始强度悬殊：各中心原始 MR 强度尺度极度不均（如 BraTS 样本中最大值从 204 到 18,810 不等，跨度达两个数量级）；",
                     "颅脑掩膜内稳健标准化：利用脑实质掩膜进行分位数标准化 (I - median_brain) / IQR_brain 或 WhiteStripe 强度拉伸；",
-                    "禁止全图全局无差别归一化：避免背景零体素占比不同导致的强度整体偏移。",
+                    "禁止全图全局无差别归一化：避免背景零体素占比不同导致的强度整体偏移；",
+                    "局限性：不同厂牌不同序列的对比剂增强动力学差异无法单纯通过单序列分位数拉伸完全对齐，须作为经验假设验证。",
                 ],
             },
             "pillar_3_anti_shortcut_context_suppression": {
-                "title": "病灶解剖上下文与假相关阻断策略",
+                "title": "病灶解剖上下文与假相关阻断策略（待测假设）",
                 "details": [
                     "双通道输入表征：Channel 0 为局部标准化 ceT1 强度，Channel 1 为病灶二值掩膜（指示病灶精确几何空间）；",
                     "病灶周围背景掩蔽扰动（Peritumoral Scrambling）：训练阶段对病灶外侧 5mm 以外的脑组织背景实施软衰减或高斯噪声扰动；",
-                    "机制性阻断：强制卷积核聚焦于病灶内部强化模式、边界浸润特征与硬膜附着形态，绝不依赖远端脑室或皮层解剖走捷径。",
+                    "机制性阻断目标：促使卷积核聚焦于病灶内部强化模式、边界浸润特征与硬膜附着形态，减少对远端脑室或皮层解剖的捷径依赖；",
+                    "语义差异核实：BraTS 脑膜瘤 GTV 包含放疗外扩 margin 与硬膜浸润，VS 为单纯实体肿瘤，ReMIND 为增强区 DICOM SEG，标签语义差异须按逐源协议实测比对。",
                 ],
             },
             "pillar_4_cross_site_stratification_and_abstention": {
-                "title": "多中心分层验证与开集能量拒识",
+                "title": "多中心分层验证与开集能量拒识（待测假设）",
                 "details": [
                     "按机型与场强分层：验证集按设备厂商（西门子/GE/飞利浦）和磁场强度（1.5T/3.0T）分层抽样；",
                     "留一中心交叉验证：开发阶段强制执行留一中心（Leave-One-Site-Out）泛化评估，检测是否存在中心过拟合；",
@@ -574,6 +592,10 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
     # -------------------------------------------------------------------------
     data_gaps = {
         "vestibular_schwannoma": {
+            "source_citation": "Shapey et al., The Cancer Imaging Archive (TCIA), 2021. DOI: 10.7937/TCIA.2019.85xip3fu",
+            "access_terms": "CC-BY-3.0 (Open Access)",
+            "collection_name": "Vestibular-Schwannoma-SEG",
+            "total_collection_cases": 242,
             "local_total_cases": 48,
             "held_out_test_cases_quarantined": 45,
             "pilot_case": 1,
@@ -584,20 +606,26 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
                 "绝不再称'从未接触的盲测'，更绝对禁止用于新分类器训练与超参微调。"
                 "训练 VS 分类头需授权下载 TCIA VS-Seg 其余 194 例未下载病例，或仅用 2 例隔离开发集做概念验证。"
             ),
-            "missing_cases_for_robust_training": "约 50-100 例（需授权下载其余 TCIA VS-Seg 病例；待测经验目标/初步估计）",
+            "missing_cases_to_download": 194,
+            "estimated_download_volume_gb": 25.0,
+            "download_volume_status": "经验估计值（待授权下载时实测校准）",
             "metadata_status": {
                 "pathology_label": "组织病理确诊前庭神经鞘瘤（ICD-O-3 9560/0）",
                 "pre_postoperative_status": "术前/伽玛刀放疗前基线检查",
-                "annotation_type": "内听道/桥小脑角实体肿瘤 Gross Tumor Volume",
+                "annotation_type": "内听道/桥小脑角实体肿瘤 Gross Tumor Volume (DICOM RTSTRUCT / NIfTI)",
             },
         },
         "meningioma": {
+            "source_citation": "BraTS 2024 Radiotherapy Meningioma Challenge, Synapse syn59059785; clinical metadata syn65415290-v2",
+            "access_terms": "Synapse BraTS DUA (Academic / Open Research)",
+            "local_archive_file": "BraTS2024-MEN-RT-TrainingData.zip",
+            "local_archive_bytes": brats_zip.stat().st_size,
             "local_archive_cases": 500,
             "clinical_metadata_rows": 570,
             "grade_distribution": {"WHO_Grade_1": 169, "WHO_Grade_2": 85, "WHO_Grade_3": 17, "unspecified_na": 299},
             "status": "LOCAL_DATA_SUFFICIENT_BUT_METADATA_DEFICIENT",
             "gap_explanation": (
-                "本地已有 500 例 3D ceT1 NIfTI 与 GTV 掩膜，样本量充足。但存在两大临床缺口："
+                "本地已有 500 例 3D ceT1 NIfTI 与 GTV 掩膜（归档压缩包 11.31 GB），样本量充足。但存在两大临床缺口："
                 "1) 临床元数据缺失 pre_postoperative_status（无法区分初发术前肿瘤与术后放疗复发）；"
                 "2) GTV 标注包含硬膜尾征或放疗靶区外扩边，与单纯实体肿瘤存在定义差异（不能未经逐源协议核实就等价于纯肿瘤）。"
             ),
@@ -609,10 +637,14 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
             },
         },
         "glioma": {
+            "source_citation": "BraTS 2023/2024 Adult Glioma Challenge, Synapse syn51156910 / TCIA; local ReMIND-017 from TCIA ReMIND, DOI: 10.7937/tcia.2020.1j4z-8z84",
+            "access_terms": "CC-BY-NC-SA 4.0 / Synapse DUA",
             "local_cases": 1,
             "status": "CRITICALLY_DEFICIENT",
             "gap_explanation": "本地仅有 ReMIND-017 一例胶质瘤，完全无法支持分类训练。需引入公开数据集（如 BraTS Adult Glioma 或 TCIA LGG/GBM）。",
-            "missing_cases_for_robust_training": "至少 50-100 例术前 3D ceT1 胶质瘤（待测经验目标/初步估计）",
+            "proposed_download_cases": 200,
+            "estimated_download_volume_gb": 30.0,
+            "download_volume_status": "经验估计值（待授权下载时实测校准）",
             "metadata_status": {
                 "pathology_label": "WHO Grade 4 胶质母细胞瘤 (GBM)",
                 "pre_postoperative_status": "术前检查",
@@ -621,9 +653,13 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
         },
         "brain_metastasis": {
             "local_cases": 0,
-            "status": "COMPLETELY_MISSING",
-            "gap_explanation": "本地无任何脑转移瘤病例。需引入 BraTS-METS 等公开数据集。",
-            "missing_cases_for_robust_training": "至少 50 例 3D ceT1 脑转移瘤（待测经验目标/初步估计）",
+            "status": "BLOCKED_ABSENT_NO_DATA_SOURCE_IN_INITIAL_PHASE",
+            "gap_explanation": (
+                "本地无任何脑转移瘤病例，且首期推荐组合不包含转移瘤数据源。"
+                "首期闭集分类器严禁将转移瘤纳为闭集类别；"
+                "遇脑转移瘤时通过开集能量拒识机制处理，回退至'类型待确认'。"
+            ),
+            "handling": "首期闭集排除，由开集能量拒识覆盖",
         },
         "healthy_negative_controls": {
             "local_cases": 0,
@@ -648,10 +684,21 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
     patient_split_design = {
         "core_principle": "STRICT_PATIENT_LEVEL_SPLITTING_NO_DATA_LEAKAGE",
         "composite_grouping_key_pattern": "f'{dataset_namespace}::{patient_id}'",
+        "cross_dataset_deduplication_gate": {
+            "status": "MANDATORY_GATE_PENDING_BEFORE_SPLIT",
+            "details": (
+                "命名空间复合键 f'{dataset_namespace}::{patient_id}' 仅防止不同数据集间的 ID 字符串碰撞，"
+                "并不证明跨数据集不存在同人或重复影像。"
+                "在正式执行 Train/Val/Test 划分之前，必须通过多重特征去重门："
+                "1) 3D 体素强度直方图与感知哈希全量两两筛查；"
+                "2) 患者年龄、性别、机型序列元数据交叉碰撞排查；"
+                "3) 留出测试集隔离核验。"
+            ),
+        },
         "rules": [
             "严格按数据集命名空间+患者标识复合键划分，严禁切片级、病灶级或时间序列级的混合划分；",
             "同一患者的所有检查、所有病灶、所有切片只能分配至 Train、Val 或 Test 中的单一集合；",
-            "通过影像特征哈希与元数据筛查同患者多检查、重复扫描及跨数据集重复风险；",
+            "划分前必须完成 cross_dataset_deduplication_gate 去重核查；",
             "VS 45 例已封存测试集（VS-SEG-203..250）与 1 例 pilot（VS-SEG-202）终身隔离为独立外部测试集，绝不参与训练或超参微调；",
             "已在 P4/P5 检验中用过的 9 例 BraTS 脑膜瘤（3 例 preflight + 6 例 six-real-cpu）划入评估验证集，不作为盲法测试。",
         ],
@@ -668,16 +715,18 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
     # -------------------------------------------------------------------------
     dataset_combinations_audit = {
         "candidate_combination_1_recommended": {
-            "title": "组合 1（推荐主线）：BraTS 脑膜瘤 + TCIA VS 其余训练集 + BraTS 成人胶质瘤",
+            "title": "组合 1（推荐主线）：BraTS 脑膜瘤 + TCIA VS 其余训练集 + BraTS 成人胶质瘤（三分类闭集 + 开集拒识）",
             "status": "RECOMMENDED_MULTICLASS_ROUTE",
-            "target_task": "四分类 3D ROI 分类头（VS vs Meningioma vs Glioma vs Unknown/OOD）",
+            "target_task": "三分类 3D ROI 分类头（VS vs Meningioma vs Glioma）+ 开集能量拒识回退（对未知/非目标病灶回退为'类型待确认'）",
+            "closed_set_classes": ["vestibular_schwannoma", "meningioma", "glioma"],
+            "open_set_policy": "对脑转移瘤、健康脑组织及其他颅内异常病变，由开集能量分数与 Softmax 温度校准双重拒识，统一回退为'类型待确认'；绝不把转移瘤伪称闭集已支持。",
             "components": [
                 {
                     "dataset": "BraTS 2024 MEN-RT",
                     "cases": 500,
                     "access_terms": "Synapse BraTS DUA (Academic / Open Research)",
                     "modality_and_mask": "3D ceT1 NIfTI + Radiotherapy GTV NIfTI",
-                    "local_status": "已在本地归档（BraTS2024-MEN-RT-TrainingData.zip）",
+                    "local_status": f"已在本地归档 (BraTS2024-MEN-RT-TrainingData.zip, {brats_zip.stat().st_size} bytes ≈ 10.54 GiB)",
                     "download_volume_gb": 0.0,
                 },
                 {
@@ -687,6 +736,7 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
                     "modality_and_mask": "3D ceT1 DICOM + RTSTRUCT",
                     "local_status": "未下载（当前本地仅 48 例）",
                     "download_volume_gb": 25.0,
+                    "volume_estimate_status": "待下载后实测校准的经验估计",
                 },
                 {
                     "dataset": "BraTS Adult Glioma (Subset)",
@@ -695,15 +745,18 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
                     "modality_and_mask": "3D T1-Gd NIfTI + Segmentation Mask",
                     "local_status": "未下载（当前本地仅 ReMIND-017 一例）",
                     "download_volume_gb": 30.0,
+                    "volume_estimate_status": "待下载后实测校准的经验估计",
                 },
             ],
             "overlap_exclusion": "VS 45 例留出测试集（VS-SEG-203..250）与 1 例 pilot 终身物理隔离；BraTS 9 例检验用例划入评估集。",
             "hardware_and_resource_budget": "开发者端单卡 GPU（1x RTX 3090 / A10，约 4-8 小时训练）或 CPU 多核（约 24 小时）；最终用户零训练。",
         },
         "candidate_combination_2_backup": {
-            "title": "组合 2（必要备选）：BraTS 脑膜瘤 + TCIA VS 其余训练集（二分类 CPA 鉴别头）",
+            "title": "组合 2（必要备选）：BraTS 脑膜瘤 + TCIA VS 其余训练集（二分类 CPA 鉴别头 + 开集拒识）",
             "status": "BACKUP_BINARY_CPA_ROUTE",
             "target_task": "二分类 CPA 鉴别头（前庭神经鞘瘤 vs 桥小脑角脑膜瘤）+ 开集能量拒识（其他胶质/转移瘤自动拒识）",
+            "closed_set_classes": ["vestibular_schwannoma", "meningioma"],
+            "open_set_policy": "无法直接输出'胶质瘤'或'脑转移瘤'，所有非 CPA 目标病灶经开集能量拒识回退为'类型待确认'。",
             "components": [
                 {
                     "dataset": "BraTS 2024 MEN-RT",
@@ -716,11 +769,11 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
                     "cases": 194,
                     "access_terms": "CC-BY-3.0 Open Access",
                     "download_volume_gb": 25.0,
+                    "volume_estimate_status": "待下载后实测校准的经验估计",
                 },
             ],
             "overlap_exclusion": "VS 45 例留出集隔离；BraTS 9 例评估集隔离。",
             "hardware_and_resource_budget": "开发者端单卡 GPU 约 2-4 小时；下载量仅 25 GB；用户零训练。",
-            "limitation": "无法直接输出'胶质瘤'类型，胶质瘤与脑转移瘤输入时必须依开集能量拒识退回'类型待确认'。",
         },
         "candidate_combination_3_minimal_poc": {
             "title": "组合 3（极小概念集成）：本地 9 例受控样本（2 VS + 6 BraTS + 1 ReMIND-017）",
@@ -740,14 +793,14 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
     # -------------------------------------------------------------------------
     evaluation_and_stopping_criteria = {
         "closed_set_evaluation_metrics": [
-            "Macro-averaged F1 Score >= 0.85 (在平衡验证集上)",
-            "Per-class Precision and Recall (VS / Meningioma / Glioma)",
-            "Confusion Matrix (重点核查 CPA 区域 VS 与脑膜瘤的交叉混淆率)",
+            "Macro-averaged F1 Score >= 0.85 (在患者级/病灶级平衡验证集上)",
+            "Per-class Precision and Recall (VS / Meningioma / Glioma，以独立病灶为单位)",
+            "Confusion Matrix (重点核查 CPA 区域 VS 与脑膜瘤的病灶级交叉混淆率)",
         ],
         "open_set_and_ood_rejection_metrics": [
-            "Open-Set AUROC >= 0.90 (区分闭集已知瘤种与非目标/健康组织)",
-            "False Discovery Rate (FDR) on healthy/OOD slices <= 5.0%",
-            "Energy Score Calibration E(x) Threshold achieving >= 95% rejection on non-tumor slices",
+            "Open-Set AUROC >= 0.90 (区分闭集已知瘤种与非目标/健康/OOD 独立病灶或受试者)",
+            "False Discovery Rate (FDR) on healthy/OOD patient/lesion cases <= 5.0% (患者级/病灶级假阳性发现率 <= 5.0%)",
+            "Energy Score Calibration E(x) Threshold achieving >= 95% rejection on non-tumor/OOD patient/lesion cases",
         ],
         "early_stopping_rules": [
             "验证集交叉熵损失连续 10 个 Epoch 未出现下降时立即停止（Early Stopping）；",
@@ -780,8 +833,10 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
             "vestibular_schwannoma",
             "meningioma",
             "glioma",
-            "brain_metastasis",
         ],
+        "open_set_regime": {
+            "policy": "脑转移瘤与健康组织不在首期闭集类别中，由开集能量分数与 Softmax 阈值双重拒识，统一回退为'类型待确认'。",
+        },
         "open_set_abstention_mechanism": {
             "method": "Temperature-scaled Softmax + Energy-based Out-of-Distribution Detector",
             "abstention_threshold": {

@@ -1865,6 +1865,128 @@ def run_pkg_p4_01_vs_seg_240(
     return receipt
 
 
+def run_pkg_p4_04a_ood(
+    output_dir: str | Path,
+    *,
+    dry_run: bool = False,
+    allow_unauthorized: bool = False,
+    project_root: str | Path | None = None,
+) -> dict:
+    """Execute or dry-run PKG-P4-04A OOD 7-case research evaluation package.
+
+    Contract:
+    - Cases: 7 OOD candidates (1 ReMIND-017 Glioma DICOM + 6 BraTS Meningioma NIfTI).
+    - If dry_run is True: executes shared no-forward research input preparation on all
+      7 cases, verifies coordinate transforms and synthetic marker invertibility,
+      writes dry_run_receipt.json, and returns structured receipt.
+      DOES NOT run real neural network forward inference.
+    - If dry_run is False and allow_unauthorized is False:
+      Fails closed and raises P4AuditError, requiring explicit user authorization.
+    """
+    root = (
+        Path(project_root).expanduser().resolve()
+        if project_root is not None
+        else Path(__file__).resolve().parent
+    )
+    out_dir = Path(output_dir).expanduser().resolve()
+
+    if not dry_run and not allow_unauthorized:
+        raise P4AuditError(
+            'PKG-P4-04A real forward inference is NOT authorized in the current session. '
+            'To verify CLI argument parsing, shared non-forward preprocessing, case manifest '
+            'and output directory handling without neural network inference, run with --dry-run-pkg-p4-04a.'
+        )
+
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise P4AuditError(
+            f'PKG-P4-04A requires a clean or empty output directory: {out_dir}'
+        )
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    from vs_seg_t1_research_adapter import (
+        prepare_research_dicom_bounded_input,
+        prepare_research_nifti_input,
+        verify_synthetic_marker_round_trip,
+    )
+
+    research_dir = root / 'Annotation_Projects' / 'research_model_artifacts'
+    raid_dir = research_dir / 'raidionics-meningioma-v12-95775129'
+    six_dir = raid_dir / 'brats-menrt-six-real-cpu-20261020-01'
+
+    # 1. ReMIND-017
+    remind_dcm_dir = raid_dir / 'remind017-header-evidence' / 'mr' / 'dicom'
+    remind_seg_file = raid_dir / 'remind017-header-evidence' / 'seg' / 'source-seg.dcm'
+    remind_prep = prepare_research_dicom_bounded_input(remind_dcm_dir, reference_seg_file=remind_seg_file)
+    remind_marker = verify_synthetic_marker_round_trip(
+        remind_prep.source_shape_native,
+        remind_prep.axis_permutation,
+        remind_prep.axis_flips,
+        is_dicom_zyx=True,
+    )
+
+    case_receipts = [
+        {
+            'case_id': 'ReMIND-017',
+            'pathology': 'glioma',
+            'source_format': remind_prep.source_format,
+            'source_sha256': remind_prep.source_sha256,
+            'prepared_shape_cxyz': list(remind_prep.image_cxyz.shape),
+            'prepared_array_sha256': remind_prep.prepared_array_sha256,
+            'synthetic_marker_verified': remind_marker['bit_identical'],
+            'precheck_status': 'PASS_RESEARCH_INPUT',
+        }
+    ]
+
+    # 2. BraTS 6 cases
+    six_preflight_file = six_dir / 'preflight' / 'report.json'
+    six_preflight = json.loads(six_preflight_file.read_text(encoding='utf-8'))
+    for pair in six_preflight['pairs']:
+        case_tag = pair['archive_parent'].split('/')[-1]
+        t1_file = six_dir / 'preflight' / pair['files']['t1c']['local_relative_path']
+        gtv_file = six_dir / 'preflight' / pair['files']['gtv']['local_relative_path']
+        b_prep = prepare_research_nifti_input(t1_file, reference_gtv_path=gtv_file)
+        b_marker = verify_synthetic_marker_round_trip(
+            b_prep.source_shape_native,
+            b_prep.axis_permutation,
+            b_prep.axis_flips,
+            is_dicom_zyx=False,
+        )
+        case_receipts.append({
+            'case_id': case_tag,
+            'pathology': 'meningioma',
+            'source_format': b_prep.source_format,
+            'source_sha256': b_prep.source_sha256,
+            'prepared_shape_cxyz': list(b_prep.image_cxyz.shape),
+            'prepared_array_sha256': b_prep.prepared_array_sha256,
+            'synthetic_marker_verified': b_marker['bit_identical'],
+            'precheck_status': 'PASS_RESEARCH_INPUT',
+        })
+
+    receipt = {
+        'package_id': 'PKG-P4-04A',
+        'specification_version': 'v2',
+        'dry_run_verified': True,
+        'requires_user_authorization': True,
+        'authorized_in_current_turn': False,
+        'real_forward_executed': False,
+        'cases_prepared_count': len(case_receipts),
+        'total_cases_verified': len(case_receipts),
+        'cases': case_receipts,
+        'resource_limits': {
+            'device': 'cpu',
+            'threads': 1,
+            'sampled_process_group_rss_stop_bytes': 16 * 1024**3,
+            'timeout_seconds_per_case': 900,
+            'max_attempts_per_case': 1,
+        },
+        'pipeline_status': 'DRY_RUN_VERIFIED_AWAITING_USER_AUTH',
+    }
+
+    receipt_file = out_dir / 'dry_run_receipt.json'
+    receipt_file.write_text(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False) + '\n', encoding='utf-8')
+    return receipt
+
+
 def seal_45_of_45_positive_ledger(
     output_path: str | Path,
     *,
@@ -2048,16 +2170,36 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help='Seal the 45/45 positive held-out ledger JSON into this path after PKG-P4-01 succeeds.',
     )
+    parser.add_argument(
+        '--run-pkg-p4-04a-output-dir',
+        type=Path,
+        default=None,
+        help='Output directory for PKG-P4-04A 7-case OOD execution or dry-run validation.',
+    )
+    parser.add_argument(
+        '--dry-run-pkg-p4-04a',
+        action='store_true',
+        help='Execute shared non-forward research preprocessing and dry-run receipt without neural network forward.',
+    )
     args = parser.parse_args(argv)
 
     if args.run_pkg_p4_00_output_dir is not None:
         receipt = run_pkg_p4_00_vs_seg_203(args.run_pkg_p4_00_output_dir)
         print(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False))
-        if args.output is None and args.seal_45_ledger_output is None:
+        if args.output is None and args.seal_45_ledger_output is None and args.run_pkg_p4_04a_output_dir is None:
             return 0
 
     if args.run_pkg_p4_01_output_dir is not None:
         receipt = run_pkg_p4_01_vs_seg_240(args.run_pkg_p4_01_output_dir)
+        print(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False))
+        if args.output is None and args.seal_45_ledger_output is None and args.run_pkg_p4_04a_output_dir is None:
+            return 0
+
+    if args.run_pkg_p4_04a_output_dir is not None:
+        receipt = run_pkg_p4_04a_ood(
+            args.run_pkg_p4_04a_output_dir,
+            dry_run=args.dry_run_pkg_p4_04a,
+        )
         print(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False))
         if args.output is None and args.seal_45_ledger_output is None:
             return 0
@@ -2096,6 +2238,7 @@ __all__ = [
     'main',
     'run_pkg_p4_00_vs_seg_203',
     'run_pkg_p4_01_vs_seg_240',
+    'run_pkg_p4_04a_ood',
     'seal_45_of_45_positive_ledger',
     'verify_pkg_p4_00_artifact',
     'verify_pkg_p4_01_artifact',

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -63,6 +64,11 @@ from vs_seg_t1_p4_audit import (
     run_pkg_p4_00_vs_seg_203,
     run_pkg_p4_01_vs_seg_240,
     verify_pkg_p4_00_artifact,
+)
+from vs_seg_t1_research_adapter import (
+    ResearchInputRejected,
+    prepare_research_nifti_input,
+    verify_synthetic_marker_round_trip,
 )
 from vs_seg_t1_supervisor import VSWorkerSupervisor
 from vs_seg_t1_worker import (
@@ -1339,35 +1345,39 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
         'PKG-P4-04A v2 真正可执行规范：给出完整命令行、7例受控用例、CPU单线程、16 GiB停止线与三项独立分项授权申请',
     )
 
-    # 6. 验证 C: 分类数据来源混杂的处理方案（四支柱）
+    # 6. 验证 C: 分类数据来源混杂的处理方案（四支柱与方法学状态）
     hetero = feas_res['heterogeneous_data_handling_scheme']
     pillars = hetero['four_pillar_technical_solution']
     check(
         'Shortcut Learning' in hetero['core_challenge']
+        and hetero['methodological_status'] == '待验证策略（需在开发验证集上实测评估，不保证强制消除所有混杂）'
         and len(pillars) == 4
         and 'pillar_1_physical_space_standardization' in pillars
         and 'pillar_2_intensity_harmonization' in pillars
         and 'pillar_3_anti_shortcut_context_suppression' in pillars
         and 'pillar_4_cross_site_stratification_and_abstention' in pillars,
-        'C 数据来源混杂处理方案：各向同性重采样、颅脑掩膜分位数归一化、病灶周围背景扰动掩蔽、多中心分层与开集能量拒识',
+        'C 数据来源混杂处理方案：标明待验证策略、各向同性重采样、颅脑掩膜分位数归一化、病灶周围背景扰动掩蔽、多中心分层与开集能量拒识',
     )
 
-    # 7. 验证 C: 数据与标签缺口量化（含病理与放疗GTV元数据核对）
+    # 7. 验证 C: 数据与标签缺口量化（含病理、放疗GTV元数据核对与来源引用）
     gaps = feas_res['data_gap_quantification']
     check(
-        gaps['vestibular_schwannoma']['held_out_test_cases_quarantined'] == 45
+        '10.7937/TCIA.2019.85xip3fu' in gaps['vestibular_schwannoma']['source_citation']
+        and gaps['vestibular_schwannoma']['held_out_test_cases_quarantined'] == 45
         and gaps['vestibular_schwannoma']['status'] == 'HELD_OUT_TEST_PROTECTED_CANNOT_BE_USED_FOR_TRAINING'
         and gaps['meningioma']['local_archive_cases'] == 500
+        and gaps['meningioma']['local_archive_bytes'] == 11311988527
         and gaps['meningioma']['grade_distribution']['WHO_Grade_1'] == 169
         and 'pre_postoperative_status' in gaps['meningioma']['missing_metadata']
         and 'gross_tumor_vs_gtv_boundary' in gaps['meningioma']['missing_metadata']
         and gaps['glioma']['local_cases'] == 1
         and gaps['brain_metastasis']['local_cases'] == 0
+        and gaps['brain_metastasis']['status'] == 'BLOCKED_ABSENT_NO_DATA_SOURCE_IN_INITIAL_PHASE'
         and gaps['healthy_negative_controls']['local_cases'] == 0,
-        'C 数据缺口量化：VS 45例留出集受保护禁用、脑膜瘤 500 例缺术前后与纯肿瘤边界元数据、胶质瘤仅 1 例、转移瘤 0 例、阴性 0 例',
+        'C 数据缺口量化：TCIA VS引用确认、45例留出集禁用、脑膜瘤11.31GB归档缺术前后/纯肿瘤边界元数据、胶质瘤1例、转移瘤阻塞且未入闭集、阴性0例',
     )
 
-    # 8. 验证 C: 患者级划分方案（防泄漏复合键）、候选数据组合核查与固定 3D ROI 分类头
+    # 8. 验证 C: 患者级划分方案（去重门与防泄漏复合键）、候选数据组合核查与固定 3D ROI 分类头
     split = feas_res['patient_level_split_feasibility']
     combos = feas_res['candidate_dataset_combinations_audit']
     crit = feas_res['draft_evaluation_and_stopping_criteria']
@@ -1375,19 +1385,23 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
     check(
         split['core_principle'] == 'STRICT_PATIENT_LEVEL_SPLITTING_NO_DATA_LEAKAGE'
         and split['composite_grouping_key_pattern'] == "f'{dataset_namespace}::{patient_id}'"
+        and split['cross_dataset_deduplication_gate']['status'] == 'MANDATORY_GATE_PENDING_BEFORE_SPLIT'
         and split['proposed_meningioma_split_plan']['estimated_case_counts'] == {'train': 300, 'val': 100, 'test': 100}
         and len(combos) == 3
         and combos['candidate_combination_1_recommended']['status'] == 'RECOMMENDED_MULTICLASS_ROUTE'
+        and combos['candidate_combination_1_recommended']['closed_set_classes'] == ['vestibular_schwannoma', 'meningioma', 'glioma']
         and combos['candidate_combination_2_backup']['status'] == 'BACKUP_BINARY_CPA_ROUTE'
         and combos['candidate_combination_3_minimal_poc']['status'] == 'CANNOT_CLOSE_STATISTICAL_TRAINING_FEASIBILITY'
         and len(crit['closed_set_evaluation_metrics']) == 3
         and len(crit['early_stopping_rules']) == 3
+        and any('patient/lesion' in m for m in crit['open_set_and_ood_rejection_metrics'])
         and arch['model_nature'] == 'DEVELOPER_TRAINED_FIXED_WEIGHTS_ZERO_USER_TRAINING'
         and arch['input_contract']['channels'] == 2
-        and len(arch['closed_set_classes']) == 4
+        and arch['closed_set_classes'] == ['vestibular_schwannoma', 'meningioma', 'glioma']
+        and len(arch['closed_set_classes']) == 3
         and arch['open_set_abstention_mechanism']['abstention_threshold']['max_softmax_prob_threshold'] == 0.70
         and '类型待确认' in arch['open_set_abstention_mechanism']['ui_behavior']['when_abstained_or_unconfident'],
-        'C 患者级划分与分类可行性：复合命名空间键、3组候选数据组合核查、预设评价/早停准则、双通道ROI分类头与开集拒识',
+        'C 患者级划分与分类可行性：跨来源强制去重门、三分类推荐闭集对齐（无转移瘤冒充）、患者/病灶级评价指标、双通道ROI分类头与开集拒识',
     )
 
     # 9. 验证落盘文件校验
@@ -1397,6 +1411,95 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
         and json.loads(json_path.read_text(encoding='utf-8'))['schema'] == OOD_FEASIBILITY_SCHEMA,
         'ood_precheck_and_p5_feasibility.json 落盘报告完整且 Schema 一致',
     )
+
+    # 10. R1 真实共享适配入口验证：坏输入真拒绝与非对称素数标记可逆性
+    with tempfile.TemporaryDirectory() as bad_tmp_dir:
+        import nibabel as nib
+        bad_dir = Path(bad_tmp_dir)
+
+        # 坏例 1: NaN 强度
+        nan_file = bad_dir / "bad_nan.nii.gz"
+        nan_data = np.zeros((10, 10, 10), dtype=np.float32)
+        nan_data[5, 5, 5] = float('nan')
+        nib.save(nib.Nifti1Image(nan_data, np.eye(4, dtype=np.float32)), str(nan_file))
+        nan_rejected = False
+        try:
+            prepare_research_nifti_input(nan_file)
+        except ResearchInputRejected as err:
+            nan_rejected = True
+            check('nonfinite_intensity' in err.failed_gates or 'NaN or Inf' in str(err), 'NaN 体素被真实入口明确拒绝')
+        check(nan_rejected, 'prepare_research_nifti_input 实际拒绝非有限数值')
+
+        # 坏例 2: 零方差退化图像
+        zero_std_file = bad_dir / "bad_zero_std.nii.gz"
+        nib.save(nib.Nifti1Image(np.zeros((10, 10, 10), dtype=np.float32), np.eye(4, dtype=np.float32)), str(zero_std_file))
+        zero_std_rejected = False
+        try:
+            prepare_research_nifti_input(zero_std_file)
+        except ResearchInputRejected as err:
+            zero_std_rejected = True
+            check('degenerate_intensity' in err.failed_gates or 'standard deviation' in str(err), '零方差退化图像被真实入口明确拒绝')
+        check(zero_std_rejected, 'prepare_research_nifti_input 实际拒绝零方差图像')
+
+        # 坏例 3: sform / qform 空间不一致
+        mismatch_file = bad_dir / "bad_mismatch.nii.gz"
+        bad_img = nib.Nifti1Image(np.ones((10, 10, 10), dtype=np.float32), np.eye(4, dtype=np.float32))
+        bad_img.set_sform(np.eye(4, dtype=np.float32), code=1)
+        bad_q = np.eye(4, dtype=np.float32)
+        bad_q[0, 3] = 100.0  # 偏移 100 mm 制造严重空间几何冲突
+        bad_img.set_qform(bad_q, code=1)
+        nib.save(bad_img, str(mismatch_file))
+        mismatch_rejected = False
+        try:
+            prepare_research_nifti_input(mismatch_file)
+        except ResearchInputRejected as err:
+            mismatch_rejected = True
+            check('sform_qform_mismatch' in err.failed_gates or 'sform and qform' in str(err), 'sform/qform 空间严重不一致被真实入口明确拒绝')
+        check(mismatch_rejected, 'prepare_research_nifti_input 实际拒绝 sform/qform 冲突图像')
+
+        # 验证非对称素数标记 (3, 7, 11) 纯置换/翻转可逆性
+        prime_verif = verify_synthetic_marker_round_trip((3, 7, 11), (2, 1, 0), (False, True, False), is_dicom_zyx=False)
+        check(
+            prime_verif['bit_identical_restoration'] is True
+            and prime_verif['max_absolute_voxel_diff'] == 0,
+            '非对称素数标记 (3, 7, 11) 空间置换与还原 100% bit-identical 验证通过',
+        )
+
+    # 11. R2 CLI 参数解析与 Dry-run / 准入防护真实性验证
+    with tempfile.TemporaryDirectory() as cli_tmp_dir:
+        cli_out = Path(cli_tmp_dir) / 'pkg_04a_cli_test'
+        cmd_dry = [
+            sys.executable,
+            str(_ROOT / 'vs_seg_t1_p4_audit.py'),
+            '--run-pkg-p4-04a-output-dir',
+            str(cli_out),
+            '--dry-run-pkg-p4-04a',
+        ]
+        res_dry = subprocess.run(cmd_dry, capture_output=True, text=True, cwd=str(_ROOT))
+        check(res_dry.returncode == 0, 'vs_seg_t1_p4_audit.py --dry-run-pkg-p4-04a 退出码为 0')
+        receipt_file = cli_out / 'dry_run_receipt.json'
+        check(receipt_file.is_file(), 'dry_run_receipt.json 文件成功生成')
+        receipt = json.loads(receipt_file.read_text(encoding='utf-8'))
+        check(
+            receipt['dry_run_verified'] is True
+            and receipt['total_cases_verified'] == 7
+            and len(receipt['cases']) == 7,
+            'CLI Dry-run 成功验证 7 例候选用例无前向预处理与回执生成，无任何神经元前向计算',
+        )
+
+        # 验证未经授权的真实运行被 fail-closed 严格拦截
+        cmd_unauth = [
+            sys.executable,
+            str(_ROOT / 'vs_seg_t1_p4_audit.py'),
+            '--run-pkg-p4-04a-output-dir',
+            str(cli_out),
+        ]
+        res_unauth = subprocess.run(cmd_unauth, capture_output=True, text=True, cwd=str(_ROOT))
+        check(
+            res_unauth.returncode != 0
+            and 'not authorized' in res_unauth.stderr.lower(),
+            'vs_seg_t1_p4_audit.py 未经授权的真实执行被严格 fail-closed 拦截并退出非零',
+        )
 
 
 class GoalP4VSSegAuditTests(unittest.TestCase):

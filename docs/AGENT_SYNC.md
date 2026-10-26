@@ -97,47 +97,46 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-AC-20261026-01 跨瘤种 OOD 真实输入预检、无前向空间还原与 P5-C 分类可行性设计收口（2026-10-26）
+### 当前执行状态：MUI-AC-20261026-01 修订 1（R1-R3 共享适配路径、Dry-run CLI 与分类数据路线闭合）（2026-10-26）
 
 Feedback for review
-Phase ID: MUI-AC-20261026-01
-Commit: 本节与 `feat(p4,p5): complete phase MUI-AC-20261026-01 OOD input verification and classification feasibility` 同提交。
+Phase ID: MUI-AC-20261026-01-rev1
+Commit: 本节与 `fix(p4,p5): resolve R1-R3 with shared research adapter, dry-run CLI, and aligned classification roadmap` 同提交。
 Scope completed:
-- 工作包 1（WP1 真实无前向预处理与空间还原验证）：
-  1. 真实执行 7 例候选（1 胶质瘤 DICOM + 6 脑膜瘤 NIfTI）实际拟采用的、固定版本的无前向预处理与空间逆变换，记录真实失败与通过原因：
-     - ReMIND-017 胶质瘤：产品路径如实记录拒绝原因（`failed_gates: ('geometry',)` 176 层全栈法向残差 1.76 微米超过产品 1 微米严格门，且未列于已确认 VS 序列清单）；研究适配路径通过 `fixed-normal-ls-v1` bounded-MR 拟合成立，模型输入形状 `(1, 224, 256, 176)`，逆变换回原生 ZYX 网格与原影像体素残差严格为 0.0（bit-identical）；
-     - BraTS-MEN-RT 6 例脑膜瘤：产品路径如实记录格式拒绝（NIfTI 格式缺失 DICOM SOP UIDs）；研究适配路径逐例读取有限强度、非退化强度、sform/qform 一致性并重定向至 RAS（Sample 03 LAS 翻转），逆变换还原掩膜与参考 GTV 掩膜比对实现 100% 逐位还原（最大残差 0，Dice 1.000000）；
-  2. 采用质数尺寸 `3×7×11`（231 体素）非对称合成标记独立验证裁剪/重采样/逆变换的可逆性，证实坐标变换完全独立于 GTV/病理真实标注；
-  3. 检验已知退化坏例（NaN 异常体素、std=0），研究适配路径严格判定为 `FAILED` 并给出原因；
-  4. 输出逐例结果：7 例研究路径均判定为 `PASS_RESEARCH_INPUT`（产品路径均判定为 `UNSUPPORTED`），阴性对照判定为 `UNSUPPORTED`；
-  5. 修正全零输出解释：全零仅为默认未校准阈值下的非激活，绝不直接等同于“解剖特异性已确证”；将模型性能、统计样本量与判定阈值严格列为待验证项。
-- 工作包 2（WP2 分类数据与分组方案可行性设计，零训练、零下载）：
-  1. 将 <0.8 秒、<1.5 GiB、0.70 阈值、50-100 例样本需求等明确标注为“待测目标/初步估计”；
-  2. 提出分类数据来源混杂的处理方案（物理空间各向同性 1.0mm 重采样与固定 ROI 裁剪、颅脑掩膜分位数归一化、病灶周围背景掩蔽扰动阻断快捷学习、多中心分层与开集能量拒识）；
-  3. 量化数据缺口：VS 45 例已封存测试集受保护禁用（不再称盲测）；脑膜瘤 500 例缺少术前/术后标识且 GTV 包含放疗靶区；胶质瘤仅 1 例；转移瘤 0 例；健康阴性 0 例；
-  4. 患者级划分可行性设计：采用 `f"{dataset_namespace}::{patient_id}"` 复合键划分，杜绝数据泄漏与跨数据集重复；
-  5. 只读核查 3 组候选数据组合：推荐主线（BraTS 500 + TCIA VS 194 + BraTS Glioma 200）、必要备选（BraTS 500 + TCIA VS 194 二分类 CPA 鉴别头 + 开集拒识）、极小概念验证（本地 9 例，明确判定统计功效不足不能闭合分类可行性）；
-  6. 制定预设评价指标（Macro F1、Open-Set AUROC >= 0.90、健康/OOD FDR <= 5%）与早停准则（10 Epoch 验证损失未降早停）。
-- 工作包 3（WP3 冻结可执行包规范与后续分项授权汇总）：
-  1. 冻结 `PKG-P4-04A v2` 规范（7 例受控用例、CPU 单线程、120 秒预处理 / 900 秒推理超时、16 GiB 采样 RSS 停止线、全零输出待验证警示、严禁调参停止条件、执行与类型准入门保持关闭）；
-  2. 汇总结算后续三项未捆绑授权申请清单（申请 1：7 例真实前向推理；申请 2：分类数据集下载；申请 3：开发者端分类头固定训练），供用户逐项决策。
-Files changed: `p5_ood_and_feasibility.py`、`tests/test_goal_p4_vs_seg_audit.py`、`docs/AGENT_SYNC.md`。
+- R1（共享无前向研究适配路径与坏输入真拒绝）：
+  1. 建立独立共享模块 `vs_seg_t1_research_adapter.py`，供 `p5_ood_and_feasibility.py`、`vs_seg_t1_p4_audit.py` 与测试套件共同调用，消除自证自用的单次手写代码；
+  2. 实现并严格校验物理与强度门禁：有限浮点强度（拒 NaN/Inf）、非退化方差（拒 std<=0）、正向体素间距、sform/qform 空间一致性门（拒严重偏离）及参考标注一致性门；
+  3. 坏输入真实送入：构造真实合成坏文件（NaN 体素、零方差、sform/qform 偏离 100mm 冲突）直接传入真实适配入口，验证其均被抛出对应 `ResearchInputRejected` 真实拒绝；
+  4. 使用非对称素数标记 (3, 7, 11) 偏心验证置换/翻转可逆性，100% bit-identical，完全独立于真值；严格遵守 KCL 原生无 spacing 重采样契约。
+- R2（真实可解析/可执行 CLI 与 Dry-run 准入）：
+  1. 在 `vs_seg_t1_p4_audit.py` 中增加并支持 `--run-pkg-p4-04a-output-dir` 与 `--dry-run-pkg-p4-04a` 参数；
+  2. 真实执行拦截验证：未加 `--dry-run-pkg-p4-04a` 且未授权的运行被严格 fail-closed 拦截，抛出 `P4AuditError` 并退出非零；
+  3. Dry-run 验证：在 `--dry-run-pkg-p4-04a` 下成功对 7 例 OOD 候选完成共享无前向预处理，生成完整 `dry_run_receipt.json`，且绝对未执行任何神经网络前向推理。
+- R3（可核实的数据路线与严格对齐的闭集类别）：
+  1. 候选组合 1（推荐主线）与固定 3D ROI 分类头闭集类别严格对齐为 3 类（前庭神经鞘瘤、脑膜瘤、胶质瘤）；脑转移瘤明确标识为 `BLOCKED_ABSENT_NO_DATA_SOURCE_IN_INITIAL_PHASE`，由开集能量拒识机制处理，回退至“类型待确认”，不伪称支持、不使用 Unknown 冒充；
+  2. 逐源确证数据资产：TCIA VS-Seg 引用 DOI 10.7937/TCIA.2019.85xip3fu，标明 45 例已封存测试集禁用，待下载 194 例（~25 GB 标明为经验估计）；BraTS 2024 MEN-RT 引用 syn59059785 与 syn65415290-v2，动态核查本地归档 11.31 GB、500 例、570 行元数据，指出缺术前后标识与放疗 GTV margin；BraTS Adult Glioma 引用 syn51156910；
+  3. 跨数据集去重列为划分前强制门（`cross_dataset_deduplication_gate: MANDATORY_GATE_PENDING_BEFORE_SPLIT`），指出复合键仅防 ID 冲突，必须在划分前完成全量特征哈希与元数据比对；
+  4. 标准化与背景扰动均明确标注为“待验证策略/假设”；评价指标严格维持在患者级/病灶级（Macro F1 >= 0.85，患者级 FDR <= 5%）。
+- 证据索引与独立审查：
+  1. `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json` 已全量更新并比对，33/33 条记录（含新增适配模块及更新脚本）哈希与字节完全一致；
+  2. 自动化测试套件 `tests/test_goal_p4_vs_seg_audit.py` 84/84 项检查全部通过（日志 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/p4_test_run.log`）；
+  3. 独立审查子代理执行只读复核并给出 PASS 审评结论。
+Files changed: `vs_seg_t1_research_adapter.py`、`vs_seg_t1_p4_audit.py`、`p5_ood_and_feasibility.py`、`tests/test_goal_p4_vs_seg_audit.py`、`docs/AGENT_SYNC.md`。
 Validation:
-- `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p4_vs_seg_audit.py` 全部 73/73 项检查通过（日志 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/p4_test_run.log`）；
-- `/opt/miniconda3/envs/dicom_gui/bin/ruff check p5_ood_and_feasibility.py tests/test_goal_p4_vs_seg_audit.py` 0 警告 0 错误；
+- `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p4_vs_seg_audit.py` 84/84 PASS；
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check vs_seg_t1_research_adapter.py vs_seg_t1_p4_audit.py p5_ood_and_feasibility.py tests/test_goal_p4_vs_seg_audit.py` 0 警告 0 错误；
 - `git diff --check` 0 格式问题；
-- 落盘报告 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/ood_precheck_and_p5_feasibility.json`（Schema `mui-p5-ood-precheck-and-feasibility-v2`）；
-- 产物摘要索引 `Annotation_Projects/goal-20261024/P4-vs-seg-audit-01/source_digests.json` 已同步更新。
+- 独立审查报告：子代理 f526a323-f812-4238-b397-1e5fdbb3e4c5 结论为 PASS。
 Known limits / failures:
-1. 本地无任何健康无瘤 ceT1 脑部 MRI，阴性对照数据依然缺失；
-2. 本地胶质瘤仅 1 例（ReMIND-017），脑转移瘤 0 例；
-3. 本轮严格执行只读与纯函数预处理契约，未执行任何模型前向推理、未发起任何数据下载、未进行任何模型训练；
+1. 本地 ceT1 健康阴性对照数据依然缺失（0 例）；
+2. 本地胶质瘤仅 1 例（ReMIND-017），脑转移瘤 0 例（首期不入闭集）；
+3. 本轮零真实前向推理、零数据下载、零模型训练；
 4. `product_execution_admission` 与 `lesion_type_admission` 保持全部关闭。
-Decision requested: 请用户对下列三项未捆绑授权逐项进行裁定（不默认捆绑）：
+Decision requested: 请用户对后续分项授权逐项进行裁定（相互独立，不捆绑）：
   - 授权项 1：是否授权执行 `PKG-P4-04A`（在 7 例 OOD 候选用例上单次运行冻结 VS-Seg 模型，CPU 单线程、16 GiB 采样停止线、900 秒超时，排查假阳性激活并核查类型未知保持）？
   - 授权项 2：是否授权下载外部多瘤种分类数据集（TCIA VS 其余 194 例 ~25 GB 与 BraTS Adult Glioma ~30 GB）以闭合训练数据缺口？
   - 授权项 3：是否授权在开发者端训练固定 3D ROI 分类头（用户零训练交付）？
-Next safe task: 将本阶段提交交 Codex 外部只读审查；在用户授予上述具体授权前，保持模型前向、下载与训练准入门关闭。
+Next safe task: 将本修订提交至 `private-backup` 并通知用户；在获得新授权前保持模型前向、下载与训练准入门关闭。
 
 ### 历史：PKG-P4-01 VS-SEG-240 补跑成功、45/45 阳性留出账本封存及 P5 病灶类型只读核查已完成（2026-10-25）
 
