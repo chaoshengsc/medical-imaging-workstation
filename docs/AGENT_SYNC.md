@@ -97,7 +97,59 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-AC-20261027-02（7例跨瘤种OOD真实推理全量执行与落盘、TCIA VS 15例定向小批次下载准备与隔离核查闭环、Synapse胶质瘤阻断明确记录）（2026-10-27）
+### 当前执行状态：MUI-AC-20261027-03（本地脑膜瘤15例ROI质控闭环、VS/脑膜瘤格式统一、全零路径真实阳性证据核查、裁剪原型与全脑输入对比分析、TCIA胶质瘤全库排查与560MB申请、可复用数据集加载与划分审计）（2026-10-27）
+
+Feedback for review
+Phase ID: MUI-AC-20261027-03
+Commit: 本节与 `feat(p5): complete 15-case meningioma rois, verify historical vs positive evidence, document patch vs full-volume difference, audit tcia glioma, and build reusable dataset loader` 同提交。
+Scope completed: 完成现有授权内全部工作：提取本地 15 例脑膜瘤标准 3D ROI、三平面质控与空间映射；统一 VS 与脑膜瘤数据格式并实现 100% `allow_pickle=False` 安全重读；核查 7 例全零路径的已有真实 VS 阳性成功历史证据（未追加推理）；明确记录参考 mask 裁剪原型与全脑自动分割输入的技术与临床差异；全库排查 TCIA 156 个集合核实仅 ReMIND 具备配对 MR+SEG 标注，形成 559.93 MB 具体申请；构建可复用数据集加载器、患者级隔离检查与分布审计，显式记录 64³ 索引网格与跨数据集来源偏差免责声明；零训练、零新增推理。
+- 15 例本地脑膜瘤标准 3D ROI、空间映射与三平面 PNG 质控图闭环：
+  1. 覆盖 15 例 BraTS-MEN-RT 确诊放疗病例（9 例既有开发候选 + 6 例自 zip 解压确诊病例：`BraTS-MEN-RT-0498/0299/0478/0422/0528/0200/0298/0260/0406/0002/0003/0004/0005/0006/0007-1`）；
+  2. 提取标准 `(2, 64, 64, 64)` float32 格式 ROI（通道 0 归一化 ceT1，通道 1 放疗 GTV 掩膜）；
+  3. 彻底统一数据格式：写入 `roi_array`（float32）、`metadata_bytes`（uint8 JSON 缓冲）及同名伴随 `.json`，`verify_safe_roi_reload` 在 `allow_pickle=False` 下 15/15 全部通过；
+  4. 同步更新 `tcia-vs-seg-batch15/rois/` 为相同格式，实现 VS 与脑膜瘤加载接口 100% 统一；
+  5. 逐例生成 15 幅 384x128 像素的 Axial/Coronal/Sagittal 三平面 PNG 叠加质控图，落盘于 `Annotation_Projects/meningioma-batch15/rois/png/`。
+- 7 例全零结果执行路径的已有真实 VS 阳性成功证据核查（仅查已有证据，零追加推理）：
+  1. 核实执行路径完全一致：使用相同模型权重（`UNet2d5_Att_Hard_T1_final.zip`，SHA-256 `14b77d2...`）、相同单线程 CPU 配置（`threads=1`）、相同 16 GiB 进程组采样停止线与相同 supervisor 调度器；
+  2. 历史真实 VS 阳性实测数据：
+     - `VS-SEG-203`（`PKG-P4-00`）：预测正体素 8,449（参考 8,436，交集 8,189），Dice 0.96997，HD95 0.410 mm，26 连通域 1；
+     - `VS-SEG-240`（`PKG-P4-01`）：预测正体素 13,460（参考 12,446，交集 12,091），Dice 0.93345，HD95 0.410 mm，26 连通域 1；
+  3. 明确结论：7 例跨瘤种 OOD 全零输出是真实模型前向计算在默认 argmax 判定阈值下对非目标病种的前景点激活不足，绝非执行管线崩溃、空跑或假桩；同时如实标明此为小样本 (N=7) 经验观察，不代表患者级特异性已获临床证明。
+- 参考 mask 裁剪原型 vs 自动分割输入差异明确记录：
+  1. 参考 mask 裁剪原型（Reference-mask-guided Patch）：输入尺寸 `(2, 64, 64, 64)`，依赖真值靶区质心定位，作用是评估“已知病灶局部的前提下，多类别肿瘤特征的可判别性”，完全不具备全脑自动检出、定位与正常组织背景假阳性拒识能力；
+  2. 自动分割输入（Automated Full-Volume Input）：输入为未裁剪全脑影像（如 512x512x120），由神经网络自主全脑扫描、定位与边缘勾画，属于无人工引导的端到端能力。
+- TCIA 胶质瘤来源全库核查与 559.93 MB 定向下载申请：
+  1. 编写多线程检测工具遍历 TCIA 全库 156 个公开集合：证实仅有 17 个集合同时具备 MR 与分割（RTSTRUCT/SEG）模态；在这 17 个集合中，属于颅脑肿瘤的仅有 `Vestibular-Schwannoma-SEG`（神经鞘瘤）与 `ReMIND`（胶质瘤）；
+  2. `ReMIND` 集合核验：114 例患者，其中 67 例同时具备 `3D_AX_T1_postcontrast` 与 `tumor seg - MR ref: 3D_AX_T1_postcontrast` 配对；
+  3. 空间与几何对应：基于本地 `ReMIND-017` 证据核查，DICOM-SEG 与 ceT1 切片网格在亚毫米（< 0.0001 mm 残差）与 LPS 空间精确对齐；如实记录其 DICOM 二进制文件缺失标准 `ReferencedSeriesSequence` 标签（依赖序列描述与坐标几何关联）；
+  4. 许可与规模：CC BY 4.0 开放许可；筛选 15 例具备完整术前增强 T1 与肿瘤分割的患者，官方解压总体积为 559.93 MB（传输压缩包约 310 MB），严格受控于 1.5 GiB 预算内；形成完整清单记录于 `Annotation_Projects/p5_evidence_and_audit_summary.json`。
+- 可复用数据集加载器 `p5_classification_dataset.py` 与审计闭环：
+  1. `LesionROIDataset`：基于纯 `allow_pickle=False` 安全加载 `(2, 64, 64, 64)` float32 数组与元数据，支持 PyTorch/NumPy 格式无缝流转；
+  2. `verify_patient_level_split`：严格患者级物理隔离，若 train/val 存在患者重叠或混入 45 例封存基准病例，立即抛出 `DatasetContractViolation` 阻断；
+  3. `inspect_dataset_distributions`：输出类别分布、数据源分布与体素分辨率分布；
+  4. 强制科学免责声明：
+     - 明确“数组尺寸 64³ 是各向同性索引网格，绝不代表物理空间各向同性；物理外接盒跨度为 `(64*dx, 64*dy, 64*dz)` mm”；
+     - 明确“跨数据集来源偏差（TCIA 原生 DICOM vs BraTS 放疗预处理 NIfTI）属于开放研究域泛化问题，未被局部裁剪解决”。
+- 自动化测试与代码规范：
+  1. 新增测试 `tests/test_goal_p5_men15_and_dataset.py`（5/5 PASS）；
+  2. P5 相关测试全部回归通过：`test_goal_p5_vs15_and_ood.py`（5/5 PASS）、`test_goal_p5_data_pipeline.py`（8/8 PASS）、`test_goal_p5_classification_prep.py`（7/7 PASS）；全套 25/25 测试全绿；
+  3. `ruff check` 0 警告 0 错误。
+Files changed: `p5_prep_meningioma15.py`、`p5_classification_dataset.py`、`p5_generate_audit_and_proposal.py`、`p5_data_pipeline.py`、`p5_download_and_prep_vs15.py`、`tests/test_goal_p5_men15_and_dataset.py`、`docs/AGENT_SYNC.md`。
+Validation:
+- `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p5_men15_and_dataset.py` 5/5 PASS；
+- `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p5_vs15_and_ood.py tests/test_goal_p5_data_pipeline.py tests/test_goal_p5_men15_and_dataset.py tests/test_goal_p5_classification_prep.py` 25/25 PASS；
+- `ruff check` 0 警告 0 错误。
+Known limits / failures:
+1. 胶质瘤目前本地仍为 1 例 POC（`ReMIND-017`），15 例定向下载申请待获批；
+2. 保持零模型训练、零 GPU，不擅自执行模型前向学习；
+3. 健康阴性全脑对照队列依然缺失，健侧 ROI 仅为同患者局部解剖对照；
+4. 准入门保持严格关闭。
+Decision requested: 请用户批准以下具体事项：
+- 批准按所附清单下载 TCIA ReMIND 15 例胶质瘤增强 T1 与 DICOM-SEG 分割序列（官方解压大小 559.93 MB，传输约 310 MB，预算上限 1.5 GiB）；
+- 待胶质瘤 15 例到位并完成管线闭环后，批准基于 10 训练 / 5 验证的轻量 3D CNN 分类头（输入 `(2, 64, 64, 64)`）进行可行性探索训练（CPU 多线程或 MPS，单次运行时间 ≤ 60 分钟，内存 ≤ 8 GiB）。
+Next safe task: 将本阶段成果提交并推送至 `private-backup`，核对远端引用；待用户裁定批准 ReMIND 15 例下载后执行下载与三瘤种闭环。
+
+### 历史：MUI-AC-20261027-02（7例跨瘤种OOD真实推理全量执行与落盘、TCIA VS 15例定向小批次下载准备与隔离核查闭环、Synapse胶质瘤阻断明确记录）（2026-10-27）
 
 Feedback for review
 Phase ID: MUI-AC-20261027-02

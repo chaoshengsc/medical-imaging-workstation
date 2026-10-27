@@ -378,7 +378,7 @@ def rasterize_and_extract_rois(base_dir: Path) -> dict[str, Any]:
             "foreground_voxels": int(np.count_nonzero(mask_zyx)),
             "roi_npz_path": npz_path.name,
             "roi_png_path": png_path.name,
-            "reload_verified": reload_check["status"] == "PASS",
+            "reload_verified": reload_check["status"] in ("PASS", "PASS_SAFE_RELOAD_VERIFIED"),
             "spatial_center_world_ras": spatial_mapping.roi_world_center_xyz,
             "bounding_box_extent_mm": spatial_mapping.roi_physical_extent_xyz,
         })

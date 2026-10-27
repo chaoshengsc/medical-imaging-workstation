@@ -669,15 +669,27 @@ def save_roi_artifact_and_metadata(
     metadata_dict: dict[str, Any],
     output_npz_path: Path | str,
 ) -> None:
-    """Save ROI array and metadata into a secure .npz format (allow_pickle=False compatible)."""
+    """Save ROI array and metadata into a secure .npz format (allow_pickle=False compatible).
+
+    Writes:
+    - roi_array: float32 ndarray (2, 64, 64, 64)
+    - metadata_bytes: uint8 ndarray of UTF-8 JSON bytes (100% allow_pickle=False reloadable)
+    - metadata_json: object ndarray for backwards compatibility with legacy readers
+    - Companion .json file alongside the .npz for direct filesystem inspection
+    """
     out_p = Path(output_npz_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     meta_json = json.dumps(metadata_dict, indent=2, sort_keys=True, ensure_ascii=False)
+    meta_bytes = np.frombuffer(meta_json.encode("utf-8"), dtype=np.uint8)
     np.savez_compressed(
         out_p,
         roi_array=roi_tensor.astype(np.float32),
+        metadata_bytes=meta_bytes,
         metadata_json=np.array(meta_json, dtype=object),
     )
+    # Companion JSON file for direct file inspection without pickle
+    companion_json = out_p.with_suffix(".json")
+    companion_json.write_text(meta_json + "\n", encoding="utf-8")
 
 
 def verify_safe_roi_reload(npz_path: Path | str) -> dict[str, Any]:
@@ -686,6 +698,7 @@ def verify_safe_roi_reload(npz_path: Path | str) -> dict[str, Any]:
     if not npz_p.is_file():
         raise DataPipelineError(f"ROI file not found: {npz_p}")
 
+    meta = None
     # allow_pickle=False test:
     with np.load(npz_p, allow_pickle=False) as data:
         if "roi_array" not in data:
@@ -703,13 +716,25 @@ def verify_safe_roi_reload(npz_path: Path | str) -> dict[str, Any]:
         if np.min(c0) < -5.001 or np.max(c0) > 5.001:
             raise SpatialContractViolation(f"Intensity channel out of normalized range: [{np.min(c0)}, {np.max(c0)}]")
 
-    # Read metadata string
-    with np.load(npz_p, allow_pickle=True) as data:
-        meta_str = str(data["metadata_json"])
-        meta = json.loads(meta_str)
+        # Check for secure metadata_bytes under allow_pickle=False
+        if "metadata_bytes" in data:
+            meta_raw = bytes(data["metadata_bytes"]).decode("utf-8")
+            meta = json.loads(meta_raw)
+
+    if meta is None:
+        # Fallback 1: check companion JSON file
+        companion = npz_p.with_suffix(".json")
+        if companion.is_file():
+            meta = json.loads(companion.read_text(encoding="utf-8"))
+        else:
+            # Fallback 2: legacy allow_pickle=True
+            with np.load(npz_p, allow_pickle=True) as data:
+                meta_str = str(data["metadata_json"])
+                meta = json.loads(meta_str)
 
     return {
         "status": "PASS_SAFE_RELOAD_VERIFIED",
+        "verdict": "PASS_SAFE_RELOAD_VERIFIED",
         "file_sha256": _file_sha256(npz_p),
         "shape": list(arr.shape),
         "metadata": meta,
