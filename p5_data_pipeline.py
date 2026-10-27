@@ -253,10 +253,11 @@ def audit_and_index_all_local_cases(project_root: Path) -> dict[str, Any]:
 
             uncertainties = {
                 "gtv_contour_semantic_uncertainty": (
-                    "BraTS-MEN-RT 采用放疗计划 GTV 标注，可能包含术后瘤床、硬膜尾征或放疗靶区外放边缘，"
-                    "与初发实质肿瘤宏观边界存在语义差异"
+                    "根据 BraTS-MEN-RT 官方挑战赛说明（LaBella et al.），标注采用放疗计划 GTV（Gross Tumor Volume，总肿瘤体积）。"
+                    "文献与协议说明提示放疗靶区可能涉及手术床或邻近硬膜增厚等靶区勾画考量，"
+                    "此项作为文献记录的不确定性考量予以保留，未经病理或放疗方案逐例确认前不认定为已证实确定事实"
                 ),
-                "postoperative_status_uncertainty": "临床元数据表缺失手术史、初发 vs 术后复发状态等关键临床分层字段",
+                "postoperative_status_uncertainty": "根据 BraTS 临床元数据表说明，缺失既往手术史及初发 vs 术后复发状态分层字段，作为已知数据限制保留记录",
                 "missing_sequence_uncertainty": "仅包含单序列 ceT1 (t1c)，缺失平扫 T1、T2 或 FLAIR 对照",
             }
             men_summary["pending_reasons"]["gtv_semantic_ambiguity"] += 1
@@ -276,34 +277,40 @@ def audit_and_index_all_local_cases(project_root: Path) -> dict[str, Any]:
             raw_grade = row_meta.get("Tumor Grade")
             grade_is_nan = raw_grade in (None, "", "n/a", "NaN", "nan") or (isinstance(raw_grade, float) and math.isnan(raw_grade))
 
+            if grade_is_nan:
+                men_summary["pending_reasons"]["who_grade_unspecified"] += 1
+
             if cid in QUARANTINED_EVALUATION_BRATS:
                 men_records[cid] = {
                     "patient_id": cid,
                     "disease_class": "meningioma",
                     "status": CaseAuditStatus.QUARANTINED_EVALUATION.value,
-                    "reasons": ["已在前期 P4/P5 检验中多次查看与用于空间还原验证，划入开发验证集，不能作为未经接触的盲测"],
+                    "tumor_type_label_credibility": "HIGH_CHALLENGE_COHORT_VERIFIED",
+                    "who_grade_missing": grade_is_nan,
                     "who_grade": None if grade_is_nan else float(raw_grade),
+                    "roi_applicability": "APPLICABLE_FOR_VALIDATION_INVESTIGATION",
+                    "reasons": ["已在前期 P4/P5 检验中多次查看与用于空间还原验证，划入开发验证集，不能作为未经接触的盲测"],
                     "uncertainties": uncertainties,
                 }
                 men_summary["quarantined_evaluation"] += 1
-            elif grade_is_nan:
-                men_records[cid] = {
-                    "patient_id": cid,
-                    "disease_class": "meningioma",
-                    "status": CaseAuditStatus.PENDING_CONFIRMATION.value,
-                    "reasons": ["临床元数据中缺少明确 WHO 病理分级（Grade 为 NaN），待病理复核确认"],
-                    "who_grade": None,
-                    "uncertainties": uncertainties,
-                }
-                men_summary["pending_confirmation"] += 1
-                men_summary["pending_reasons"]["who_grade_unspecified"] += 1
             else:
+                # 3-class lesion classification target: missing WHO grade does NOT disqualify cases
+                reasons = [
+                    "文件齐全，空间几何与数值初检通过，瘤种标签经 BraTS 挑战赛入组队列确诊",
+                    "缺少 WHO Grade 不自动排除病例（当前目标为三瘤种分类而非分级），分别记录瘤种可信度与分级缺失",
+                ]
+                if not grade_is_nan:
+                    reasons.append(f"具有明确 WHO 病理分级（Grade {float(raw_grade)}）")
+
                 men_records[cid] = {
                     "patient_id": cid,
                     "disease_class": "meningioma",
                     "status": CaseAuditStatus.QUALIFIED_TRAINING_CANDIDATE.value,
-                    "reasons": ["文件齐全，具有明确 WHO 病理分级，空间头信息初检通过"],
-                    "who_grade": float(raw_grade),
+                    "tumor_type_label_credibility": "HIGH_CHALLENGE_COHORT_VERIFIED",
+                    "who_grade_missing": grade_is_nan,
+                    "who_grade": None if grade_is_nan else float(raw_grade),
+                    "roi_applicability": "APPLICABLE_FOR_3CLASS_INVESTIGATION",
+                    "reasons": reasons,
                     "uncertainties": uncertainties,
                 }
                 men_summary["qualified_for_training_investigation"] += 1
@@ -766,7 +773,8 @@ def screen_cross_dataset_duplicates(
         "suspected_matches": suspected_matches,
         "zero_collision_does_not_rule_out_duplicates": True,
         "explicit_warning": (
-            "严正声明：特征哈希与元数据无碰撞不等于已经排除跨数据集重复患者。"
+            "直方图相似度只能筛查疑似重复，不能证明患者去重完成。"
+            "特征哈希与元数据无碰撞不等于已经排除跨数据集重复患者。"
             "不同中心或挑战赛存在重新编号、脱敏模糊化同一患者的可能，"
             "在未完成针对临床源头身份的彻底比对前，不得声称已消除同人重复风险。"
         ),
@@ -782,63 +790,77 @@ def evaluate_splitting_qualification(
     inventory_summary: dict[str, Any],
     dedup_report: dict[str, Any],
 ) -> dict[str, Any]:
-    """Strictly evaluate whether the dataset meets prerequisites for splitting into Train/Val/Test.
+    """Strictly evaluate whether prerequisites for splitting into Train/Val/Test are met.
 
-    Must reject when prerequisites (class sufficiency, GTV ambiguity, negative controls) are not met.
+    Decouples:
+    1. prototype_classification_trainable:
+       - Whether 3-class lesion classification prototype training can proceed.
+       - Blocked ONLY by missing local VS & Glioma training data.
+       - Missing WHO Grade does NOT block 3-class classification.
+       - Healthy negative scans lack does NOT block prototype training.
+    2. full_system_and_negative_acceptance_ready:
+       - Whether end-to-end clinical acceptance (full-volume automated detection + healthy negative specificity) is ready.
+       - Blocked by healthy negative ceT1 scans and full-volume OOD false-positive validation.
     """
-    reasons_for_rejection: list[str] = []
+    prototype_blocking_reasons: list[str] = []
+    acceptance_blocking_reasons: list[str] = []
 
-    # 1. Quarantined Test Leakage Check
+    # 1. Quarantined Test Leakage Check (Blocks both)
     vs_inv = inventory_summary.get("vestibular_schwannoma", {})
     if vs_inv.get("quarantined_test_count", 0) != 45:
-        reasons_for_rejection.append(
-            f"封存测试账本异常：预期 45 例，实际登记 {vs_inv.get('quarantined_test_count')} 例"
-        )
+        msg = f"封存测试账本异常：预期 45 例，实际登记 {vs_inv.get('quarantined_test_count')} 例"
+        prototype_blocking_reasons.append(msg)
+        acceptance_blocking_reasons.append(msg)
 
-    # 2. Training Sample Sufficiency Check
+    # 2. Local Training Data Sufficiency Check (Blocks prototype training)
     vs_train = vs_inv.get("local_usable_training_cases_count", 0)
-    if vs_train < 50:
-        reasons_for_rejection.append(
-            f"前庭神经鞘瘤（VS）本地可用训练用例不足（当前为 {vs_train} 例，缺口 194 例未下载）"
+    if vs_train < 10:
+        prototype_blocking_reasons.append(
+            f"前庭神经鞘瘤（VS）本地可用训练用例不足（当前为 {vs_train} 例；需小批次授权下载满足管线验证与初步实验）"
         )
 
     glioma_inv = inventory_summary.get("glioma", {})
-    if glioma_inv.get("total_local_cases", 0) < 50:
-        reasons_for_rejection.append(
-            f"胶质瘤（Glioma）本地样本量极度不足（当前仅 {glioma_inv.get('total_local_cases')} 例，严重缺乏训练数据）"
+    if glioma_inv.get("total_local_cases", 0) < 10:
+        prototype_blocking_reasons.append(
+            f"胶质瘤（Glioma）本地样本量不足（当前仅 {glioma_inv.get('total_local_cases')} 例 POC；需小批次授权下载满足管线验证与初步实验）"
         )
 
-    men_inv = inventory_summary.get("meningioma", {})
-    if men_inv.get("pending_confirmation_count", 0) > 0:
-        reasons_for_rejection.append(
-            f"脑膜瘤归档中存在 {men_inv.get('pending_confirmation_count')} 例病理分级缺失（Grade 为 NaN）"
-        )
-
-    # 3. GTV Semantic Ambiguity Gate
-    reasons_for_rejection.append(
-        "脑膜瘤放疗计划用 GTV 标注语义未解决（包含放疗外放边缘/术后瘤床，与初发实质肿瘤边界存在未校准差异）"
-    )
-
-    # 4. Healthy Negative Ground Truth Gate
-    reasons_for_rejection.append(
-        "健康无瘤 ceT1 阴性对照真值缺失（健侧解剖对称区仅为同患者局部对照候选，缺乏真实无瘤患者放射学确认）"
-    )
-
-    # 5. Deduplication Gate
+    # 3. Deduplication Check (Blocks both if unreviewed collisions exist)
     if dedup_report.get("suspected_matches_count", 0) > 0:
-        reasons_for_rejection.append(
-            f"跨数据集去重排查存在 {dedup_report.get('suspected_matches_count')} 项待复核疑似匹配，尚未完成人工复核"
-        )
+        msg = f"跨数据集去重排查存在 {dedup_report.get('suspected_matches_count')} 项待复核疑似匹配，尚未完成人工复核"
+        prototype_blocking_reasons.append(msg)
+        acceptance_blocking_reasons.append(msg)
 
-    is_eligible = len(reasons_for_rejection) == 0
+    # 4. Clinical Full-System Acceptance Requirements (Decoupled: blocks acceptance, NOT prototype)
+    acceptance_blocking_reasons.append(
+        "健康无瘤 ceT1 阴性对照真值缺失（健侧解剖对称区仅为同患者局部对照候选，不可替代真实无瘤受试者证明患者级特异性）"
+    )
+    acceptance_blocking_reasons.append(
+        "全脑无约束自动检出定位与开集拒识（全零输出/能量判决）尚未在完整系统上实测校准与临床验收"
+    )
+
+    prototype_trainable = len(prototype_blocking_reasons) == 0
+    acceptance_ready = len(acceptance_blocking_reasons) == 0
+
+    # Overall qualification for splitting: requires prototype prerequisites
+    is_eligible = prototype_trainable
 
     report = {
         "schema": SCHEMA_VERSION,
         "qualification_status": "ELIGIBLE_FOR_SPLITTING" if is_eligible else "REJECTED_PREREQUISITES_NOT_MET",
         "is_eligible": is_eligible,
-        "blocking_gaps_count": len(reasons_for_rejection),
-        "reasons_for_rejection": reasons_for_rejection,
-        "enforcement_rule": "当 qualification_status != ELIGIBLE_FOR_SPLITTING 时，任何划分脚本必须立即报错退出，严禁生成 Train/Val/Test 列表",
+        "prototype_classification_trainable": prototype_trainable,
+        "prototype_blocking_reasons": prototype_blocking_reasons,
+        "full_system_and_negative_acceptance_ready": acceptance_ready,
+        "acceptance_blocking_reasons": acceptance_blocking_reasons,
+        "blocking_gaps_count": len(prototype_blocking_reasons),
+        "reasons_for_rejection": prototype_blocking_reasons,
+        "decoupling_statement": (
+            "严格解耦：三类病灶分类原型开发与管线验证受阻于 VS/胶质瘤本地训练数据缺口，"
+            "不受健康阴性全脑验收缺口阻塞；健康阴性对照与全脑假阳性率是最终全自动检出功能的产品验收标准，"
+            "不阻断分类器原型的构建、空间映射验证与离线训练。"
+        ),
+        "enforcement_rule": "当 prototype_classification_trainable != True 时，严禁生成 Train/Val/Test 列表",
     }
     return report
 

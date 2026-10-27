@@ -64,16 +64,22 @@ class TestP5DataPipeline(unittest.TestCase):
         # Meningioma audit
         men = inventory["meningioma"]
         self.assertEqual(men["archive_cases_total"], 500)
-        self.assertGreater(men["qualified_count"], 200)
-        self.assertGreater(men["pending_confirmation_count"], 200)
+        self.assertEqual(men["qualified_count"], 491)
+        self.assertEqual(men["pending_confirmation_count"], 0)
         self.assertEqual(men["quarantined_evaluation_count"], 9)
         self.assertEqual(men["excluded_count"], 0)
+
+        # Check credibility and applicability
+        sample_case = men["cases"]["BraTS-MEN-RT-0002-1"]
+        self.assertEqual(sample_case["tumor_type_label_credibility"], "HIGH_CHALLENGE_COHORT_VERIFIED")
+        self.assertEqual(sample_case["roi_applicability"], "APPLICABLE_FOR_3CLASS_INVESTIGATION")
+        self.assertIn("who_grade_missing", sample_case)
 
         # Uncertainty counts
         unc = men["uncertainty_counts"]
         self.assertEqual(unc["gtv_semantic_ambiguity"], 500)
         self.assertEqual(unc["postoperative_status_missing"], 500)
-        self.assertGreater(unc["who_grade_unspecified"], 200)
+        self.assertEqual(unc["who_grade_unspecified"], 256)
 
         # Glioma audit
         glioma = inventory["glioma"]
@@ -232,6 +238,7 @@ class TestP5DataPipeline(unittest.TestCase):
         self.assertEqual(report["total_cases_screened"], 2)
         self.assertEqual(report["suspected_matches_count"], 1)
         self.assertTrue(report["zero_collision_does_not_rule_out_duplicates"])
+        self.assertIn("直方图相似度只能筛查疑似重复，不能证明患者去重完成", report["explicit_warning"])
         self.assertIn("哈希与元数据无碰撞不等于已经排除跨数据集重复患者", report["explicit_warning"])
 
     def test_07_splitting_qualification_real_rejection(self) -> None:
@@ -242,6 +249,9 @@ class TestP5DataPipeline(unittest.TestCase):
         report = evaluate_splitting_qualification(inventory, dedup_report)
         self.assertEqual(report["qualification_status"], "REJECTED_PREREQUISITES_NOT_MET")
         self.assertFalse(report["is_eligible"])
+        self.assertFalse(report["prototype_classification_trainable"])
+        self.assertFalse(report["full_system_and_negative_acceptance_ready"])
+        self.assertIn("严格解耦", report["decoupling_statement"])
         self.assertGreater(report["blocking_gaps_count"], 0)
 
         # Rejection assertion MUST raise SplittingQualificationRejected

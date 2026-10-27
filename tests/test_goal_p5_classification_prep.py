@@ -48,9 +48,14 @@ class TestGoalP5ClassificationDataPreparation(unittest.TestCase):
         self.assertEqual(vs["pilot_case_quarantined"]["case_id"], "case_202")
         self.assertEqual(vs["local_usable_training_cases_count"], 0)
         self.assertEqual(vs["external_asset_gap"]["un_downloaded_training_cases"], 194)
+        self.assertIn("recommended_small_batch", vs["external_asset_gap"])
+        self.assertEqual(vs["external_asset_gap"]["recommended_small_batch"]["case_count"], 15)
 
         men = assets["meningioma"]
         self.assertEqual(men["archive_cases_count"], 500)
+        self.assertEqual(men["qualified_training_cases_count"], 491)
+        self.assertEqual(men["tumor_type_label_credibility"], "HIGH_CHALLENGE_COHORT_VERIFIED")
+        self.assertEqual(men["roi_applicability"], "APPLICABLE_FOR_3CLASS_INVESTIGATION")
         self.assertEqual(
             men["local_storage_status"],
             "ALREADY_ARCHIVED_ON_LOCAL_DISK_ZERO_DOWNLOAD_NEEDED",
@@ -63,6 +68,8 @@ class TestGoalP5ClassificationDataPreparation(unittest.TestCase):
         glioma = assets["glioma"]
         self.assertEqual(glioma["total_local_cases"], 1)
         self.assertEqual(glioma["local_cases"][0]["case_id"], "ReMIND-017")
+        self.assertIn("recommended_small_batch", glioma["external_asset_gap"]["candidate_dataset_1"])
+        self.assertEqual(glioma["external_asset_gap"]["candidate_dataset_1"]["recommended_small_batch"]["case_count"], 15)
         self.assertIn("BraTS 2023 / 2024 Adult Glioma Challenge", glioma["external_asset_gap"]["candidate_dataset_1"]["name"])
 
     def test_02_healthy_negative_cet1_audit(self) -> None:
@@ -124,6 +131,7 @@ class TestGoalP5ClassificationDataPreparation(unittest.TestCase):
         self.assertEqual(gate["gate_id"], "MANDATORY_PRE_SPLIT_DEDUPLICATION_GATE")
         self.assertEqual(gate["status"], "MANDATORY_GATE_PENDING_BEFORE_SPLIT")
         self.assertIn("3D 归一化体素感知哈希", gate["three_tier_deduplication_algorithm"]["tier_1_image_feature_hash"]["method"])
+        self.assertIn("直方图相似度只能筛查疑似重复", gate["three_tier_deduplication_algorithm"]["tier_1_image_feature_hash"]["disclaimer"])
         self.assertIn("元数据交叉碰撞排查", gate["three_tier_deduplication_algorithm"]["tier_2_dicom_and_clinical_metadata_collision"]["method"])
         self.assertIn("测试账本单向零泄漏审计", gate["three_tier_deduplication_algorithm"]["tier_3_test_set_isolation_audit"]["method"])
 

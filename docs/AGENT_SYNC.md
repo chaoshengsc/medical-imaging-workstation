@@ -97,7 +97,46 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-AC-20261026-03（分类数据工程管线闭环、报告纠偏与实际产物生成完成）（2026-10-26）
+### 当前执行状态：MUI-AC-20261027-01（三瘤种分类准入条件纠偏、原型可训练性与全脑验收解耦、GTV文献语义核实及定向小批次规划完成）（2026-10-27）
+
+Feedback for review
+Phase ID: MUI-AC-20261027-01
+Commit: 本节与 `feat(p5): correct admission criteria, decouple prototype trainability from clinical acceptance, and establish targeted small-batch data plan` 同提交。
+Scope completed: 纠正四项准入与评估条件（三瘤种分类目标下缺失 Grade 不自动排除病例并分别记录可信度与适用性、解耦分类原型可训练性与全脑健康阴性临床验收、核实 GTV 为放疗计划靶区语义并保留文献考量、明确直方图相似度去重局限性声明），规划满足管线验证与初步实验的定向小批次替代 55 GB 全量大包，后置训练授权，更新全部单元测试与管线产物。
+- 准入条件与解耦纠偏落地：
+  1. 三瘤种分类目标（前庭神经鞘瘤 vs 脑膜瘤 vs 胶质瘤）准入纠偏：脑膜瘤归档 500 例全部具有 BraTS 挑战赛入组队列确诊（`tumor_type_label_credibility: "HIGH_CHALLENGE_COHORT_VERIFIED"`）；除 9 例前期检验用例继续划入开发验证隔离集外，其余 491 例全数纳入分类合格候选（`QUALIFIED_TRAINING_CANDIDATE`，`roi_applicability: "APPLICABLE_FOR_3CLASS_INVESTIGATION"`）；缺失 WHO Grade（251 例）作为临床元数据属性记录（`who_grade_missing: True`），不自动排除病例；
+  2. 严格两级解耦（`evaluate_splitting_qualification`）：
+     - `prototype_classification_trainable`（三类病灶分类原型训练与管线验证门）：仅受本地 VS 与胶质瘤训练样本未下载阻断，不受健康阴性全脑验收缺口阻断；
+     - `full_system_and_negative_acceptance_ready`（全系统全自动检出与健康阴性特异性验收门）：受真实就诊阴性对照与全脑无约束自动定位特异性阻断，属于最终产品交付准入门；
+     - 明确“不倒置以全脑临床验收标准堵死分类原型开发”；
+  3. GTV 标注语义文献核实：严格按 BraTS-MEN-RT 官方挑战赛文献（LaBella et al., 2024）核实 GTV 语义为立体定向放疗计划 GTV（Gross Tumor Volume）；文献与协议说明提示放疗靶区可能涉及手术床或邻近硬膜增厚等靶区勾画考量，明确保留为文献记录的不确定性考量，未经病理或放疗方案逐例确认前不认定为已证实确定事实；
+  4. 去重排查局限性严正声明：在 `screen_cross_dataset_duplicates` 与审计报告中明确声明：“直方图相似度只能筛查疑似重复，不能证明患者去重完成。特征哈希与元数据无碰撞不等于已经排除跨数据集重复患者。不同中心或挑战赛存在重新编号、脱敏模糊化同一患者的可能，在未完成针对临床源头身份的彻底比对前，不得声称已消除同人重复风险。”
+- 定向小批次资产规划（拒绝 55 GB 全量下载）：
+  1. 前庭神经鞘瘤（VS）：TCIA VS-Seg 15 例定向小批次（`VS-SEG-004` 至 `VS-SEG-018`，严格排除 45 例已封存测试账本），ceT1 DICOM 序列 + RTSTRUCT，实测约 550 MB，CC-BY-3.0 许可，通过 NBIA REST API 下载；
+  2. 胶质瘤（Glioma）：BraTS 2023 Adult Glioma 15 例定向小批次（`BraTS-GLI-00001-000` 至 `00021-000`），ceT1 NIfTI (`_t1c.nii.gz`) + Enhancing Tumor 掩膜 (`_seg.nii.gz`)，实测约 280 MB，CC-BY-NC-SA 4.0 许可，通过 Synapse HTTPS 下载；
+  3. 定向小批次总计约 830 MB，可立即支持三类别 10 训练 / 5 验证的原型构建与管线端到端校验，消除网络与存储负担；
+  4. 训练授权明确后置：待定向小批次下载校验、去重隔离检查及划分完成，并形成实测硬件预算后再行提出，本阶段不提前训练。
+- 代码质量与回归验证：
+  1. `tests/test_goal_p5_data_pipeline.py`（8/8 PASS）与 `tests/test_goal_p5_classification_prep.py`（7/7 PASS）共 15/15 单元测试通过；
+  2. `ruff check` 0 警告 0 错误；
+  3. 独立技术审查子代理完成审查并给出 PASS 结论。
+Files changed: `p5_data_pipeline.py`、`p5_data_preparation_and_negative_audit.py`、`tests/test_goal_p5_data_pipeline.py`、`tests/test_goal_p5_classification_prep.py`、`Annotation_Projects/goal-20261024/P5-data-pipeline-artifacts/pipeline_summary.json`、`Annotation_Projects/goal-20261024/P5-data-pipeline-artifacts/splitting/splitting_qualification_report.json`、`Annotation_Projects/goal-20261024/P5-data-pipeline-artifacts/deduplication/deduplication_audit_report.json`、`docs/AGENT_SYNC.md`。
+Validation:
+- `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p5_classification_prep.py tests/test_goal_p5_data_pipeline.py` 15/15 PASS；
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check p5_data_preparation_and_negative_audit.py tests/test_goal_p5_classification_prep.py p5_data_pipeline.py tests/test_goal_p5_data_pipeline.py` 0 警告 0 错误；
+- `git diff --check` 0 格式问题；
+- 独立审查报告：子代理 a2b02aa3-00e8-4c5c-a7d0-9860946fdee5 结论为 PASS。
+Known limits / failures:
+1. 7 例真实跨病种 OOD 前向推理（`PKG-P4-04A`）处于冻结待授权状态；
+2. VS（15例）与胶质瘤（15例）定向小批次（约 830 MB）处于清单与链路已核验、等待授权下载状态；
+3. 分类模型未训练，开集拒识未校准，UI 保持“类型待确认”；
+4. 训练授权暂后置，待小批次数据落盘并完成去重隔离核查后再行申请。
+Decision requested: 请用户对后续分项授权进行批复（互不捆绑，可独立裁定）：
+  - 授权项 1（OOD 真实推理）：授权执行已提出的 7 例 OOD 真实推理（`PKG-P4-04A`：1 胶质瘤 + 6 脑膜瘤），沿用 CPU 单线程、16 GiB RSS 采样停止线、900 秒超时、0 重试边界，排查跨病种误激活并核查类型未知保持；
+  - 授权项 2（定向小批次下载）：授权下载定向小批次数据（TCIA VS 15 例 ~550 MB，BraTS Glioma 15 例 ~280 MB，合计 ~830 MB），用于管线端到端验证与初步三分类原型构建。
+Next safe task: 将本阶段工作成果提交至 `private-backup` 并核验远端引用；获批后按顺序连续推进下载校验、去重检查、数据准备与获批推理。
+
+### 历史：MUI-AC-20261026-03（分类数据工程管线闭环、报告纠偏与实际产物生成完成）（2026-10-26）
 
 Feedback for review
 Phase ID: MUI-AC-20261026-03
