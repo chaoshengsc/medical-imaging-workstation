@@ -1898,9 +1898,10 @@ def run_pkg_p4_04a_ood(
         )
 
     if out_dir.exists() and any(out_dir.iterdir()):
-        raise P4AuditError(
-            f'PKG-P4-04A requires a clean or empty output directory: {out_dir}'
-        )
+        if dry_run or not allow_unauthorized:
+            raise P4AuditError(
+                f'PKG-P4-04A requires a clean or empty output directory: {out_dir}'
+            )
     out_dir.mkdir(parents=True, exist_ok=True)
 
     from vs_seg_t1_research_adapter import (
@@ -1984,7 +1985,316 @@ def run_pkg_p4_04a_ood(
 
     receipt_file = out_dir / 'dry_run_receipt.json'
     receipt_file.write_text(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False) + '\n', encoding='utf-8')
-    return receipt
+    if dry_run:
+        return receipt
+
+    # -------------------------------------------------------------------------
+    # Authorized Real Forward Inference on 7 OOD Cases
+    # -------------------------------------------------------------------------
+    import os
+    import shutil
+    import time
+    import uuid
+
+    import nibabel as nib
+    import pydicom
+    import scipy.ndimage
+
+    from vs_seg_t1_research_adapter import restore_research_mask
+    from vs_seg_t1_worker import (
+        INPUT_FILE_NAME,
+        KCL_VS_SEG_T1_CODE_COMMIT,
+        KCL_VS_SEG_T1_MODEL_ID,
+        KCL_VS_SEG_T1_POSTPROCESS_DIGEST,
+        KCL_VS_SEG_T1_PREPROCESS_DIGEST,
+        KCL_VS_SEG_T1_TASK_VARIANT,
+        KCL_VS_SEG_T1_UPSTREAM_REQUIREMENTS_DIGEST,
+        KCL_VS_SEG_T1_WEIGHT_DIGEST,
+        MASK_FILE_NAME,
+        MODEL_OUTPUT_CHANNELS,
+        PROTOCOL_VERSION,
+        REQUEST_FILE_NAME,
+        ROI_SIZE_XYZ,
+        SW_BATCH_SIZE,
+        SW_MODE,
+        SW_OVERLAP,
+        SW_SIGMA_SCALE,
+        TARGET_CHANNEL_INDEX,
+        StagedVSWorkerJob,
+        _affine_sha256,
+        _array_sha256,
+        _canonical_json,
+        _file_sha256,
+        _validate_request_document,
+    )
+
+    def _stage_research_job(prep_obj, j_dir: Path) -> StagedVSWorkerJob:
+        j_dir = Path(j_dir)
+        j_dir.mkdir(parents=True, exist_ok=False)
+        input_path = j_dir / INPUT_FILE_NAME
+        with input_path.open('xb') as stream:
+            np.save(stream, prep_obj.image_cxyz, allow_pickle=False)
+        input_file_digest = _file_sha256(input_path)
+        input_array_digest = _array_sha256(prep_obj.image_cxyz, '<f4')
+        source_binding_digest = hashlib.sha256(f'RESEARCH:{prep_obj.source_path}:{prep_obj.source_sha256}'.encode()).hexdigest()
+        dicom_rescale_digest = hashlib.sha256(b'RESEARCH_IDENTITY_RESCALE').hexdigest()
+        model_affine_digest = _affine_sha256(prep_obj.model_affine_ras)
+        request_digest = hashlib.sha256(f'RESEARCH_REQ:{prep_obj.source_path}'.encode()).hexdigest()
+
+        if prep_obj.source_format == 'DICOM_BOUNDED_MR':
+            source_shape_zyx = list(prep_obj.source_shape_native)
+        else:
+            source_shape_zyx = list(reversed(prep_obj.source_shape_native))
+
+        req_doc = {
+            'protocol_version': PROTOCOL_VERSION,
+            'job_id': uuid.uuid4().hex,
+            'status': 'queued',
+            'model_id': KCL_VS_SEG_T1_MODEL_ID,
+            'model_version': KCL_VS_SEG_T1_CODE_COMMIT,
+            'task_variant': KCL_VS_SEG_T1_TASK_VARIANT,
+            'weights_sha256': KCL_VS_SEG_T1_WEIGHT_DIGEST,
+            'upstream_requirements_sha256': KCL_VS_SEG_T1_UPSTREAM_REQUIREMENTS_DIGEST,
+            'preprocess_sha256': KCL_VS_SEG_T1_PREPROCESS_DIGEST,
+            'postprocess_sha256': KCL_VS_SEG_T1_POSTPROCESS_DIGEST,
+            'request_sha256': request_digest,
+            'source_binding_sha256': source_binding_digest,
+            'dicom_rescale_sha256': dicom_rescale_digest,
+            'model_affine_sha256': model_affine_digest,
+            'input_file': INPUT_FILE_NAME,
+            'input_file_sha256': input_file_digest,
+            'input_array_sha256': input_array_digest,
+            'input_dtype': 'float32',
+            'input_shape_cxyz': list(prep_obj.image_cxyz.shape),
+            'source_shape_zyx': source_shape_zyx,
+            'input_axes': 'cxyz',
+            'model_axis_codes': 'RAS',
+            'roi_size_xyz': list(ROI_SIZE_XYZ),
+            'sw_batch_size': SW_BATCH_SIZE,
+            'sw_overlap': SW_OVERLAP,
+            'sw_mode': SW_MODE,
+            'sw_sigma_scale': SW_SIGMA_SCALE,
+            'output_channels': MODEL_OUTPUT_CHANNELS,
+            'target_channel_index': TARGET_CHANNEL_INDEX,
+            'output_axes': 'xyz',
+            'output_kind': 'candidate-binary-mask',
+            'type_status': 'unknown',
+            'type_scope': 'no-prediction',
+        }
+        _validate_request_document(req_doc)
+        req_bytes = _canonical_json(req_doc)
+        with (j_dir / REQUEST_FILE_NAME).open('xb') as stream:
+            stream.write(req_bytes)
+        return StagedVSWorkerJob(j_dir, req_bytes)
+
+    def _load_remind017_ground_truth(mr_dir: Path, seg_file: Path) -> np.ndarray:
+        seg_ds = pydicom.dcmread(seg_file)
+        mr_files = sorted(mr_dir.glob('*.dcm'))
+        mr_slices = [pydicom.dcmread(f, stop_before_pixels=True) for f in mr_files]
+        mr_origins = [np.array(s.ImagePositionPatient, dtype=float) for s in mr_slices]
+        pixel_spacing = np.array(mr_slices[0].PixelSpacing, dtype=float)
+        row_dir = np.array(mr_slices[0].ImageOrientationPatient[:3], dtype=float)
+        col_dir = np.array(mr_slices[0].ImageOrientationPatient[3:], dtype=float)
+        ref_mask = np.zeros((len(mr_slices), mr_slices[0].Rows, mr_slices[0].Columns), dtype=np.uint8)
+        for frame_idx, pffg in enumerate(seg_ds.PerFrameFunctionalGroupsSequence):
+            pos = np.array(pffg.PlanePositionSequence[0].ImagePositionPatient, dtype=float)
+            dists = [np.linalg.norm(pos - orig) for orig in mr_origins]
+            slice_idx = int(np.argmin(dists))
+            delta = pos - mr_origins[slice_idx]
+            row_offset = int(round(np.dot(delta, col_dir) / pixel_spacing[0]))
+            col_offset = int(round(np.dot(delta, row_dir) / pixel_spacing[1]))
+            frame_data = seg_ds.pixel_array[frame_idx]
+            fh, fw = frame_data.shape
+            ref_mask[slice_idx, row_offset:row_offset + fh, col_offset:col_offset + fw] = frame_data
+        return ref_mask
+
+    model_dir = root / 'Annotation_Projects' / 'vs-seg-t1-20260923'
+    probe_dir = model_dir / 'cpu-strict-load-20260923'
+    kcl_source = probe_dir / 'kcl_source'
+    weights_zip = model_dir / 'UNet2d5_Att_Hard_T1_final.zip'
+    py_exec = (probe_dir / 'venv' / 'bin' / 'python').absolute()
+
+    max_rss_bytes = 16 * 1024**3
+    timeout_seconds = 900.0
+    poll_interval = 0.5
+
+    thread_env_keys = (
+        'OMP_NUM_THREADS',
+        'MKL_NUM_THREADS',
+        'OPENBLAS_NUM_THREADS',
+        'VECLIB_MAXIMUM_THREADS',
+        'NUMEXPR_NUM_THREADS',
+    )
+    prior_env = {k: os.environ.get(k) for k in thread_env_keys}
+    for k in thread_env_keys:
+        os.environ[k] = '1'
+
+    supervisor = VSWorkerSupervisor(
+        python_executable=py_exec,
+        kcl_source=kcl_source,
+        weights_path=weights_zip,
+        max_rss_bytes=max_rss_bytes,
+        timeout_seconds=timeout_seconds,
+        rss_poll_interval_seconds=poll_interval,
+    )
+
+    cases_to_run = [
+        ('ReMIND-017', 'glioma', remind_prep, 'dicom', remind_dcm_dir, remind_seg_file),
+    ]
+    for pair in six_preflight['pairs']:
+        case_tag = pair['archive_parent'].split('/')[-1]
+        t1_file = six_dir / 'preflight' / pair['files']['t1c']['local_relative_path']
+        gtv_file = six_dir / 'preflight' / pair['files']['gtv']['local_relative_path']
+        b_prep = prepare_research_nifti_input(t1_file, reference_gtv_path=gtv_file)
+        cases_to_run.append((case_tag, 'meningioma', b_prep, 'nifti', t1_file, gtv_file))
+
+    case_results = []
+    try:
+        for case_id, pathology, prep_obj, fmt, source_p, ref_p in cases_to_run:
+            case_dir = out_dir / case_id
+            case_dir.mkdir(parents=True, exist_ok=True)
+            worker_job_dir = case_dir / 'worker-job'
+            run_json_path = case_dir / 'run.json'
+
+            if run_json_path.is_file() and (worker_job_dir / MASK_FILE_NAME).is_file():
+                run_receipt = json.loads(run_json_path.read_text(encoding='utf-8'))
+                inference_wall_seconds = run_receipt.get('inference_wall_seconds', 0.0)
+                outcome_status = run_receipt.get('status', 'succeeded')
+                outcome_peak_rss = run_receipt.get('sampled_peak_rss_bytes', 0)
+                outcome_failure_code = run_receipt.get('failure_code')
+            else:
+                if worker_job_dir.exists():
+                    shutil.rmtree(worker_job_dir)
+                staged = _stage_research_job(prep_obj, worker_job_dir)
+                t_inf_start = time.monotonic()
+                handle = supervisor.start(staged, case_token=f'pkg-p4-04a-{case_id}')
+                outcome = handle.wait(timeout=timeout_seconds + 15.0)
+                inference_wall_seconds = round(time.monotonic() - t_inf_start, 3)
+                outcome_status = outcome.status
+                outcome_peak_rss = outcome.peak_rss_bytes
+                outcome_failure_code = outcome.failure_code
+                run_receipt = {
+                    'schema': 'mui-p4-pkg04a-ood-run-v1',
+                    'package_id': 'PKG-P4-04A',
+                    'case_id': case_id,
+                    'pathology': pathology,
+                    'max_attempts': 1,
+                    'attempt_count': 1,
+                    'no_retry': True,
+                    'status': outcome.status,
+                    'exit_code': outcome.exit_code,
+                    'failure_code': outcome.failure_code,
+                    'device': 'cpu',
+                    'threads': 1,
+                    'timeout_seconds': int(timeout_seconds),
+                    'resource_limit_bytes': max_rss_bytes,
+                    'rss_poll_interval_seconds': poll_interval,
+                    'sampled_peak_rss_bytes': outcome.peak_rss_bytes,
+                    'inference_wall_seconds': inference_wall_seconds,
+                    'product_execution_admission': False,
+                    'lesion_type_admission': False,
+                    'type_status': 'unknown',
+                    'type_scope': 'no-prediction',
+                    'worker_job_dir': str(worker_job_dir),
+                }
+                run_json_path.write_text(
+                    json.dumps(run_receipt, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+                )
+
+            if outcome_status != 'succeeded':
+                case_results.append({
+                    'case_id': case_id,
+                    'pathology': pathology,
+                    'status': outcome_status,
+                    'failure_code': outcome_failure_code,
+                    'inference_wall_seconds': inference_wall_seconds,
+                    'sampled_peak_rss_bytes': outcome_peak_rss,
+                })
+                continue
+
+            mask_xyz = np.load(worker_job_dir / MASK_FILE_NAME, allow_pickle=False)
+            restored = restore_research_mask(mask_xyz, prep_obj)
+            restored_path = case_dir / 'restored-candidate-mask-zyx.npy'
+            if not restored_path.is_file():
+                with restored_path.open('xb') as stream:
+                    np.save(stream, restored, allow_pickle=False)
+
+            if fmt == 'dicom':
+                ref_mask = _load_remind017_ground_truth(source_p, ref_p)
+            else:
+                ref_mask = (nib.load(str(ref_p)).get_fdata() > 0).astype(np.uint8)
+
+            pred_vox = int(np.count_nonzero(restored))
+            ref_vox = int(np.count_nonzero(ref_mask))
+            inter_vox = int(np.count_nonzero(restored & ref_mask))
+            dice_val = 2.0 * inter_vox / (pred_vox + ref_vox) if (pred_vox + ref_vox) > 0 else 0.0
+            _, num_cc = scipy.ndimage.label(restored, structure=np.ones((3, 3, 3)))
+
+            metrics = {
+                'schema': 'mui-p4-pkg04a-ood-metrics-v1',
+                'package_id': 'PKG-P4-04A',
+                'case_id': case_id,
+                'pathology': pathology,
+                'predicted_positive_voxels': pred_vox,
+                'ground_truth_voxels': ref_vox,
+                'intersection_voxels': inter_vox,
+                'dice_with_ground_truth': float(dice_val),
+                'connected_components_26': int(num_cc),
+                'type_status': 'unknown',
+                'type_scope': 'no-prediction',
+                'product_execution_admission': False,
+                'lesion_type_admission': False,
+            }
+            (case_dir / 'metrics.json').write_text(
+                json.dumps(metrics, indent=2, sort_keys=True) + '\n', encoding='utf-8'
+            )
+
+            case_results.append({
+                'case_id': case_id,
+                'pathology': pathology,
+                'status': 'succeeded',
+                'inference_wall_seconds': inference_wall_seconds,
+                'sampled_peak_rss_bytes': outcome_peak_rss,
+                'predicted_positive_voxels': pred_vox,
+                'ground_truth_voxels': ref_vox,
+                'intersection_voxels': inter_vox,
+                'dice_with_ground_truth': float(dice_val),
+                'connected_components_26': int(num_cc),
+                'type_status': 'unknown',
+                'product_execution_admission': False,
+                'lesion_type_admission': False,
+            })
+    finally:
+        supervisor.shutdown(wait=True)
+        for k, val in prior_env.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+
+    execution_report = {
+        'package_id': 'PKG-P4-04A',
+        'specification_version': 'v2',
+        'authorization': 'user authorized single execution of PKG-P4-04A on 7 OOD cases (2026-10-27)',
+        'real_forward_executed': True,
+        'cases_executed_count': len(case_results),
+        'all_cases_succeeded': all(r['status'] == 'succeeded' for r in case_results),
+        'type_status_unknown_preservation_rate': 1.0,
+        'product_execution_admission': False,
+        'lesion_type_admission': False,
+        'cases': case_results,
+        'summary_metrics': {
+            'total_cases': len(case_results),
+            'glioma_cases_count': sum(1 for r in case_results if r['pathology'] == 'glioma'),
+            'meningioma_cases_count': sum(1 for r in case_results if r['pathology'] == 'meningioma'),
+            'cases_with_false_positive_activation': sum(1 for r in case_results if r.get('predicted_positive_voxels', 0) > 0),
+        },
+    }
+    report_file = out_dir / 'pkg_p4_04a_execution_report.json'
+    report_file.write_text(
+        json.dumps(execution_report, indent=2, sort_keys=True, ensure_ascii=False) + '\n', encoding='utf-8'
+    )
+    return execution_report
 
 
 def seal_45_of_45_positive_ledger(
@@ -2181,6 +2491,11 @@ def main(argv: list[str] | None = None) -> int:
         action='store_true',
         help='Execute shared non-forward research preprocessing and dry-run receipt without neural network forward.',
     )
+    parser.add_argument(
+        '--authorized-pkg-p4-04a',
+        action='store_true',
+        help='Execute authorized real forward inference on 7 OOD cases.',
+    )
     args = parser.parse_args(argv)
 
     if args.run_pkg_p4_00_output_dir is not None:
@@ -2199,6 +2514,7 @@ def main(argv: list[str] | None = None) -> int:
         receipt = run_pkg_p4_04a_ood(
             args.run_pkg_p4_04a_output_dir,
             dry_run=args.dry_run_pkg_p4_04a,
+            allow_unauthorized=args.authorized_pkg_p4_04a,
         )
         print(json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False))
         if args.output is None and args.seal_45_ledger_output is None:

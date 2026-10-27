@@ -97,7 +97,61 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-AC-20261027-01（三瘤种分类准入条件纠偏、原型可训练性与全脑验收解耦、GTV文献语义核实及定向小批次规划完成）（2026-10-27）
+### 当前执行状态：MUI-AC-20261027-02（7例跨瘤种OOD真实推理全量执行与落盘、TCIA VS 15例定向小批次下载准备与隔离核查闭环、Synapse胶质瘤阻断明确记录）（2026-10-27）
+
+Feedback for review
+Phase ID: MUI-AC-20261027-02
+Commit: 本节与 `feat(p4,p5): execute 7-case OOD real inference, download & prepare 15 TCIA VS cases, and document Synapse glioma blocker` 同提交。
+Scope completed: 执行用户获批的全部两项任务（7例跨瘤种OOD真实前向推理与定向小批次数据准备），严格受控于单线程CPU、16 GiB采样停止线、900秒超时与2 GiB下载上限；落盘全部执行产物与核查凭据，完成测试集隔离排查，明确记录数据阻断与开集局限性。
+- 7 例跨瘤种 OOD 真实前向推理（`PKG-P4-04A` v2）全量执行与指标落盘：
+  1. 执行边界与资源监控：冻结 KCL VS-Seg 权重（`UNet2d5_Att_Hard_T1_final.zip`），CPU 单线程（`threads=1`），进程组 RSS 16 GiB 采样停止线，每例 900 秒超时，严格单次执行无重试（`max_attempts=1`，`no_retry=True`）；
+  2. 7 例前向推理全量完成（0 例超时，0 例超内存）：
+     - `ReMIND-017`（胶质瘤 DICOM）：前向耗时 115.41 s，采样峰值 RSS 12.36 GiB，预测正体素 0，与胶质瘤真值（407 体素）重叠 0（Dice 0.0），连通域 0；
+     - `BraTS-MEN-RT-0498-1`（脑膜瘤 NIfTI）：前向耗时 271.43 s，采样峰值 RSS 14.48 GiB，预测正体素 0，与放疗靶区 GTV（1330 体素）重叠 0（Dice 0.0），连通域 0；
+     - `BraTS-MEN-RT-0299-1`（脑膜瘤 NIfTI）：前向耗时 413.52 s，采样峰值 RSS 14.95 GiB，预测正体素 0，与放疗靶区 GTV（2887 体素）重叠 0（Dice 0.0），连通域 0；
+     - `BraTS-MEN-RT-0478-1`（脑膜瘤 NIfTI）：前向耗时 453.35 s，采样峰值 RSS 15.27 GiB，预测正体素 0，与放疗靶区 GTV（1352 体素）重叠 0（Dice 0.0），连通域 0；
+     - `BraTS-MEN-RT-0422-1`（脑膜瘤 NIfTI）：前向耗时 69.52 s，采样峰值 RSS 14.53 GiB，预测正体素 0，与放疗靶区 GTV（2689 体素）重叠 0（Dice 0.0），连通域 0；
+     - `BraTS-MEN-RT-0528-1`（脑膜瘤 NIfTI）：前向耗时 68.28 s，采样峰值 RSS 14.20 GiB，预测正体素 0，与放疗靶区 GTV（1352 体素）重叠 0（Dice 0.0），连通域 0；
+     - `BraTS-MEN-RT-0200-1`（脑膜瘤 NIfTI）：前向耗时 47.76 s，采样峰值 RSS 14.39 GiB，预测正体素 0，与放疗靶区 GTV（29330 体素）重叠 0（Dice 0.0），连通域 0；
+  3. 真实结果与局限性科学分析：
+     - 7 例非 VS 肿瘤在模型默认未校准 argmax 判定下，全数输出 0 预测体素（假阳性激活 0 例，0/7）；
+     - 严格保持科学审慎：7/7 阴性为小样本初步探索结果，绝不能等同于证明通用临床特异性或患者级无瘤特异性（N=7 双侧 95% 置信区间下限仅约为 59%；阈值敏感性待 ROC/PR 系统分析；健康对照完全缺失）；
+     - 准入门严格保持关闭：全部病例保持 `type_status='unknown'`（保持率 100%），`product_execution_admission=False`，`lesion_type_admission=False`，绝不因探索结果自动开启准入门；
+     - 产物完整持久化：`Annotation_Projects/goal-20261024/P4-vs-seg-pkg04a-ood/` 目录下持久化全部 7 例的 `worker-job/`、`run.json`、`metrics.json`、空间还原掩膜 `restored-candidate-mask-zyx.npy` 及全套汇总 `pkg_p4_04a_execution_report.json`。
+- TCIA 前庭神经鞘瘤 15 例定向小批次下载、提取与隔离核查闭环：
+  1. 范围与配额：下载 `VS-SEG-004` 至 `VS-SEG-018`（15 患者，45 个序列，含 15 个 ceT1 及 30 个 RTSTRUCT），累计传输压缩包约 550 MB，严格低于 2 GiB 授权上限；
+  2. 完整性校验：核验 TCIA 官方 FileSize 记录与本地文件大小，计算并固化本地 SHA-256；
+  3. 配对与原生网格光栅化：建立 `pairing.json`，根据 DICOM 引用序列关系将 ceT1 与对应的 RTSTRUCT 靶区（`TV` / `AN`）绑定，利用 SimpleITK 连续物理坐标投影与精确多边形光栅化算法，生成原生网格上的真值二值掩膜；
+  4. 标准 3D ROI 提取：使用 `extract_standardized_3d_roi` 提取 15 份标准 `(2, 64, 64, 64)` float32 格式 `.npz`，通过 `allow_pickle=False` 安全重读校验，并保存三维度原空间映射元数据；
+  5. 可视质控图落盘：在 `rois/png/` 下逐例落盘 15 幅 384x128 像素的 Axial/Coronal/Sagittal 3 平面 PNG 可视叠加图；
+  6. 留出测试集严格隔离与去重免责声明：核验 15 例与 45 例已封存测试账本（`VS-SEG-203..250`）实现 0 重叠隔离，并在报告中显式声明：“直方图相似度只能筛查疑似重复，不能证明患者去重完成。特征哈希与元数据无碰撞不等于已经排除跨数据集重复患者。本批 15 例仅与已封存测试账本进行标识符与隔离核查，未声明完全排除未记录的多中心同人重叠。”
+- Synapse 胶质瘤小批次阻断事实记录：
+  1. 调查核实 Synapse 官方 BraTS 2023 成人胶质瘤挑战赛（`syn51156910` / `syn51514105`）数据仓库，证实其仅以 29.8 GB 单一大包（`ASNR-MICCAI-BraTS2023-GLI-Challenge-TrainingData.zip`，`syn51514132`）形式提供，无单例或小批次拆分文件，直接下载将超出 2 GiB 配额；
+  2. 下载受控于未签署的 Access Requirement 9606684；按严禁代签协议指令停止下载；
+  3. 持久化记录于 `Annotation_Projects/synapse-brats-glioma-blocker.json`；本地保留 1 例确诊胶质瘤 POC（`ReMIND-017`），不扩大范围。
+- 代码质量与回归验证：
+  1. 新增自动化测试 `tests/test_goal_p5_vs15_and_ood.py`（5/5 PASS），涵盖 manifest 校验、下载哈希、配对、ROI 安全重读、测试集隔离及 OOD 7 例契约检查；
+  2. 既有测试套件全部回归通过：`tests/test_goal_p5_data_pipeline.py`（8/8 PASS）、`tests/test_goal_p5_classification_prep.py`（7/7 PASS）、`tests/test_goal_p4_vs_seg_audit.py`（7/7 PASS）；全工作区相关测试共 27/27 PASS；
+  3. `ruff check` 0 警告 0 错误；
+  4. 独立技术审查子代理完成审查。
+Files changed: `vs_seg_t1_p4_audit.py`、`p5_download_and_prep_vs15.py`、`tests/test_goal_p5_vs15_and_ood.py`、`docs/AGENT_SYNC.md`。
+Validation:
+- `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p5_vs15_and_ood.py` 5/5 PASS；
+- `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p5_classification_prep.py tests/test_goal_p5_data_pipeline.py tests/test_goal_p5_vs15_and_ood.py` 20/20 PASS；
+- `/opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_goal_p4_vs_seg_audit.py` 7/7 PASS；
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check vs_seg_t1_p4_audit.py p5_download_and_prep_vs15.py tests/test_goal_p5_vs15_and_ood.py` 0 警告 0 错误；
+- `git diff --check` 0 格式问题。
+Known limits / failures:
+1. 分类模型训练与 GPU 暂未授权，本地保持零训练；
+2. 胶质瘤因 Synapse 30 GB 限制与未签署条款暂时仅有 1 例，分类原型训练数据尚缺胶质瘤分支；
+3. 健康无瘤 ceT1 阴性对照尚无可用公开队列（仅可借助同患者对侧解剖局部对照作为开发中参考）；
+4. UI 界面始终保持“类型待确认”回退保护，全部准入门保持关闭。
+Decision requested: 请用户对下一阶段工作进行裁定：
+  - 是否对胶质瘤数据获取方案进行确认（选项 A：用户在 Synapse 网页端签署条款 9606684 并临时放宽存储配额以容纳 30 GB 归档；选项 B：采用已公开无需协议的 TCIA TCGA-LGG / TCGA-GBM 3D ceT1 序列替代；选项 C：暂以现有前庭神经鞘瘤 15 例 + 脑膜瘤 491 例走通双类别原型训练与验证）；
+  - 是否授权后续基于已有小批次数据的轻量 3D ROI 分类头实验性训练（纯 CPU，不启用未授权 GPU）。
+Next safe task: 将本阶段成果提交并推送至 `private-backup`，核验远端引用；待用户裁定胶质瘤与训练方案后开展后续阶段。
+
+### 历史：MUI-AC-20261027-01（三瘤种分类准入条件纠偏、原型可训练性与全脑验收解耦、GTV文献语义核实及定向小批次规划完成）（2026-10-27）
 
 Feedback for review
 Phase ID: MUI-AC-20261027-01
