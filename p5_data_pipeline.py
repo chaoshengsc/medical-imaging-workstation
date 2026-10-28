@@ -320,19 +320,16 @@ def audit_and_index_all_local_cases(project_root: Path) -> dict[str, Any]:
     remind_seg_file = research_root / "raidionics-meningioma-v12-95775129" / "remind017-header-evidence" / "seg" / "source-seg.dcm"
     has_remind = remind_dcm_dir.is_dir() and remind_seg_file.is_file()
 
+    # This helper inventories the original archive/pilot scope, not new batches.
+    # SEG template names are not pathology: official clinical metadata identifies
+    # ReMIND-017 as atypical meningioma, so it cannot count as a glioma case.
     glioma_records: dict[str, Any] = {}
-    if has_remind:
-        glioma_records["ReMIND-017"] = {
-            "patient_id": "ReMIND-017",
-            "disease_class": "glioma",
-            "status": CaseAuditStatus.DEVELOPER_POC.value,
-            "reasons": ["本地仅有 1 例胶质瘤样本，样本量极度不足，仅作为工程验证桩，禁止单例训练"],
-            "format": "DICOM",
-            "usable_for_training": False,
-        }
 
     return {
         "schema": SCHEMA_VERSION,
+        "inventory_scope": "LEGACY_ARCHIVE_AND_PILOT_ONLY_NOT_CURRENT_BATCHES",
+        "current_cohort_entrypoint": "p5_freeze_classification_cohort.py",
+        "excluded_label_conflicts": ["ReMIND-017"] if has_remind else [],
         "vestibular_schwannoma": {
             "quarantined_test_ledger": quarantined_test_ledger,
             "quarantined_test_count": len(quarantined_test_ledger),

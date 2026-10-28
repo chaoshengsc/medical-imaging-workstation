@@ -11,6 +11,7 @@ from p5_classification_dataset import (
     inspect_dataset_distributions,
     verify_patient_level_split,
 )
+from p5_prep_meningioma15 import TRAINING_MENINGIOMA_CASES
 
 
 def assemble_evidence_and_proposal(project_root: Path) -> dict[str, Any]:
@@ -94,6 +95,8 @@ def assemble_evidence_and_proposal(project_root: Path) -> dict[str, Any]:
 
     # 3. TCIA Glioma Source Audit & 15-case Application
     tcia_glioma_audit = {
+        "status": "UNVERIFIED_LEGACY_PROPOSAL",
+        "limitation": "Historical collection counts, unique-source claim, candidate series and byte estimates are unverified for download admission.",
         "tcia_collections_scanned": 156,
         "collections_with_mr_and_segmentation": 17,
         "cranial_glioma_collections_with_segmentation": ["ReMIND"],
@@ -112,6 +115,7 @@ def assemble_evidence_and_proposal(project_root: Path) -> dict[str, Any]:
             },
         },
         "proposed_15_cases_application": {
+            "status": "UNVERIFIED_LEGACY_PROPOSAL",
             "cases_count": 15,
             "target_patient_ids": [
                 "ReMIND-002",
@@ -143,7 +147,7 @@ def assemble_evidence_and_proposal(project_root: Path) -> dict[str, Any]:
 
     # 4. Local Data Assets Status
     vs_dir = ann_root / "tcia-vs-seg-batch15" / "rois"
-    men_dir = ann_root / "meningioma-batch15" / "rois"
+    men_dir = ann_root / "meningioma-training-batch15" / "rois"
 
     vs_rois = sorted(list(vs_dir.glob("*.npz")))
     men_rois = sorted(list(men_dir.glob("*.npz")))
@@ -151,13 +155,8 @@ def assemble_evidence_and_proposal(project_root: Path) -> dict[str, Any]:
     vs_train = [vs_dir / f"VS-SEG-{i:03d}_roi.npz" for i in range(4, 14)]
     vs_val = [vs_dir / f"VS-SEG-{i:03d}_roi.npz" for i in range(14, 19)]
 
-    men_cases_train = [
-        "BraTS-MEN-RT-0498-1", "BraTS-MEN-RT-0299-1", "BraTS-MEN-RT-0478-1", "BraTS-MEN-RT-0422-1", "BraTS-MEN-RT-0528-1",
-        "BraTS-MEN-RT-0200-1", "BraTS-MEN-RT-0298-1", "BraTS-MEN-RT-0260-1", "BraTS-MEN-RT-0406-1", "BraTS-MEN-RT-0002-1"
-    ]
-    men_cases_val = [
-        "BraTS-MEN-RT-0003-1", "BraTS-MEN-RT-0004-1", "BraTS-MEN-RT-0005-1", "BraTS-MEN-RT-0006-1", "BraTS-MEN-RT-0007-1"
-    ]
+    men_cases_train = TRAINING_MENINGIOMA_CASES[:10]
+    men_cases_val = TRAINING_MENINGIOMA_CASES[10:]
     men_train = [men_dir / f"{c}_roi.npz" for c in men_cases_train]
     men_val = [men_dir / f"{c}_roi.npz" for c in men_cases_val]
 
@@ -169,7 +168,9 @@ def assemble_evidence_and_proposal(project_root: Path) -> dict[str, Any]:
     local_assets_summary = {
         "vs_cases_ready": len(vs_rois),
         "meningioma_cases_ready": len(men_rois),
-        "glioma_cases_ready": 1,  # Local ReMIND-017 POC
+        "glioma_cases_ready": 0,
+        "glioma_development_only": ["ReMIND-017"],
+        "glioma_development_limitation": "ReMIND-017 has an official-table meningioma pathology conflict and is not an eligible glioma training case.",
         "candidate_split": {
             "train": {
                 "vs_count": len(vs_train),

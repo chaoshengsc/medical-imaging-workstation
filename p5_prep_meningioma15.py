@@ -12,6 +12,7 @@ Contracts:
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import hashlib
 import io
@@ -25,6 +26,7 @@ import nibabel as nib
 import numpy as np
 
 from p5_data_pipeline import (
+    QUARANTINED_EVALUATION_BRATS,
     TARGET_ROI_SHAPE,
     extract_standardized_3d_roi,
     generate_3panel_visual_overlay,
@@ -51,6 +53,40 @@ BATCH15_MENINGIOMA_CASES = [
     "BraTS-MEN-RT-0006-1",
     "BraTS-MEN-RT-0007-1",
 ]
+
+# Earliest 15 non-quarantined cases with both t1c and gtv in the local archive.
+# 0008, 0010, 0012, 0013, 0014 lack a complete pair in this archive.
+TRAINING_MENINGIOMA_CASES = [
+    f"BraTS-MEN-RT-{number:04d}-1"
+    for number in (2, 3, 4, 5, 6, 7, 9, 11, 15, 16, 17, 18, 20, 22, 23)
+]
+
+
+def validate_training_cases(cases: list[str], archive_names: set[str]) -> None:
+    """Fail before extraction if any candidate is quarantined or lacks paired inputs."""
+    if len(cases) != 15 or len(set(cases)) != 15:
+        raise ValueError("Training cohort must contain 15 distinct cases")
+    forbidden = set(cases).intersection(QUARANTINED_EVALUATION_BRATS)
+    if forbidden:
+        raise ValueError(f"Quarantined evaluation cases in training cohort: {sorted(forbidden)}")
+    for case_id in cases:
+        prefix = f"BraTS-MEN-RT-Train-v2/{case_id}/{case_id}"
+        if any(f"{prefix}_{suffix}.nii.gz" not in archive_names for suffix in ("t1c", "gtv")):
+            raise ValueError(f"Missing paired t1c/gtv for training case: {case_id}")
+
+
+def extract_meningioma_training_batch15(project_root: Path) -> dict[str, Any]:
+    """Create a separate training cohort without overwriting development artifacts."""
+    output_dir = project_root / "Annotation_Projects" / "meningioma-training-batch15"
+    if output_dir.exists():
+        raise FileExistsError(f"Training batch already exists: {output_dir}")
+    brats_zip = (
+        project_root / "Annotation_Projects" / "research_model_artifacts"
+        / "brats-men-rt-20260928" / "BraTS2024-MEN-RT-TrainingData.zip"
+    )
+    with zipfile.ZipFile(brats_zip) as zf:
+        validate_training_cases(TRAINING_MENINGIOMA_CASES, set(zf.namelist()))
+    return extract_meningioma_batch15(project_root, output_dir, TRAINING_MENINGIOMA_CASES)
 
 
 def _file_sha256(path: Path | str) -> str:
@@ -216,9 +252,14 @@ def extract_meningioma_batch15(
 
 
 if __name__ == "__main__":
-
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--training-batch", action="store_true")
+    args = parser.parse_args()
     root = Path.cwd()
-    dest = root / "Annotation_Projects" / "meningioma-batch15"
-    print(f"Extracting 15 Meningioma ROIs to {dest}...")
-    res = extract_meningioma_batch15(root, dest)
+    if args.training_batch:
+        res = extract_meningioma_training_batch15(root)
+    else:
+        dest = root / "Annotation_Projects" / "meningioma-batch15"
+        print(f"Extracting 15 Meningioma ROIs to {dest}...")
+        res = extract_meningioma_batch15(root, dest)
     print(f"Done. Extracted: {res['total_extracted_rois']} cases.")

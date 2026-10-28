@@ -83,7 +83,9 @@ class TestP5DataPipeline(unittest.TestCase):
 
         # Glioma audit
         glioma = inventory["glioma"]
-        self.assertEqual(glioma["total_local_cases"], 1)
+        self.assertEqual(glioma["total_local_cases"], 0)
+        self.assertNotIn("ReMIND-017", glioma["cases"])
+        self.assertIn("ReMIND-017", inventory["excluded_label_conflicts"])
         self.assertEqual(glioma["status"], "SAMPLE_INSUFFICIENT_FOR_STANDALONE_TRAINING")
 
     def test_02_spatial_contract_verification_and_negative_rejections(self) -> None:

@@ -1,6 +1,15 @@
 # MUI 双 Agent 阶段协作
 
-本文件是 Claude 与 Codex 的唯一协作状态。两者在同一台电脑、同一工作树中工作；任何一方开始前都必须先读取本文件、`git status --short` 和最近提交。
+本文件是参与本项目的 Codex、Claude、Antigravity 的唯一协作状态。各方在同一台电脑、同一工作树中工作；任何一方开始前都必须先读取本文件、`git status --short` 和最近提交。
+
+## 当前调度与写入所有权（2026-10-28）
+
+- 用户本轮明确要求 Codex 接手调度与后续执行，保留原任务、代码和进度；不再依赖用户在两个应用之间复制交接。
+- 当前调度者：本 Codex 会话。共享工作树只能有一个写入者；实现子代理认领期间，父代理及其他代理只读。Claude / Antigravity 的旧交接不再代表写入认领，应先检查本节。
+- 接手基线：`e76fd32badfb6934fcda360a93101d6efe29e1b1`，接手时工作树干净；P5 四组相关测试本轮重新执行 25/25 通过。
+- 连续阶段：先核查并修复 ROI 加载与患者隔离的真实反例，同时核实 ReMIND 15 例下载清单及 SEG 配对依据；随后运行相关回归、独立审查、更新本记录并提交私有备份。
+- 权限保持原边界：已完成的 7 例推理不重跑；新的 ReMIND 下载、训练、GPU 不因调度接管而自动获批。公开元数据核查、代码实现、已有本地数据验证继续推进。只向用户提交无法在既有授权内消除的具体权限缺口。
+- 路由策略读取版本 1.4.1；只读数据规划与独立审查使用固定角色，实际运行模型/强度无可信元数据时记为未知。最多六个子代理、一个共享写入者。
 
 ## 不需要用户逐项验收的规则
 
@@ -97,7 +106,32 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-AC-20261027-03（本地脑膜瘤15例ROI质控闭环、VS/脑膜瘤格式统一、全零路径真实阳性证据核查、裁剪原型与全脑输入对比分析、TCIA胶质瘤全库排查与560MB申请、可复用数据集加载与划分审计）（2026-10-27）
+### 当前执行状态：MUI-CODEX-20261028-01（接手调度、身份隔离修复、三类45例数据闭环；尚未训练）
+
+Feedback for review
+Commit: 本节与 `fix(p5): bind research cohorts to clinical evidence and restore isolated data pipeline` 同提交。
+Scope completed: Codex 已接手唯一调度与写入分配；完成病灶 ROI 数据合同、干净脑膜瘤批次、获批 ReMIND 下载与真实几何转换、固定三类队列及独立复核。现有软件功能与模型准入门未扩大。
+
+- **权限与协作**：用户本轮明确批准 ReMIND 002/008/010/013/015/018/020/022/025/028/034/037/045/050/059 的 MR+SEG，累计传输上限 1.5 GiB，不代签、不训练、不用 GPU。父调度、只读规划、单一实现者和独立 critical reviewer 通过当前会话子代理闭环，未创建侧边栏任务。阶段收尾父代理为唯一写入者，无其他实现者在写。
+- **隔离修复**：已知 VS/BraTS 别名、来源冲突、文件名与内嵌身份冲突、45例VS基准、002/003/202开发夹具、九例BraTS评估病例均有实际拒绝反例；空/非二值 mask、标签冲突、文件在加载后变化均拒绝。没有据此宣称排除跨数据集未记录的同人重叠。
+- **真实干净脑膜瘤批次**：从本机归档按完整配对、非隔离条件确定性选择 0002/0003/0004/0005/0006/0007/0009/0011/0015/0016/0017/0018/0020/0022/0023；15份 ROI 与三视图在 `Annotation_Projects/meningioma-training-batch15/`。旧 `meningioma-batch15/` 的开发评估产物保留，未重新投入训练。
+- **病理纠正**：官方 ReMIND 临床表 SHA256 `5c416ec4a4aa40247feee993af8af017e73ec3455fd05bab8c30ee03627343e8` 重新读取匹配。旧拟议15例中004/007/014/016/029不属于本期三种胶质瘤病理白名单；新清单替换为034/037/045/050/059。017临床为 atypical meningioma，不能凭SEG模板名Glioma计为胶质瘤；旧7例OOD应解读为7例非VS（017为脑膜瘤），不是已确证的“1胶质瘤+6脑膜瘤”。历史原始回执保留，不重跑模型。两处旧库存helper显式标记仅原始归档/夹具范围，移除017的胶质瘤计数；它们不是当前45例清单，旧医学/数据源调研文字亦未在本轮重新证实。
+- **ReMIND下载与身份**：`p5_remind_batch.py` 从固定哈希的官方临床表和MR/SEG原始目录响应构建30条序列清单。实际30/30 ZIP完成，ZIP字节总数229,059,568，持久保守预留284,164,096，均低于1,610,612,736；目录未压缩量570,918,234仅作元数据预算，不冒称传输量。独立审查者复算30份ZIP SHA/大小无不符。导出前重建清单、同一ZIP字节快照核哈希和解码，防止标签或文件置换。官方元数据、影像、mask和ROI均只保存在ignored本地目录。
+- **真实空间处理**：初始严格直贴10/15成功、5/15按0.001mm门拒绝并以退出码1结束。失败历史及15个原回执保存在 `strict-grid-summary.json`/严格回执目录。后续明确研究模式独立拟合SEG自有网格、验证身份/逐帧规则/前景物理范围、物理最近邻重采样到MR网格，最终15/15 ROI成功，出口非零失败行为仍保留。未放宽直贴门、未改产品几何要求、未平滑/膨胀mask。缺少正式源SOP引用的病例仍明确为描述线索加几何支持的研究绑定。
+- **独立空间复验**：critical reviewer 从真实002和059 SEG重新解码，独立SimpleITK重采样得到ROI与产物逐体素相同；002原24294→MR24274体素，物理体积比0.9991766244；059原218922→MR27361体素，物理体积比0.9998444893（SEG细网格，不能用原/新体素数直接评定丢失）。不宣称这替代全部病例临床配对审阅。
+- **固定队列**：`p5_freeze_classification_cohort.py` 离线重验已缓存的官方证据和ROI字段，固定每类前10/后5，三类45例、30训练候选/15验证候选、唯一患者30/15、已知隔离病例零交集；不按预测分数选样。内嵌身份、病理/WHO/MR及SEG UID与文件名/清单绑定，冻结每份ROI SHA，已有冻结文件内容不符即拒绝覆盖。`Annotation_Projects/classification-prototype-45/cohort.json` SHA256 `616f3ba2bbeedaf50d7f8ee27c4dd453eea32436111a1849195a2fdb2473c218`。
+- **实际限制**：45例依赖参考mask定位，尚非自动分割后分类。三类与三数据源一一对应，父代理实测仅以训练集数据源→类别就能预测验证集15/15；故即使未来CNN得分很高，也不能证明瘤种泛化。无健康阴性全脑队列；未知拒识未实现；`product_execution_admission`/`lesion_type_admission`保持关闭。此次没有任何新模型前向、训练或GPU运行。
+
+Validation:
+- 产品解释器 `/opt/miniconda3/envs/dicom_gui/bin/python`；运行 `-m unittest tests.test_p5_freeze_cohort tests.test_p5_remind_batch tests.test_p5_dataset_contract tests.test_p5_clean_meningioma_cohort tests.test_goal_p5_men15_and_dataset tests.test_goal_p5_vs15_and_ood tests.test_goal_p5_data_pipeline tests.test_goal_p5_classification_prep`，最终50/50通过、8.196秒、退出码0；日志见 `Annotation_Projects/classification-prototype-45/validation.log`，当前15份相关源码/测试摘要见同目录 `source_digests.json`。全部15文件Ruff和`git diff --check`通过。这是相关研究数据/合同回归，不声称本轮重跑完整GUI。
+- `python p5_prep_meningioma15.py --training-batch`、`python p5_remind_batch.py export --resample-research`、`python p5_freeze_classification_cohort.py` 均实际运行；最终数据分别15/15、15/15、45条。下载/导出可复用已验收本地文件，不重复下载或推理。
+- 有意保留的失败：初始严格直贴5例拒绝；新测试初版依赖默认环境pytest、产品环境缺pytest，随后已迁移为unittest，未安装新依赖；父初次冻结临时脚本误用记录键失败，修正后提供持久工具及反例。没有以失败尝试充作通过证据。
+- 独立审查已验证下载前授权范围、隔离反例、30ZIP哈希、两例真实空间oracle、45ROI身份/摘要和冻结反例；角色按策略1.4.1请求，实际运行模型与强度无可信元数据时未知，没有传输重试或静默角色回退。
+
+Decision requested: 单次轻量CPU训练的异步授权问题已发出，尚未收到答复。条件为数据/独立审查通过后≤4线程、≤8GiB采样停止线、≤60分钟、≤30轮、≤1M参数、单种子一次运行不重试；不下载权重、不用GPU、不开放产品类型准入。此问题未答复前不能训练。
+Next safe task: 完成已验证阶段的Git提交与private-backup所有本地分支/标签备份、核对远端refs。若用户批准训练，再核冻结文件SHA及45份输入身份，建立一次研究训练/保存/重载闭环；仍须保留数据源混杂基线，不能把研究原型冒充正式识别功能。不需要用户在应用间复制交接。
+
+### 历史：MUI-AC-20261027-03（本地脑膜瘤15例ROI质控闭环、VS/脑膜瘤格式统一、全零路径真实阳性证据核查、裁剪原型与全脑输入对比分析、TCIA胶质瘤全库排查与560MB申请、可复用数据集加载与划分审计）（2026-10-27）
 
 Feedback for review
 Phase ID: MUI-AC-20261027-03

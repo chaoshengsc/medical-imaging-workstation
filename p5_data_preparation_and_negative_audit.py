@@ -171,16 +171,20 @@ def audit_available_local_assets(project_root: Path) -> dict[str, Any]:
     has_remind = remind_dcm_dir.is_dir() and remind_seg_file.is_file()
     glioma_inventory = {
         "disease": "glioma",
-        "total_local_cases": 1 if has_remind else 0,
-        "local_cases": [
+        "inventory_scope": "LEGACY_PILOT_ONLY_NOT_CURRENT_BATCHES",
+        "current_cohort_entrypoint": "p5_freeze_classification_cohort.py",
+        "total_local_cases": 0,
+        "local_cases": [],
+        "excluded_label_conflicts": [
             {
                 "case_id": "ReMIND-017",
                 "format": "DICOM (176 single-frame ceT1 slices + DICOM SEG)",
                 "source": "TCIA ReMIND collection (DOI: 10.7937/tcia.2020.1j4z-8z84)",
                 "license": "CC-BY-4.0",
-                "status": "INSUFFICIENT_FOR_STANDALONE_TRAINING",
+                "status": "EXCLUDED_SEG_LABEL_CONFLICTS_WITH_CLINICAL_PATHOLOGY",
+                "clinical_histopathology": "Atypical meningioma",
             }
-        ],
+        ] if has_remind else [],
         "external_asset_gap": {
             "candidate_dataset_1": {
                 "name": "BraTS 2023 / 2024 Adult Glioma Challenge",
@@ -443,7 +447,9 @@ def audit_classification_data_split_and_deduplication(project_root: Path) -> dic
                     "train_count": 140,  # 70%
                     "val_count": 40,    # 20%
                     "test_count": 20,   # 10%
-                    "local_remind_017": "Quarantined in validation / OOD verification",
+                },
+                "excluded_label_conflicts": {
+                    "ReMIND-017": "Clinical atypical meningioma; excluded from glioma; historical non-VS OOD evidence only",
                 },
                 "healthy_negative_controls": {
                     "internal_contralateral_pool": 242,  # 48 local + 194 download

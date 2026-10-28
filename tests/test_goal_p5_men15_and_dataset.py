@@ -12,6 +12,7 @@ from p5_classification_dataset import (
     inspect_dataset_distributions,
     verify_patient_level_split,
 )
+from p5_prep_meningioma15 import TRAINING_MENINGIOMA_CASES
 
 
 class TestGoalP5Men15AndDataset(unittest.TestCase):
@@ -19,6 +20,7 @@ class TestGoalP5Men15AndDataset(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parent.parent
         cls.men_dir = cls.root / "Annotation_Projects" / "meningioma-batch15"
+        cls.men_train_dir = cls.root / "Annotation_Projects" / "meningioma-training-batch15"
         cls.vs_dir = cls.root / "Annotation_Projects" / "tcia-vs-seg-batch15"
         cls.summary_file = cls.root / "Annotation_Projects" / "p5_evidence_and_audit_summary.json"
 
@@ -90,15 +92,10 @@ class TestGoalP5Men15AndDataset(unittest.TestCase):
         """Verify strict patient separation and rejection of patient leakage and sealed benchmarks."""
         vs_train = [self.vs_dir / "rois" / f"VS-SEG-{i:03d}_roi.npz" for i in range(4, 14)]
         vs_val = [self.vs_dir / "rois" / f"VS-SEG-{i:03d}_roi.npz" for i in range(14, 19)]
-        men_cases_train = [
-            "BraTS-MEN-RT-0498-1", "BraTS-MEN-RT-0299-1", "BraTS-MEN-RT-0478-1", "BraTS-MEN-RT-0422-1", "BraTS-MEN-RT-0528-1",
-            "BraTS-MEN-RT-0200-1", "BraTS-MEN-RT-0298-1", "BraTS-MEN-RT-0260-1", "BraTS-MEN-RT-0406-1", "BraTS-MEN-RT-0002-1"
-        ]
-        men_cases_val = [
-            "BraTS-MEN-RT-0003-1", "BraTS-MEN-RT-0004-1", "BraTS-MEN-RT-0005-1", "BraTS-MEN-RT-0006-1", "BraTS-MEN-RT-0007-1"
-        ]
-        men_train = [self.men_dir / "rois" / f"{c}_roi.npz" for c in men_cases_train]
-        men_val = [self.men_dir / "rois" / f"{c}_roi.npz" for c in men_cases_val]
+        men_cases_train = TRAINING_MENINGIOMA_CASES[:10]
+        men_cases_val = TRAINING_MENINGIOMA_CASES[10:]
+        men_train = [self.men_train_dir / "rois" / f"{c}_roi.npz" for c in men_cases_train]
+        men_val = [self.men_train_dir / "rois" / f"{c}_roi.npz" for c in men_cases_val]
 
         # Valid disjoint split must pass
         audit = verify_patient_level_split(vs_train + men_train, vs_val + men_val)
@@ -115,15 +112,10 @@ class TestGoalP5Men15AndDataset(unittest.TestCase):
         """Verify distribution audit outputs correct counts and explicit scientific disclaimers."""
         vs_train = [self.vs_dir / "rois" / f"VS-SEG-{i:03d}_roi.npz" for i in range(4, 14)]
         vs_val = [self.vs_dir / "rois" / f"VS-SEG-{i:03d}_roi.npz" for i in range(14, 19)]
-        men_cases_train = [
-            "BraTS-MEN-RT-0498-1", "BraTS-MEN-RT-0299-1", "BraTS-MEN-RT-0478-1", "BraTS-MEN-RT-0422-1", "BraTS-MEN-RT-0528-1",
-            "BraTS-MEN-RT-0200-1", "BraTS-MEN-RT-0298-1", "BraTS-MEN-RT-0260-1", "BraTS-MEN-RT-0406-1", "BraTS-MEN-RT-0002-1"
-        ]
-        men_cases_val = [
-            "BraTS-MEN-RT-0003-1", "BraTS-MEN-RT-0004-1", "BraTS-MEN-RT-0005-1", "BraTS-MEN-RT-0006-1", "BraTS-MEN-RT-0007-1"
-        ]
-        men_train = [self.men_dir / "rois" / f"{c}_roi.npz" for c in men_cases_train]
-        men_val = [self.men_dir / "rois" / f"{c}_roi.npz" for c in men_cases_val]
+        men_cases_train = TRAINING_MENINGIOMA_CASES[:10]
+        men_cases_val = TRAINING_MENINGIOMA_CASES[10:]
+        men_train = [self.men_train_dir / "rois" / f"{c}_roi.npz" for c in men_cases_train]
+        men_val = [self.men_train_dir / "rois" / f"{c}_roi.npz" for c in men_cases_val]
 
         train_ds = LesionROIDataset(vs_train + men_train, split_name="train")
         val_ds = LesionROIDataset(vs_val + men_val, split_name="val")
@@ -161,6 +153,8 @@ class TestGoalP5Men15AndDataset(unittest.TestCase):
         self.assertEqual(tcia_prop["cases_count"], 15)
         self.assertLess(tcia_prop["total_official_uncompressed_bytes"], 1.5 * 1024 * 1024 * 1024)
         self.assertLess(tcia_prop["total_official_uncompressed_mb"], 600.0)
+        self.assertEqual(tcia_prop["status"], "UNVERIFIED_LEGACY_PROPOSAL")
+        self.assertEqual(summary["local_assets_summary"]["glioma_cases_ready"], 0)
 
 
 if __name__ == "__main__":

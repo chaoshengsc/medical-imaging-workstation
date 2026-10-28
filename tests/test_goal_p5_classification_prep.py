@@ -66,8 +66,9 @@ class TestGoalP5ClassificationDataPreparation(unittest.TestCase):
         self.assertEqual(men["clinical_metadata"]["who_grade_distribution"]["WHO_Grade_1"], 169)
 
         glioma = assets["glioma"]
-        self.assertEqual(glioma["total_local_cases"], 1)
-        self.assertEqual(glioma["local_cases"][0]["case_id"], "ReMIND-017")
+        self.assertEqual(glioma["total_local_cases"], 0)
+        self.assertEqual(glioma["local_cases"], [])
+        self.assertEqual(glioma["excluded_label_conflicts"][0]["case_id"], "ReMIND-017")
         self.assertIn("recommended_small_batch", glioma["external_asset_gap"]["candidate_dataset_1"])
         self.assertEqual(glioma["external_asset_gap"]["candidate_dataset_1"]["recommended_small_batch"]["case_count"], 15)
         self.assertIn("BraTS 2023 / 2024 Adult Glioma Challenge", glioma["external_asset_gap"]["candidate_dataset_1"]["name"])
