@@ -53,6 +53,73 @@ def _read_url(url: str, timeout: int = 90) -> bytes:
         return response.read()
 
 
+def _case_headers(base_dir: Path, patient_id: str, manifest: dict[str, Any]):
+    """Bind every extracted MR/RTSTRUCT header to the manifest's patient and UIDs."""
+    case_num = int(patient_id.rsplit("-", 1)[-1])
+    entries = [r for r in manifest["series"] if r.get("patient_id") == patient_id]
+    mr_entries = [r for r in entries if r.get("modality") == "MR"]
+    rt_entries = [r for r in entries if r.get("modality") == "RTSTRUCT"]
+    if len(mr_entries) != 1 or not rt_entries or any(r.get("case_number") != case_num for r in entries):
+        raise ValueError(f"Incomplete or conflicting manifest identity for {patient_id}")
+    case_dir = base_dir / "dicom" / f"case_{case_num:03d}"
+    mr_files = sorted((case_dir / "T1").glob("*.dcm"))
+    rt_files = sorted((case_dir / "RTSTRUCT").glob("*.dcm"))
+    if len(mr_files) != int(mr_entries[0]["image_count"]) or len(rt_files) != sum(int(r["image_count"]) for r in rt_entries):
+        raise ValueError(f"DICOM file count differs from manifest for {patient_id}")
+    expected = {str(r["series_instance_uid"]): r for r in entries}
+    if len(expected) != len(entries):
+        raise ValueError(f"Duplicate series UID in manifest for {patient_id}")
+    mr_headers, rt_headers = [], []
+    sops = set()
+    for path in [*mr_files, *rt_files]:
+        ds = pydicom.dcmread(path, stop_before_pixels=True)
+        uid = str(getattr(ds, "SeriesInstanceUID", ""))
+        entry = expected.get(uid)
+        modality = "MR" if path.parent.name == "T1" else "RTSTRUCT"
+        if (entry is None or entry["modality"] != modality
+                or str(getattr(ds, "Modality", "")) != modality
+                or str(getattr(ds, "PatientID", "")) != patient_id
+                or str(getattr(ds, "StudyInstanceUID", "")) != str(entry["study_instance_uid"])
+                or not str(getattr(ds, "SOPInstanceUID", ""))):
+            raise ValueError(f"DICOM patient/study/series/SOP identity mismatch: {path}")
+        sop = str(ds.SOPInstanceUID)
+        if sop in sops:
+            raise ValueError(f"Duplicate DICOM SOP UID for {patient_id}: {sop}")
+        sops.add(sop)
+        (mr_headers if modality == "MR" else rt_headers).append((path, ds))
+    if {str(ds.SeriesInstanceUID) for _, ds in mr_headers} != {str(mr_entries[0]["series_instance_uid"])}:
+        raise ValueError(f"Mixed MR series for {patient_id}")
+    for entry in rt_entries:
+        if sum(str(ds.SeriesInstanceUID) == str(entry["series_instance_uid"]) for _, ds in rt_headers) != int(entry["image_count"]):
+            raise ValueError(f"RTSTRUCT series count mismatch for {patient_id}")
+    return mr_headers, rt_headers
+
+
+def _target_rt_reference(rt_ds, target_name: str, mr_series_uid: str, mr_sops: set[str]) -> bool:
+    refs = {
+        str(getattr(series, "SeriesInstanceUID", ""))
+        for frame in getattr(rt_ds, "ReferencedFrameOfReferenceSequence", [])
+        for study in getattr(frame, "RTReferencedStudySequence", [])
+        for series in getattr(study, "RTReferencedSeriesSequence", [])
+    }
+    if mr_series_uid not in refs:
+        return False
+    target_nums = {
+        int(roi.ROINumber) for roi in getattr(rt_ds, "StructureSetROISequence", [])
+        if str(roi.ROIName) == target_name
+    }
+    if len(target_nums) != 1:
+        return False
+    contour_refs = {
+        str(getattr(ref, "ReferencedSOPInstanceUID", ""))
+        for contour in getattr(rt_ds, "ROIContourSequence", [])
+        if int(contour.ReferencedROINumber) in target_nums
+        for polygon in getattr(contour, "ContourSequence", [])
+        for ref in getattr(polygon, "ContourImageSequence", [])
+    }
+    return bool(contour_refs) and contour_refs <= mr_sops
+
+
 def build_batch15_manifest(output_dir: Path) -> dict[str, Any]:
     """Query TCIA getSeries for VS-SEG-004..018 and assemble download manifest."""
     manifest_records = []
@@ -193,6 +260,7 @@ def extract_and_pair_batch15(base_dir: Path) -> dict[str, Any]:
     zip_root = base_dir / "series-zips"
     dicom_root = base_dir / "dicom"
     dicom_root.mkdir(parents=True, exist_ok=True)
+    manifest = json.loads((base_dir / "manifest.json").read_text(encoding="utf-8"))
 
     pairing_results = []
 
@@ -223,30 +291,29 @@ def extract_and_pair_batch15(base_dir: Path) -> dict[str, Any]:
                         (rt_dir / f"{r_zip.stem}_{Path(n).name}").write_bytes(z.read(n))
 
         # 3. Read T1 slice geometry and SOP Instance UIDs
-        t1_files = sorted(t1_dir.glob("*.dcm"))
-        t1_headers = [pydicom.dcmread(f, stop_before_pixels=True) for f in t1_files]
-        t1_series_uid = str(t1_headers[0].SeriesInstanceUID)
+        t1_headers, rt_headers = _case_headers(base_dir, patient_id, manifest)
+        t1_series_uid = str(t1_headers[0][1].SeriesInstanceUID)
+        mr_sops = {str(ds.SOPInstanceUID) for _, ds in t1_headers}
 
         # 4. Find the matching RTSTRUCT referencing this T1 series
-        rt_files = list(rt_dir.glob("*.dcm"))
         paired_rt_file = None
         target_roi_name = None
 
-        for r_path in rt_files:
-            ds = pydicom.dcmread(r_path, stop_before_pixels=True)
-            refs = set()
-            for frame in getattr(ds, "ReferencedFrameOfReferenceSequence", []):
-                for study in getattr(frame, "RTReferencedStudySequence", []):
-                    for series in getattr(study, "RTReferencedSeriesSequence", []):
-                        refs.add(str(getattr(series, "SeriesInstanceUID", "")))
-            if t1_series_uid in refs:
+        for r_path, ds in rt_headers:
+            if t1_series_uid in {
+                str(getattr(series, "SeriesInstanceUID", ""))
+                for frame in getattr(ds, "ReferencedFrameOfReferenceSequence", [])
+                for study in getattr(frame, "RTReferencedStudySequence", [])
+                for series in getattr(study, "RTReferencedSeriesSequence", [])
+            }:
                 # Find primary target volume: TV, AN, GTV (case-insensitive)
                 rois = {
                     int(r.ROINumber): str(r.ROIName)
                     for r in getattr(ds, "StructureSetROISequence", [])
                 }
                 for _r_num, r_name in sorted(rois.items()):
-                    if r_name.strip().upper() in {"TV", "AN", "GTV", "TUMOR", "TUMOUR"}:
+                    if (r_name.strip().upper() in {"TV", "AN", "GTV", "TUMOR", "TUMOUR"}
+                            and _target_rt_reference(ds, r_name, t1_series_uid, mr_sops)):
                         paired_rt_file = r_path
                         target_roi_name = r_name
                         break
@@ -260,7 +327,7 @@ def extract_and_pair_batch15(base_dir: Path) -> dict[str, Any]:
             "patient_id": patient_id,
             "case_number": case_num,
             "t1_series_uid": t1_series_uid,
-            "t1_slice_count": len(t1_files),
+            "t1_slice_count": len(t1_headers),
             "paired_rtstruct_file": paired_rt_file.name,
             "target_roi_name": target_roi_name,
         })
@@ -394,10 +461,46 @@ def rasterize_and_extract_rois(base_dir: Path) -> dict[str, Any]:
 
 
 def verify_batch15_isolation(base_dir: Path) -> dict[str, Any]:
-    """Verify strict test-set isolation from the sealed 45-case test cohort (VS-SEG-203..250)."""
+    """Verify the present DICOM/ROI identities against manifest, pairing and sealed IDs."""
     # 45 sealed test cases:
     sealed_test_cases = {f"VS-SEG-{i:03d}" for i in range(203, 251) if i not in {208, 219, 227}}
-    downloaded_cases = set(BATCH15_CASES)
+    manifest = json.loads((base_dir / "manifest.json").read_text(encoding="utf-8"))
+    pairing = json.loads((base_dir / "pairing.json").read_text(encoding="utf-8"))
+    roi_summary = json.loads((base_dir / "roi_extraction_summary.json").read_text(encoding="utf-8"))
+    downloaded_cases = set(manifest.get("patients", []))
+    if (downloaded_cases != set(BATCH15_CASES) or len(manifest.get("patients", [])) != 15
+            or {r.get("patient_id") for r in manifest.get("series", [])} != downloaded_cases
+            or manifest.get("total_series_count", len(manifest.get("series", []))) != len(manifest.get("series", []))
+            or {r.get("patient_id") for r in pairing.get("cases", [])} != downloaded_cases
+            or len(pairing.get("cases", [])) != 15
+            or {r.get("patient_id") for r in roi_summary.get("cases", [])} != downloaded_cases
+            or len(roi_summary.get("cases", [])) != 15):
+        raise ValueError("Manifest, pairing and ROI summary do not describe the same 15 cases")
+    pairs = {r["patient_id"]: r for r in pairing["cases"]}
+    rois = {r["patient_id"]: r for r in roi_summary["cases"]}
+    verified_files = 0
+    for patient_id in sorted(downloaded_cases):
+        case_num = int(patient_id.rsplit("-", 1)[-1])
+        pair, roi = pairs[patient_id], rois[patient_id]
+        if pair.get("case_number") != case_num or roi.get("case_number") != case_num:
+            raise ValueError(f"Case number conflicts with patient identity: {patient_id}")
+        mr_headers, rt_headers = _case_headers(base_dir, patient_id, manifest)
+        verified_files += len(mr_headers) + len(rt_headers)
+        mr_uid = str(mr_headers[0][1].SeriesInstanceUID)
+        mr_sops = {str(ds.SOPInstanceUID) for _, ds in mr_headers}
+        if pair.get("t1_series_uid") != mr_uid or pair.get("t1_slice_count") != len(mr_headers):
+            raise ValueError(f"Pairing MR identity conflicts with DICOM: {patient_id}")
+        matched_rt = [(p, ds) for p, ds in rt_headers if p.name == pair.get("paired_rtstruct_file")]
+        if len(matched_rt) != 1 or not _target_rt_reference(matched_rt[0][1], pair.get("target_roi_name", ""), mr_uid, mr_sops):
+            raise ValueError(f"Pairing RTSTRUCT reference conflicts with DICOM: {patient_id}")
+        if roi.get("roi_npz_path") != f"{patient_id}_roi.npz" or roi.get("target_roi_name") != pair.get("target_roi_name"):
+            raise ValueError(f"ROI summary identity conflicts with pairing: {patient_id}")
+        roi_receipt = verify_safe_roi_reload(base_dir / "rois" / roi["roi_npz_path"])
+        meta = roi_receipt["metadata"]
+        if (meta.get("patient_id") != patient_id or meta.get("series_uid") != mr_uid
+                or meta.get("target_roi_name") != pair.get("target_roi_name")
+                or meta.get("case_number") != case_num):
+            raise ValueError(f"ROI metadata identity conflicts with DICOM: {patient_id}")
 
     direct_overlap = downloaded_cases.intersection(sealed_test_cases)
     if direct_overlap:
@@ -409,6 +512,7 @@ def verify_batch15_isolation(base_dir: Path) -> dict[str, Any]:
         "status": "ISOLATION_VERIFIED",
         "sealed_test_cohort_size": len(sealed_test_cases),
         "batch15_cohort_size": len(downloaded_cases),
+        "dicom_headers_verified": verified_files,
         "direct_patient_id_overlap_count": 0,
         "direct_patient_id_overlap": [],
         "patient_isolation_status": "PASS_ZERO_OVERLAP",

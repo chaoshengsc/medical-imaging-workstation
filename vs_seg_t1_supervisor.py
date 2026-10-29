@@ -366,8 +366,14 @@ class VSWorkerSupervisor:
                             if (rss_bytes is not None
                                     and rss_bytes >= self.max_rss_bytes):
                                 self._request_cancel_locked(handle, "resource_limited")
-                        next_rss_sample = now + self.rss_poll_interval_seconds
-                        continue
+                        # A slow OS sample must not make another sample immediately
+                        # due and starve process.poll() until the job deadline.
+                        next_rss_sample = time.monotonic() + self.rss_poll_interval_seconds
+                        with self._lock:
+                            if handle._cancel_reason is not None:
+                                continue
+                        if self._clock() >= handle._deadline:
+                            continue
                     exit_code = process.poll()
                     if exit_code is not None:
                         status = "succeeded" if exit_code == 0 else "failed"

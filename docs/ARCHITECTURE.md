@@ -4,7 +4,7 @@ Technical reference for the module layout, the segmentation-model reverse-engine
 
 ## Module layout
 
-The main window is a `MedicalViewer` **God object** decomposed into five UI mixins plus 21 Qt-free compute modules that are unit-tested in isolation. The packaging inventory is the 31 top-level modules declared by `pyproject.toml`; `constants.py` is Qt-free but is a data table rather than a compute module. `help_center.py` provides a non-modal Qt help reader with nine bilingual topics, section search, reading history and isolated teaching diagrams; it does not modify image or project state. `help_topics.py` holds shared content and the pure section-search function.
+The main window is a `MedicalViewer` **God object** decomposed into five UI mixins plus 33 Qt-free compute modules that are unit-tested in isolation. The packaging inventory is the 43 top-level modules declared by `pyproject.toml`; `constants.py` is Qt-free but is a data table rather than a compute module. `help_center.py` provides a non-modal Qt help reader with nine bilingual topics, section search, reading history and isolated teaching diagrams; it does not modify image or project state. `help_topics.py` holds shared content and the pure section-search function.
 
 ```
 main.py            MedicalViewer + entry point (--data load, clinical render, W/L, tools, layout, AI scheduling, i18n, keyboard nav)
@@ -38,11 +38,25 @@ vs_seg_t1_adapter.py  evidence-gated KCL VS-Seg T1 image-only RAS preprocessing 
 vs_seg_t1_worker.py  isolated CPU worker CLI, digest-bound NPY/JSON protocol, fixed Gaussian sliding-window settings, and source-bound candidate return; product execution remains closed
 vs_seg_t1_supervisor.py  one-at-a-time subprocess lifecycle, explicit interpreter, cancellation/timeout/case-generation safety; process success is not mask verification or adoption; completion and slot release follow bounded group cleanup, unconfirmed cleanup fails and closes the supervisor, shutdown(wait=True) confirms completion/thread exit or raises TimeoutError
 vs_seg_t1_p4_audit.py  executable P4 admission and evidence audit for KCL VS-Seg T1 weights, sealed receipts, and source-grid restore roundtrip
+vs_seg_t1_research_adapter.py  research data preparation or audit CLI
+p5_classification_dataset.py  research data preparation or audit CLI
+p5_data_pipeline.py  research data preparation or audit CLI
+p5_data_preparation_and_negative_audit.py  research data preparation or audit CLI
+p5_download_and_prep_vs15.py  research data preparation or audit CLI
+p5_freeze_classification_cohort.py  research data preparation or audit CLI
+p5_generate_audit_and_proposal.py  research data preparation or audit CLI
+p5_lesion_type_audit.py  research data preparation or audit CLI
+p5_ood_and_feasibility.py  research data preparation or audit CLI
+p5_prep_meningioma15.py  research data preparation or audit CLI
+p5_remind_batch.py  research data preparation or audit CLI
+p5_remind_geometry.py  research data preparation or audit CLI
 constants.py       tool / plane constants + multi-organ palette
 —— resources ——
 style.qss          dark theme
 models/organs.onnx segmentation model graph (external weights not committed — see below)
 ```
+
+The Qt-free inventory includes research CLIs; it is broader than the modules imported by the desktop `main.py` entry point.
 
 ### Design: why the compute modules are Qt-free
 

@@ -2597,10 +2597,26 @@ class AnnotationMixin:
         return quantify.compute_organ_stats(self.volume_hu, self.volume_mask, spacing,
                                             self.organ_names, getattr(self, 'volume_conf', None))
 
+    def _selected_mesh_mask(self):
+        """Return the mask show_mesh3d will reconstruct for the current paint target."""
+        lid = self.cb_paint_target.currentData()
+        surface_mask = self.volume_mask
+        if (lid == MANUAL_TRACK_LABEL and surface_mask is not None
+                and not (surface_mask == lid).any() and (surface_mask > 0).any()
+                and self.study_document is not None
+                and self.active_series_uid in self.study_document.series):
+            record = self.study_document.series[self.active_series_uid]
+            active_layer = record.layers.get(record.active_layer_id)
+            if active_layer is not None and active_layer.kind == 'lesion':
+                surface_mask = np.where(surface_mask > 0, MANUAL_TRACK_LABEL, 0).astype(np.uint8)
+        return lid, surface_mask
+
     def _mesh3d_ready(self):
-        """3D 表面重建只需几何有效、蒙版内有体素；不依赖 CT 专属的 HU 器官定量，
+        """3D 表面重建需当前目标有体素且几何有效；不依赖 CT 专属的 HU 器官定量，
         否则 MR 病灶标注（hu_calibrated 按设计恒为假）会永远看不到 3D 预览。"""
-        return bool(self.volume_mask is not None and self.volume_mask.any()
+        lid, surface_mask = self._selected_mesh_mask()
+        return bool(lid is not None and surface_mask is not None
+                    and (surface_mask == lid).any()
                     and all((getattr(self, 'canonical_orientation', False),
                              getattr(self, 'inplane_spacing_valid', False),
                              getattr(self, 'uniform_z_geometry_valid', False))))
@@ -2609,6 +2625,10 @@ class AnnotationMixin:
         """刷新器官定量面板；无分割结果时清空并禁用导出按钮。3D 预览按钮的使能
         单独看 _mesh3d_ready，与器官 HU 定量是否可用无关。"""
         self._organ_stats = self._compute_organ_stats()
+        if not getattr(self, '_mesh_target_signal_connected', False):
+            self.cb_paint_target.currentIndexChanged.connect(
+                lambda _: self.btn_mesh3d.setEnabled(self._mesh3d_ready()))
+            self._mesh_target_signal_connected = True
         self._refresh_paint_target()   # 无论有无器官都刷新画笔目标下拉
         self.btn_mesh3d.setEnabled(self._mesh3d_ready())
         if not self._organ_stats:
@@ -2678,17 +2698,8 @@ class AnnotationMixin:
         """
         if not self._mesh3d_ready():
             return
-        lid = self.cb_paint_target.currentData()
+        lid, surface_mask = self._selected_mesh_mask()
         e = self.is_english
-        surface_mask = self.volume_mask
-        if (lid == MANUAL_TRACK_LABEL and self.volume_mask is not None
-                and not (self.volume_mask == lid).any() and (self.volume_mask > 0).any()
-                and self.study_document is not None
-                and self.active_series_uid in self.study_document.series):
-            record = self.study_document.series[self.active_series_uid]
-            active_layer = record.layers.get(record.active_layer_id)
-            if active_layer is not None and active_layer.kind == 'lesion':
-                surface_mask = np.where(self.volume_mask > 0, MANUAL_TRACK_LABEL, 0).astype(np.uint8)
         if lid is None or surface_mask is None or not (surface_mask == lid).any():
             QMessageBox.information(self, "3D", "Selected target has no voxels." if e
                                     else "所选目标在当前蒙版中没有体素。")

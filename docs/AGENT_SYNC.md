@@ -2,14 +2,16 @@
 
 本文件是参与本项目的 Codex、Claude、Antigravity 的唯一协作状态。各方在同一台电脑、同一工作树中工作；任何一方开始前都必须先读取本文件、`git status --short` 和最近提交。
 
-## 当前调度与写入所有权（2026-10-28）
+## 当前调度与写入所有权（2026-10-29）
 
 - 用户本轮明确要求 Codex 接手调度与后续执行，保留原任务、代码和进度；不再依赖用户在两个应用之间复制交接。
-- 当前调度者：本 Codex 会话。共享工作树只能有一个写入者；实现子代理认领期间，父代理及其他代理只读。Claude / Antigravity 的旧交接不再代表写入认领，应先检查本节。
+- 当前调度者及阶段收尾唯一写入者：本 Codex 父会话；维护实现子代理均已明确释放写入权。共享工作树只能有一个写入者；实现子代理认领期间，父代理及其他代理只读。Claude / Antigravity 的旧交接不再代表写入认领，应先检查本节。
 - 接手基线：`e76fd32badfb6934fcda360a93101d6efe29e1b1`，接手时工作树干净；P5 四组相关测试本轮重新执行 25/25 通过。
 - 连续阶段：先核查并修复 ROI 加载与患者隔离的真实反例，同时核实 ReMIND 15 例下载清单及 SEG 配对依据；随后运行相关回归、独立审查、更新本记录并提交私有备份。
 - 权限保持原边界：已完成的 7 例推理不重跑；新的 ReMIND 下载、训练、GPU 不因调度接管而自动获批。公开元数据核查、代码实现、已有本地数据验证继续推进。只向用户提交无法在既有授权内消除的具体权限缺口。
 - 路由策略读取版本 1.4.1；只读数据规划与独立审查使用固定角色，实际运行模型/强度无可信元数据时记为未知。最多六个子代理、一个共享写入者。
+- 2026-10-29 用户明确要求先维护、测试，重点代码冗余、逻辑/功能漏洞及UI逻辑。维护基线为 `6bd2b67846689c000a38078a2a80f5b27e35d682`；三路只读审查后按单写入者集中修复并独立复核。最终GUI回归1621/1621通过，详见当前交接；本轮没有训练。
+- 代码规模按Git纳管的 `.py`/`.qss` 源码物理行计（含空行注释，不含文档/配置/病例/权重/第三方缓存）：维护前129文件62,581行；维护后132文件63,056行，其中Python131文件62,990行。维护后分组为根目录程序及研究工具25,385、tests24,385、experiments12,848、其他脚本438。
 
 ## 不需要用户逐项验收的规则
 
@@ -106,7 +108,35 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-CODEX-20261028-01（接手调度、身份隔离修复、三类45例数据闭环；尚未训练）
+### 当前执行状态：MUI-MAINT-20261029-01（代码与UI维护修复、完整GUI和真实MRI回归通过）
+
+Feedback for review
+Commit: 本节与 `fix: harden ROI validation and restore maintenance regression gates` 同提交。
+Scope completed: 三路只读审查代码重复/数据功能/UI逻辑后集中修复已复现问题，保留原产品和模型准入边界；本轮未训练、未运行真实模型、未下载或安装依赖。
+
+修复与证据：
+1. **合并安全ROI读取的分叉**：`verify_safe_roi_reload` 复用分类读取合同，不再有 `allow_pickle=True` 回退或 object metadata 写入；缺安全JSON、非对象元数据、身份/文件名/标签冲突、非二值或空病灶mask拒绝。显式未确认的健侧局部对照仍可作安全研究产物重读，但不会成为带瘤种标签的训练样本。回执NPZ SHA来自同一已验证字节快照，分类的组合摘要另覆盖伴随JSON。
+2. **实际VS身份核验**：旧15例批次提取与隔离回执不再仅比较病例常量；读取MR/RTSTRUCT实际Patient/Study/Series、轮廓SOP引用及ROI元数据。当前本地15例1870份DICOM头只读核验通过；错误Patient/Study/Series/Contour SOP的合成反例被拒。这不是逐像素证明ROI与所有轮廓完全一致，也不证明未记录的跨数据集同人重叠不存在。
+3. **堵住派生开发病例的训练入口**：`case_202_primary_lesion`等已知VS派生ID归一到患者键，train/val拒绝 `PILOT_DEV_FIXTURE_NOT_FOR_TRAINING` 和 `usable_for_training=False`；普通研究重读保留。精确匹配旧pipeline产物文件名/元数据的坏例、派生203和错病例坏例均拒绝；原45例队列未被修改。
+4. **3D当前目标一致性**：按钮使能与实际显示共用目标mask/病灶映射。只有标签5体素而当前255为空时禁用；切5启用、切回禁用；原病灶映射和几何/空mask限制保留。离屏动态复验通过，未将此称为真人屏幕视觉验收。
+5. **修复真实supervisor轮询饥饿**：原循环若RSS采样慢于间隔，会反复采样而不poll已退出子进程，最终误报超时。真实fake-worker探针已见exit0仍timed_out；同一受控坏例套基线实现为timed_out/10采样，补丁为succeeded/1采样。现在从采样完成时刻安排下一采样，并在同轮检查退出；资源超限、超时和取消仍优先于成功，独立反例确认。未放宽生产超时/资源限额。
+6. **隔离测试夹具的OS启动延迟**：临时shell launcher三轮对照为超3秒/1.142秒/0.762秒，同解释器直启为0.025/0.015/0.015秒；此现象可在无supervisor时发生。测试改用指向真实解释器的symlink，successful Popen用非抛异常的内存计数观察；worker自己的started/PID标记、真实进程组/SIGTERM/RSS路径保留。两项清理顺序单测仅局部控制RSS采样，真实RSS监护测试未全局mock；没有以延长等待或删断言掩盖失败。
+7. **依赖与模块清单分层**：核心七项依赖不扩大；新增仅Pillow/nibabel的 `research-data` extra及锁版文件，CI安装轻量研究数据依赖。完整43顶层模块与33 Qt-free模块清单同步；`main.py`静态闭包29模块与研究CLI区分。`experiments`成为显式本地包。依赖豁免限定到允许的导入模块，synthetic main直接import torch仍会被拒；移除numpy/Pillow/nibabel/experiments声明的坏例继续生效。
+8. **打包维护**：离线 `pip wheel --no-index --no-deps --no-build-isolation` 成功，43份wheel根模块源码与当前源码逐字节相同；从临时cwd以zipimport导入四个研究/指标模块，`__file__`均指向wheel。仅证明这些模块的打包和导入，不承诺Qt资源/病例/权重被打包。构建缓存保留到 `/private/tmp/mui-maintenance-finalwheel-20261029/`，并将根build/dist/egg-info加入忽略规则，防生成副本干扰源码检查；没有删除用户原有数据。
+
+Validation（均为当前轮实际执行，退出码0）：
+- `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py`：**1621/1621检查通过**，`Annotation_Projects/maintenance-20261029/gui-final.log`。
+- `QT_QPA_PLATFORM=offscreen ...python -m unittest tests.test_p5_freeze_cohort tests.test_p5_remind_batch tests.test_p5_dataset_contract tests.test_p5_clean_meningioma_cohort tests.test_goal_p5_men15_and_dataset tests.test_goal_p5_vs15_and_ood tests.test_goal_p5_data_pipeline tests.test_goal_p5_classification_prep tests.test_p5_maintenance_contracts tests.test_mesh_target_availability`：**59/59测试通过**，`p5-final.log`。
+- `QT_QPA_PLATFORM=offscreen ...python tests/test_milestone_b_annotation_workflow.py`：**76/76检查通过**，两例真实MRI的标注/Undo/保存重开/错来源与坏几何拒绝，`annotation-regression.log`。
+- `QT_QPA_PLATFORM=offscreen ...python -m unittest tests.test_recent_session_restore tests.test_working_mask_npz_export`：**10/10测试通过**，`persistence-regression.log`。
+- `QT_QPA_PLATFORM=offscreen ...python -m unittest tests.test_goal_p2_real_mri_workflow tests.test_goal_p3_candidate_product_loop`：**6/6测试通过**，包含两例真实MRI Qt流程和候选采用/精修/保存恢复；`real-qt-and-candidate-regression.log`。这里的候选协议/fake worker不等于真实肿瘤模型效果。
+- 全仓Ruff、`git diff --check`、离线wheel构建和导入smoke通过；`wheel-build.log`/`wheel-smoke.log`。wheel SHA256 `beff354408400b58b429d53996de18d24a47ef1e46f2fb94f586a2961fb972bd`。
+
+失败与独立复核边界：基线GUI为1609/1613；依赖清单修正后1619/1620，剩余supervisor组曾有多个启动/超时失败，诊断日志和所有失败保留，未挑最好一次。本轮确有生产polling bug及独立的临时shell夹具延迟，分别修复后最后完整回归通过。独立审查覆盖ROI/实际VS身份、派生病例、慢采样及资源优先级反例、UI目标状态和依赖门；部分实测是纯内存/离屏探针，不能外推为全部代码、平台或真实病例都无缺陷。源码和日志摘要见同目录 `source_digests.json`。
+Decision requested: 本轮维护无新增权限申请；用户当前要求先维护，未启动此前尚待答复的训练申请。
+Next safe task: 将本阶段代码/测试/记录提交并按根AGENTS备份private-backup全部本地分支和版本标签，核对远端refs；不上传病例、ROI、权重或忽略目录。后续工作从此维护基线继续，不把这些工程通过结果当成可靠三瘤种识别完成。
+
+### 历史：MUI-CODEX-20261028-01（接手调度、身份隔离修复、三类45例数据闭环；尚未训练）
 
 Feedback for review
 Commit: 本节与 `fix(p5): bind research cohorts to clinical evidence and restore isolated data pipeline` 同提交。

@@ -1,0 +1,3 @@
+# Verified in the dicom_gui environment; research data preparation and audit CLIs.
+Pillow==12.2.0
+nibabel==5.4.2

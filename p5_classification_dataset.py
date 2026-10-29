@@ -54,7 +54,7 @@ class DatasetContractViolation(ValueError):
 
 
 VS_SOURCES = {"tcia_vestibular_schwannoma_seg", "vs-seg", "tcia-vs-seg"}
-VS_CASE_RE = re.compile(r"(?:vs-seg-|case_)(\d{3})", re.IGNORECASE)
+VS_CASE_RE = re.compile(r"(?:vs-seg-|case_)(\d{3})(?:_[a-z][a-z0-9_]*)?", re.IGNORECASE)
 BRATS_CASE_RE = re.compile(r"brats-men-rt-\d{4}-\d+", re.IGNORECASE)
 
 
@@ -83,9 +83,11 @@ def _patient_key(patient_id: str, source: Any) -> str:
     return f"{namespace_name or source_name}::{identifier.casefold()}"
 
 
-def _read_roi(path: Path) -> tuple[np.ndarray, dict[str, Any], str]:
+def _read_roi(path: Path, *, allow_control: bool = False) -> tuple[np.ndarray, dict[str, Any], str, str]:
+    """Read an ROI without pickle; controls are admitted only with explicit candidate metadata."""
     npz_bytes = path.read_bytes()
     digest = hashlib.sha256(npz_bytes)
+    npz_sha256 = digest.hexdigest()
     with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data:
         if "roi_array" not in data:
             raise DatasetContractViolation(f"Missing 'roi_array' in {path}")
@@ -100,17 +102,26 @@ def _read_roi(path: Path) -> tuple[np.ndarray, dict[str, Any], str]:
         if np.min(c0) < -5.001 or np.max(c0) > 5.001:
             raise DatasetContractViolation(f"Normalized intensity out of range in {path}: [{np.min(c0)}, {np.max(c0)}]")
         mask = arr[1]
-        if not np.all((mask == 0) | (mask == 1)) or not np.any(mask == 1):
-            raise DatasetContractViolation(f"Lesion mask must be nonempty and binary in {path}")
+        if not np.all((mask == 0) | (mask == 1)):
+            raise DatasetContractViolation(f"ROI mask must be binary in {path}")
         if "metadata_bytes" in data:
-            meta = json.loads(bytes(data["metadata_bytes"]).decode("utf-8"))
+            encoded = data["metadata_bytes"]
+            if encoded.dtype != np.uint8 or encoded.ndim != 1:
+                raise DatasetContractViolation(f"Metadata bytes must be a uint8 vector in {path}")
+            try:
+                meta = json.loads(encoded.tobytes().decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError) as exc:
+                raise DatasetContractViolation(f"Invalid safe JSON metadata in {path}") from exc
         else:
             companion = path.with_suffix(".json")
             if not companion.is_file():
                 raise DatasetContractViolation(f"Could not load metadata safely without pickle for {path}")
             companion_bytes = companion.read_bytes()
             digest.update(companion_bytes)
-            meta = json.loads(companion_bytes.decode("utf-8"))
+            try:
+                meta = json.loads(companion_bytes.decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError) as exc:
+                raise DatasetContractViolation(f"Invalid safe JSON metadata in {path}") from exc
 
     if not isinstance(meta, dict):
         raise DatasetContractViolation(f"Metadata must be a JSON object in {path}")
@@ -120,24 +131,31 @@ def _read_roi(path: Path) -> tuple[np.ndarray, dict[str, Any], str]:
     source = meta.get("source_dataset")
     if len(ids) == 2 and _patient_key(ids[0], source) != _patient_key(ids[1], source):
         raise DatasetContractViolation(f"Conflicting patient_id and case_id in {path}")
-    filename_match = re.fullmatch(
-        r"((?:VS-SEG-|case_)\d{3}|BraTS-MEN-RT-\d{4}-\d+)_roi\.npz",
-        path.name,
-        re.IGNORECASE,
-    )
-    if filename_match and _patient_key(filename_match.group(1), source) != _patient_key(ids[0], source):
+    filename_id = path.stem.removesuffix("_roi")
+    known_filename = VS_CASE_RE.fullmatch(filename_id) or BRATS_CASE_RE.fullmatch(filename_id)
+    if known_filename and _patient_key(filename_id, source) != _patient_key(ids[0], source):
         raise DatasetContractViolation(f"Filename and metadata patient identity conflict in {path}")
 
     types = [meta[field] for field in ("tumor_type", "disease_class") if field in meta]
-    if not types or any(not isinstance(value, str) or value.strip().lower() not in CLASS_NAME_TO_LABEL for value in types):
+    if any(not isinstance(value, str) or value.strip().lower() not in CLASS_NAME_TO_LABEL for value in types):
         raise DatasetContractViolation(f"Missing or unknown tumor type in {path}")
     if len(types) == 2 and CLASS_NAME_TO_LABEL[types[0].strip().lower()] != CLASS_NAME_TO_LABEL[types[1].strip().lower()]:
         raise DatasetContractViolation(f"Conflicting tumor_type and disease_class in {path}")
-    if (meta.get("ground_truth_negative") is True
-            or meta.get("roi_kind") == "WITHIN_PATIENT_LOCAL_ANATOMICAL_CONTROL"
-            or meta.get("status") == "CANDIDATE_PENDING_REVIEW"):
-        raise DatasetContractViolation(f"Negative or unconfirmed control is not a labeled lesion in {path}")
-    return arr, meta, digest.hexdigest()
+    control_marked = (meta.get("roi_kind") == "WITHIN_PATIENT_LOCAL_ANATOMICAL_CONTROL"
+                      or meta.get("status") == "CANDIDATE_PENDING_REVIEW"
+                      or "ground_truth_negative" in meta)
+    if control_marked:
+        if not allow_control:
+            raise DatasetContractViolation(f"Negative or unconfirmed control is not a labeled lesion in {path}")
+        if (meta.get("roi_kind") != "WITHIN_PATIENT_LOCAL_ANATOMICAL_CONTROL"
+                or meta.get("status") != "CANDIDATE_PENDING_REVIEW"
+                or meta.get("ground_truth_negative") is not False
+                or meta.get("radiological_confirmation") is not False
+                or types or np.any(mask)):
+            raise DatasetContractViolation(f"Invalid unconfirmed control contract in {path}")
+    elif not types or not np.any(mask == 1):
+        raise DatasetContractViolation(f"Labeled lesion requires tumor type and nonempty binary mask in {path}")
+    return arr, meta, digest.hexdigest(), npz_sha256
 
 
 class LesionROIDataset:
@@ -161,12 +179,14 @@ class LesionROIDataset:
             npz_p = Path(p)
             if not npz_p.is_file():
                 raise FileNotFoundError(f"ROI file not found: {npz_p}")
-            _, meta, digest = _read_roi(npz_p)
+            _, meta, digest, _ = _read_roi(npz_p)
             patient_id = meta.get("patient_id", meta.get("case_id"))
             patient_key = _patient_key(patient_id, meta.get("source_dataset"))
             if self.split_name in {"train", "val"} and (
                 patient_key in NONTRAIN_VS_CASES
                 or patient_key in QUARANTINED_BRATS_EVAL_CASES
+                or meta.get("status") == "PILOT_DEV_FIXTURE_NOT_FOR_TRAINING"
+                or meta.get("usable_for_training") is False
             ):
                 raise DatasetContractViolation(f"Quarantined case in {self.split_name}: {patient_id}")
             tumor_type = meta.get("tumor_type", meta.get("disease_class")).strip().lower()
@@ -187,7 +207,7 @@ class LesionROIDataset:
 
     def __getitem__(self, idx: int) -> tuple[np.ndarray, int, dict[str, Any]]:
         rec = self.records[idx]
-        arr, meta, digest = _read_roi(rec["npz_path"])
+        arr, meta, digest, _ = _read_roi(rec["npz_path"])
         if digest != rec["digest"]:
             raise DatasetContractViolation(f"ROI or metadata changed since validation: {rec['npz_path']}")
         return arr, rec["label"], meta

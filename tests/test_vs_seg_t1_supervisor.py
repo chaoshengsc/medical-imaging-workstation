@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -29,13 +28,26 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         self.job = stage_vs_t1_worker_job(self.prepared, self.root / "job")
         self.worker_script = self.root / "fake_worker.py"
         self.worker_script.write_text("raise SystemExit(0)\n")
-        self.python_launch_marker = self.root / "python-launch-marker"
+        self.python_launches = []
         self.python_launcher = self.root / "python-launcher"
-        self.python_launcher.write_text(
-            "#!/bin/sh\n"
-            f"printf launched >> {shlex.quote(str(self.python_launch_marker))}\n"
-            f"exec {shlex.quote(sys.executable)} \"$@\"\n")
-        self.python_launcher.chmod(0o700)
+        # A new executable shell script can stall before its first instruction
+        # on macOS. Use the real interpreter through a symlink, and observe
+        # successful Popen calls without changing the child's process lifecycle.
+        self.python_launcher.symlink_to(sys.executable)
+        original_popen = subprocess.Popen
+
+        def observed_popen(*args, **kwargs):
+            process = original_popen(*args, **kwargs)
+            command = args[0] if args else kwargs.get("args", [])
+            if isinstance(command, (list, tuple)) and "--job-dir" in command:
+                job_dir = command[command.index("--job-dir") + 1]
+                if Path(job_dir).parent == self.root:
+                    self.python_launches.append("launched")
+            return process
+
+        observer = patch("vs_seg_t1_supervisor.subprocess.Popen", side_effect=observed_popen)
+        observer.start()
+        self.addCleanup(observer.stop)
         self.supervisor = self._make_supervisor()
 
     def _make_supervisor(self, *, max_rss_bytes=256 * 1024 * 1024,
@@ -214,7 +226,7 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         outcome = handle.wait(timeout=3)
         self.assertEqual(outcome.status, "timed_out")
         self.assertEqual(outcome.failure_code, "timeout")
-        self.assertFalse(self.python_launch_marker.exists())
+        self.assertFalse(self.python_launches)
 
     def test_wait_and_next_launch_hold_until_final_cleanup_finishes(self):
         second_job = stage_vs_t1_worker_job(self.prepared, self.root / "job-after-cleanup")
@@ -224,24 +236,51 @@ class VSWorkerSupervisorTests(unittest.TestCase):
 
         def held_cleanup(process, grace_seconds):
             cleanup_entered.set()
-            if not release_cleanup.wait(2):
-                raise RuntimeError("test cleanup gate expired")
+            release_cleanup.wait()
             return original_stop(process, grace_seconds)
 
         try:
-            with patch.object(self.supervisor, "_stop_process", side_effect=held_cleanup):
+            # This test controls cleanup order, not the real /bin/ps monitor latency.
+            with (patch.object(self.supervisor, "_sample_process_group_rss_bytes", return_value=0),
+                  patch.object(self.supervisor, "_stop_process", side_effect=held_cleanup)):
                 first_handle = self.supervisor.start(self.job, case_token="case-a")
-                self.assertTrue(cleanup_entered.wait(2), "final cleanup must be reached")
+                self.assertTrue(cleanup_entered.wait(2),
+                                "phase=before-cleanup: final cleanup must be reached; outcome=pending")
                 second_handle = self.supervisor.start(second_job, case_token="case-a")
                 with self.assertRaises(TimeoutError):
                     first_handle.wait(timeout=0.05)
-                self.assertEqual(self.python_launch_marker.read_text(), "launched",
-                                 "next worker must not launch during cleanup")
+                self.assertEqual(self.python_launches, ["launched"],
+                                 "phase=cleanup-held: next worker must not launch")
                 release_cleanup.set()
-                self.assertEqual(first_handle.wait(timeout=3).status, "cancelled")
-                self.assertEqual(second_handle.wait(timeout=3).status, "succeeded")
+                first_outcome = first_handle.wait(timeout=3)
+                second_outcome = second_handle.wait(timeout=3)
+                self.assertEqual(first_outcome.status, "cancelled",
+                                 f"phase=after-cleanup: first outcome={first_outcome}")
+                self.assertEqual(second_outcome.status, "succeeded",
+                                 f"phase=after-cleanup: second outcome={second_outcome}")
         finally:
             release_cleanup.set()
+
+    def test_slow_rss_sample_cannot_starve_successful_process_poll(self):
+        calls = [0]
+        self.supervisor.rss_poll_interval_seconds = 0.001
+        self.supervisor.timeout_seconds = 0.2
+        self.supervisor._clock = lambda: calls[0] * 0.02
+        completed = SimpleNamespace(pid=999999, poll=lambda: 0)
+
+        def slow_sample(_process):
+            calls[0] += 1
+            time.sleep(0.01)  # Longer than the polling interval, within the logical deadline.
+            return None     # An exited process group is not a fabricated zero-RSS sample.
+
+        with (patch("vs_seg_t1_supervisor.subprocess.Popen", return_value=completed),
+              patch.object(self.supervisor, "_sample_process_group_rss_bytes", side_effect=slow_sample),
+              patch.object(self.supervisor, "_stop_process")):
+            outcome = self.supervisor.start(self.job, case_token="case-a").wait(timeout=3)
+        self.assertEqual(outcome.status, "succeeded")
+        self.assertEqual(outcome.exit_code, 0)
+        self.assertEqual(calls[0], 1)
+        self.assertIsNone(outcome.peak_rss_bytes)
 
     def test_unconfirmed_cleanup_fails_closed_and_blocks_queued_launch(self):
         second_job = stage_vs_t1_worker_job(self.prepared, self.root / "job-after-failure")
@@ -255,7 +294,8 @@ class VSWorkerSupervisorTests(unittest.TestCase):
             raise RuntimeError("worker group still exists")
 
         try:
-            with patch.object(self.supervisor, "_stop_process", side_effect=failed_cleanup):
+            with (patch.object(self.supervisor, "_sample_process_group_rss_bytes", return_value=0),
+                  patch.object(self.supervisor, "_stop_process", side_effect=failed_cleanup)):
                 first_handle = self.supervisor.start(self.job, case_token="case-a")
                 self.assertTrue(cleanup_entered.wait(2))
                 second_handle = self.supervisor.start(second_job, case_token="case-a")
@@ -268,7 +308,7 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         self.assertEqual(first_outcome.status, "failed")
         self.assertEqual(first_outcome.failure_code, "worker_cleanup_failed")
         self.assertNotEqual(second_outcome.status, "succeeded")
-        self.assertEqual(self.python_launch_marker.read_text(), "launched")
+        self.assertEqual(self.python_launches, ["launched"])
         with self.assertRaises(RuntimeError):
             self.supervisor.start(second_job, case_token="case-a")
 
@@ -406,7 +446,7 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         while not first_started.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertTrue(first_started.exists(), "first fake worker should have started")
-        self.python_launch_marker.unlink(missing_ok=True)
+        self.python_launches.clear()
 
         second_handle = self.supervisor.start(second_job, case_token="case-a")
 
@@ -440,7 +480,7 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         while not first_started.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
         self.assertTrue(first_started.exists(), "first fake worker should have started")
-        self.python_launch_marker.unlink(missing_ok=True)
+        self.python_launches.clear()
         self.supervisor.timeout_seconds = 0.01
 
         second_handle = self.supervisor.start(second_job, case_token="case-a")
@@ -448,7 +488,7 @@ class VSWorkerSupervisorTests(unittest.TestCase):
         self.assertEqual(first_handle.wait(timeout=3).status, "cancelled")
         self.assertEqual(second_handle.wait(timeout=3).status, "timed_out")
         self.assertFalse(second_started.exists())
-        self.assertFalse(self.python_launch_marker.exists())
+        self.assertFalse(self.python_launches)
 
     def test_shutdown_invalidates_a_completed_result(self):
         self.worker_script.write_text("raise SystemExit(0)\n")

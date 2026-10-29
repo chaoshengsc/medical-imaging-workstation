@@ -3476,7 +3476,7 @@ def test_dependency_declaration_complete():
           f"pyproject 与 requirements 声明一致（差异 {sorted(pj_deps ^ req) or '无'}）")
 
     # import 名 → 发行包名（两者不总相同）
-    DIST = {"skimage": "scikit-image", "pyside6": "pyside6"}
+    DIST = {"skimage": "scikit-image", "pyside6": "pyside6", "pil": "pillow"}
     # 仅对明确的传递/隔离运行时依赖豁免，且理由必须写在源码 import 处。
     TRANSITIVE = {
         "shiboken6": ("ai_engine.py", "PySide6"),
@@ -3485,6 +3485,19 @@ def test_dependency_declaration_complete():
         "params": ("vs_seg_t1_worker.py", "Pinned KCL source bundle"),
     }
 
+    pyproject = rd("pyproject.toml")
+    research_block = re.search(r'research-data\s*=\s*\[(.*?)\]', pyproject, re.S)
+    check(research_block is not None, "pyproject 声明独立 research-data extra")
+    research = {norm(d) for d in re.findall(r'"([^"]+)"', research_block.group(1))} if research_block else set()
+    research_req = {norm(line) for line in rd("requirements-research-data.txt").splitlines()
+                    if line.strip() and not line.lstrip().startswith("#")}
+    check(research == research_req, "research-data extra 与锁版 requirements 一致")
+    package_block = re.search(r'packages\s*=\s*\[(.*?)\]', pyproject, re.S)
+    packages = set(re.findall(r'"([a-z_0-9]+)"', package_block.group(1))) if package_block else set()
+    local_packages = {name for name in os.listdir(_ROOT)
+                      if re.fullmatch(r"[a-z_0-9]+", name)
+                      and os.path.isfile(os.path.join(_ROOT, name, "__init__.py"))}
+    check(local_packages <= packages, f"本地包已声明供 wheel 收录：{sorted(local_packages - packages)}")
     prod = sorted(f[:-3] for f in os.listdir(_ROOT) if re.fullmatch(r"[a-z_0-9]+\.py", f))
     check(len(prod) >= 15, f"扫到 {len(prod)} 个产品顶层模块")
     third = {}
@@ -3500,16 +3513,39 @@ def test_dependency_declaration_complete():
                     third.setdefault(r, set()).add(mod)
     check(len(third) >= 4, f"产品代码用到 {len(third)} 个第三方包：{sorted(third)}")
 
-    def undeclared(declared, exempt):
+    def undeclared(core, research_deps, exempt, local=packages):
         bad = []
         for imp, users in sorted(third.items()):
-            if imp.lower() in exempt:
+            if imp in local and imp in local_packages:
                 continue
-            if DIST.get(imp.lower(), imp.lower()) not in declared:
-                bad.append(f"{imp}（被 {sorted(users)[0]} 等 {len(users)} 个模块 import）")
+            dist = DIST.get(imp.lower(), imp.lower())
+            for user in sorted(users):
+                exemption = TRANSITIVE.get(imp.lower())
+                if (imp.lower() in exempt and exemption is not None
+                        and user == os.path.splitext(exemption[0])[0]):
+                    continue
+                allowed = core if user in desktop else core | research_deps
+                if dist not in allowed:
+                    bad.append(f"{imp}（被 {user} import）")
         return bad
 
-    missing = undeclared(req, set(TRANSITIVE))
+    # Follow local imports from the desktop entry point; research CLIs remain in the full root inventory.
+    imports_by_module = {}
+    for mod in prod:
+        tree = ast.parse(rd(f"{mod}.py"))
+        roots = {a.name.split(".")[0] for node in ast.walk(tree)
+                 if isinstance(node, ast.Import) for a in node.names}
+        roots |= {node.module.split(".")[0] for node in ast.walk(tree)
+                  if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module}
+        imports_by_module[mod] = roots & set(prod)
+    desktop = {"main"}
+    pending = ["main"]
+    while pending:
+        for mod in imports_by_module[pending.pop()] - desktop:
+            desktop.add(mod)
+            pending.append(mod)
+    check(len(desktop) >= 20, f"main.py 本地 import 闭包含 {len(desktop)} 个模块")
+    missing = undeclared(req, research, set(TRANSITIVE))
     check(not missing, f"每个第三方 import 都已声明（未声明：{missing or '无'}）")
 
     # 豁免必须有写在源码里的理由，否则不成立
@@ -3524,16 +3560,32 @@ def test_dependency_declaration_complete():
               f"（该行：{(line or '').strip()[:80]}）")
 
     # —— 门本身承重 ——
-    check(bool(undeclared(req - {"numpy"}, set(TRANSITIVE))),
+    check(bool(undeclared(req - {"numpy"}, research, set(TRANSITIVE))),
           "从 requirements 拿掉 numpy 会被判为未声明")
-    check(bool(undeclared(req, set())),
+    check(bool(undeclared(req, research, set())),
           "撤销依赖豁免会将可选依赖判为未声明（豁免确实在起作用）")
+    check(any("nibabel" in b for b in undeclared(req, research - {"nibabel"}, set(TRANSITIVE))),
+          "从 research-data 拿掉 nibabel 会被判为未声明")
+    check(any("PIL" in b for b in undeclared(req, research - {"pillow"}, set(TRANSITIVE))),
+          "从 research-data 拿掉 Pillow 会被判为未声明")
+    check(any("experiments" in b for b in undeclared(req, research, set(TRANSITIVE), packages - {"experiments"})),
+          "从 setuptools 移除本地 experiments 包会被判为未声明")
     fake = dict(third)
     fake["requests"] = {"main"}
     saved, third = third, fake
     try:
-        check(any("requests" in b for b in undeclared(req, set(TRANSITIVE))),
+        check(any("requests" in b for b in undeclared(req, research, set(TRANSITIVE))),
               "新引入一个未声明的第三方包会被抓到")
+    finally:
+        third = saved
+
+    # An isolated-worker exception must not exempt a new desktop import.
+    fake = {imp: set(users) for imp, users in third.items()}
+    fake.setdefault("torch", set()).add("main")
+    saved, third = third, fake
+    try:
+        check(any("torch" in b and "main" in b for b in undeclared(req, research, set(TRANSITIVE))),
+              "isolated worker 的 torch 豁免不能覆盖 main 新增的直接 import")
     finally:
         third = saved
 
@@ -4889,8 +4941,15 @@ def test_mesh3d_ui(v, app):
         v.volume_mask[((zz - Z // 2) ** 2 / 20 ** 2 + (yy - H // 2) ** 2 / 50 ** 2
                        + (xx - W // 2) ** 2 / 40 ** 2) <= 1] = 5
         v._update_organ_stats(); app.processEvents()
-        check(v.btn_mesh3d.isEnabled(), "检出器官后三维重建按钮启用")
+        check(not v.btn_mesh3d.isEnabled(), "默认目标 255 无 mask 时三维重建按钮禁用")
         v.cb_paint_target.setCurrentIndex(v.cb_paint_target.findData(5))
+        app.processEvents()
+        check(v.btn_mesh3d.isEnabled(), "切到有 mask 的器官 5 后三维重建按钮启用")
+        v.cb_paint_target.setCurrentIndex(v.cb_paint_target.findData(255))
+        app.processEvents()
+        check(not v.btn_mesh3d.isEnabled(), "切回无 mask 的目标 255 后三维重建按钮禁用")
+        v.cb_paint_target.setCurrentIndex(v.cb_paint_target.findData(5))
+        app.processEvents()
         crashed = False
         try:
             v.show_mesh3d(); app.processEvents()

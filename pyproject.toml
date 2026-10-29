@@ -30,6 +30,8 @@ dependencies = [
 # 由那些确切版本跑出——experiments 实测环境为 torch==2.11.0、onnx==1.21.0。
 # 量化研究复现（App 运行不需要）
 experiments = ["matplotlib>=3.8", "nibabel>=5.0", "remotezip>=0.12", "torch>=2.0", "onnx>=1.16"]
+# Research data preparation and audit CLIs; no model runtime required.
+research-data = ["Pillow>=12.2.0", "nibabel>=5.4.2"]
 # 开发工具链
 dev = ["ruff>=0.6", "coverage>=7.0"]
 # 从 docs/manual_zh.md 生成说明书 PDF（另需本机 Google Chrome，见 docs/build_manual_pdf.py）
@@ -55,7 +57,13 @@ py-modules = [
     "vs_seg_t1_worker",
     "vs_seg_t1_supervisor",
     "vs_seg_t1_p4_audit",
+    "vs_seg_t1_research_adapter",
+    "p5_classification_dataset", "p5_data_pipeline", "p5_data_preparation_and_negative_audit",
+    "p5_download_and_prep_vs15", "p5_freeze_classification_cohort",
+    "p5_generate_audit_and_proposal", "p5_lesion_type_audit", "p5_ood_and_feasibility",
+    "p5_prep_meningioma15", "p5_remind_batch", "p5_remind_geometry",
 ]
+packages = ["experiments"]
 
 [tool.ruff]
 line-length = 100

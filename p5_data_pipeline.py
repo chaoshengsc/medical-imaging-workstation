@@ -43,6 +43,8 @@ import nibabel as nib
 import numpy as np
 from PIL import Image
 
+from p5_classification_dataset import DatasetContractViolation, _read_roi
+
 SCHEMA_VERSION = "mui-p5-data-pipeline-v1"
 TARGET_ROI_SHAPE = (64, 64, 64)
 
@@ -671,7 +673,6 @@ def save_roi_artifact_and_metadata(
     Writes:
     - roi_array: float32 ndarray (2, 64, 64, 64)
     - metadata_bytes: uint8 ndarray of UTF-8 JSON bytes (100% allow_pickle=False reloadable)
-    - metadata_json: object ndarray for backwards compatibility with legacy readers
     - Companion .json file alongside the .npz for direct filesystem inspection
     """
     out_p = Path(output_npz_path)
@@ -682,7 +683,6 @@ def save_roi_artifact_and_metadata(
         out_p,
         roi_array=roi_tensor.astype(np.float32),
         metadata_bytes=meta_bytes,
-        metadata_json=np.array(meta_json, dtype=object),
     )
     # Companion JSON file for direct file inspection without pickle
     companion_json = out_p.with_suffix(".json")
@@ -690,49 +690,19 @@ def save_roi_artifact_and_metadata(
 
 
 def verify_safe_roi_reload(npz_path: Path | str) -> dict[str, Any]:
-    """Safely reload ROI artifact with allow_pickle=False and verify shape and bounds."""
+    """Safely reload a labeled lesion or explicit unconfirmed anatomical control."""
     npz_p = Path(npz_path)
     if not npz_p.is_file():
         raise DataPipelineError(f"ROI file not found: {npz_p}")
-
-    meta = None
-    # allow_pickle=False test:
-    with np.load(npz_p, allow_pickle=False) as data:
-        if "roi_array" not in data:
-            raise DataPipelineError("Missing roi_array key in npz")
-        arr = data["roi_array"]
-        if arr.shape != (2, 64, 64, 64):
-            raise SpatialContractViolation(f"Invalid ROI array shape: {arr.shape}")
-        if arr.dtype != np.float32:
-            raise SpatialContractViolation(f"Invalid ROI array dtype: {arr.dtype}")
-        if not np.all(np.isfinite(arr)):
-            raise SpatialContractViolation("ROI array contains non-finite values")
-
-        # Intensity channel range
-        c0 = arr[0]
-        if np.min(c0) < -5.001 or np.max(c0) > 5.001:
-            raise SpatialContractViolation(f"Intensity channel out of normalized range: [{np.min(c0)}, {np.max(c0)}]")
-
-        # Check for secure metadata_bytes under allow_pickle=False
-        if "metadata_bytes" in data:
-            meta_raw = bytes(data["metadata_bytes"]).decode("utf-8")
-            meta = json.loads(meta_raw)
-
-    if meta is None:
-        # Fallback 1: check companion JSON file
-        companion = npz_p.with_suffix(".json")
-        if companion.is_file():
-            meta = json.loads(companion.read_text(encoding="utf-8"))
-        else:
-            # Fallback 2: legacy allow_pickle=True
-            with np.load(npz_p, allow_pickle=True) as data:
-                meta_str = str(data["metadata_json"])
-                meta = json.loads(meta_str)
+    try:
+        arr, meta, _, npz_sha256 = _read_roi(npz_p, allow_control=True)
+    except (DatasetContractViolation, ValueError) as exc:
+        raise SpatialContractViolation(str(exc)) from exc
 
     return {
         "status": "PASS_SAFE_RELOAD_VERIFIED",
         "verdict": "PASS_SAFE_RELOAD_VERIFIED",
-        "file_sha256": _file_sha256(npz_p),
+        "file_sha256": npz_sha256,
         "shape": list(arr.shape),
         "metadata": meta,
     }

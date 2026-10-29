@@ -43,7 +43,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt -r requirements-research-data.txt
           pip install 'coverage[toml]'   # [toml] extra：Python 3.10 无 tomllib，读 pyproject 的 [tool.coverage] 需要它
 
       # CI 无真实患者数据 / 无 119MB 权重：SKIP_REAL_DATA=1 只跑数据无关的自包含测试

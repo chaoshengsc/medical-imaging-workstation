@@ -56,6 +56,23 @@ class TestP5DatasetContract(unittest.TestCase):
         val = self.write_roi(self.meta("subject-004", "another_dataset"))
         self.assertEqual(verify_patient_level_split([train], [val])["status"], "PASS")
 
+    def test_derived_pilot_and_explicit_nontraining_status_are_rejected(self):
+        metadata = {"case_id": "case_202_primary_lesion", "disease_class": "schwannoma",
+                    "status": "PILOT_DEV_FIXTURE_NOT_FOR_TRAINING"}
+        pilot = self.write_roi(metadata, name="case_202_lesion_roi.npz")
+        self.assertEqual(LesionROIDataset([pilot]).records[0]["patient_key"], "VS-SEG-202")
+        for split in ("train", "val"):
+            with self.assertRaisesRegex(DatasetContractViolation, "Quarantined"):
+                LesionROIDataset([pilot], split)
+        for extra in ({"status": "PILOT_DEV_FIXTURE_NOT_FOR_TRAINING"},
+                      {"usable_for_training": False}):
+            path = self.write_roi({**self.meta("subject-dev", "another_dataset"), **extra})
+            with self.assertRaisesRegex(DatasetContractViolation, "Quarantined"):
+                LesionROIDataset([path], "train")
+        derived_test = self.write_roi(self.meta("case_203_primary_lesion"))
+        with self.assertRaisesRegex(DatasetContractViolation, "Quarantined"):
+            LesionROIDataset([derived_test], "train")
+
     def test_known_id_cannot_escape_quarantine_through_source_or_prefix(self):
         cases = [
             ("TCIA/VS-SEG-203", "TCIA_Vestibular_Schwannoma_SEG", "Quarantined"),
