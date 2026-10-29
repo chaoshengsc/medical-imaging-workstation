@@ -5,7 +5,7 @@
 ## 当前调度与写入所有权（2026-10-29）
 
 - 用户本轮明确要求 Codex 接手调度与后续执行，保留原任务、代码和进度；不再依赖用户在两个应用之间复制交接。
-- 当前调度者及阶段收尾唯一写入者：本 Codex 父会话；维护实现子代理均已明确释放写入权。共享工作树只能有一个写入者；实现子代理认领期间，父代理及其他代理只读。Claude / Antigravity 的旧交接不再代表写入认领，应先检查本节。
+- 当前调度者及阶段收尾唯一写入者：本 Codex 父会话；维护及架构实现子代理均已明确释放写入权。共享工作树只能有一个写入者；实现子代理认领期间，父代理及其他代理只读。Claude / Antigravity 的旧交接不再代表写入认领，应先检查本节。
 - 接手基线：`e76fd32badfb6934fcda360a93101d6efe29e1b1`，接手时工作树干净；P5 四组相关测试本轮重新执行 25/25 通过。
 - 连续阶段：先核查并修复 ROI 加载与患者隔离的真实反例，同时核实 ReMIND 15 例下载清单及 SEG 配对依据；随后运行相关回归、独立审查、更新本记录并提交私有备份。
 - 权限保持原边界：已完成的 7 例推理不重跑；新的 ReMIND 下载、训练、GPU 不因调度接管而自动获批。公开元数据核查、代码实现、已有本地数据验证继续推进。只向用户提交无法在既有授权内消除的具体权限缺口。
@@ -108,7 +108,31 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-MAINT-20261029-01（代码与UI维护修复、完整GUI和真实MRI回归通过）
+### 当前执行状态：MUI-ARCH-20261029-01（首轮组合式架构重构与测试分组完成）
+
+Feedback for review
+Commit: 本节与 `refactor: isolate workstation save lifecycle and split regression contracts` 同提交。
+Scope completed: 在 `d49509c79b0ef160bc8127ab231cb7b678765bd4` 维护基线上，按用户“做架构重构吧”授权拆分真实状态归属，保留现有功能与数据合同。所有实现子代理已释放写入权，父Codex是收尾唯一写入者。
+
+实施：
+- 新增 `workstation_ui` 包：`session_state.py`（98行、Qt-free提示校验）、`project_save.py`（140行、保存协调器）、`candidate_task.py`（133行、后台候选任务）、`mesh_preview.py`（136行、3D对话框和旋转控件）。协调器拥有绑定文档/定时器/worker/代次/合并请求，以显式回调接入窗口，不读取整个host对象；未增加Mixin。`annotation_lab.py` 从3256降至2929行，保留旧入口及窄范围保存状态转发属性。
+- 保存回执在更新工程状态前核对文档、快照修订和路径，修复基线中先更新再核对的缺口。合法旧修订仍可记为已落盘，但不能清除新修改或发布新会话提示。候选worker、MeshView和会话parser的主体与基线AST一致；模型执行准入、工程格式、Undo与患者空间合同未扩大。
+- `tests/test_gui.py` 从11436降至9153行；10个仓库/文档合同迁至 `repository_contracts.py`，21个无窗口计算合同及3个helper迁至 `compute_contracts.py`，两者可独立执行。统一runner保留原213处调用顺序，另增加1处架构合同调用；共享check计数回调不变，无反向导入test_gui或动态模块别名。
+- 打包与依赖检查覆盖新包及其初始化文件，桌面import闭包包含隐式包初始化；research-only Pillow进入桌面初始化的反例会失败。包清单的正反例复用同一个validator，未通过移除扫描或豁免依赖让重构变绿。
+
+Validation（父代理实测）：
+- `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py`：**1627/1627检查，exit0**；包含新增7项保存/预览/解析架构测试，`Annotation_Projects/architecture-20261029/gui-full.log`。
+- `QT_QPA_PLATFORM=offscreen ...python -m unittest tests.test_goal_p2_real_mri_workflow -v`：两例真实MRI Qt及3D交互 **2/2，20.325s，exit0**，`real-mri-qt.log`；`...python tests/test_milestone_b_annotation_workflow.py`：真实标注/Undo/保存重开及错误来源/几何拒绝 **76/76，exit0**，`annotation-real-mri.log`。不运行真实肿瘤模型。
+- 独立脚本（实现者执行、日志保留）：`...python tests/repository_contracts.py` **171/171**，加 `--include-history` **182/182**；`...python tests/compute_contracts.py` **258/258**。实现者恢复/P3/NPZ套件 **14/14**，架构及恢复 **12/12**；full GUI中相关入口另已实际运行。
+- 父代理全仓Ruff和 `git diff --check` 通过。staged检查额外发现3份新模块的末尾空行，收尾仅移除这些空行（AST不变），并重建/重验最终wheel；未因此重复完整GUI。离线wheel以当前源码/打包元数据副本在临时目录构建，`--no-index --no-deps --no-build-isolation`，未安装依赖；43根模块和5份包源码（含init）与wheel逐字节相符，从临时cwd导入4个新模块及annotation_lab均实际来自wheel。SHA256 `75b7e1b584881bb20b5ce3d28cfae44d7a5f1087adec965b19c0e6211321ab2d`；`wheel-build.log`/`wheel-smoke.log`。仍不承诺GUI资源/病例/权重被打包。
+
+独立复核：固定 `rr_critical_reviewer` 只读审查无阻断，执行错误文档/修订/路径回执、旧修订保持dirty和原始网格导出探针；核对迁出34项定义、原213处统一调用无删除/换序，除两处有意增强的依赖/清单门外迁出函数体与基线一致。路由策略1.4.1：deep_planner/ senior_builder/ builder/ critical_reviewer按配置固定请求；无路由重试，运行时模型与强度无可信元数据，记为未知，父模型未改。
+
+Known limits / failures: 仍有5个窗口Mixin及跨模块共享状态，annotation模块2929行、统一测试9153行仍偏大；研究审计大文件尚未迁移。保留过渡兼容属性以避免本轮同时改全部调用者。本轮没有下载/训练/真实模型推理，没有新增临床或类型识别效能结论。实现者用base Python尝试时缺pydicom/pytest/skimage，未安装或掩盖，改用项目dicom_gui解释器后通过；不能把base环境称为可运行。
+Decision requested: 无。
+Next safe task: 提交本阶段并依根AGENTS推送private-backup全部本地分支及版本标签并核对；后续重构从编辑/配准的状态归属继续，再单独迁移研究CLI。不把本轮当成整个项目完全解耦，也不把工程测试通过当成可靠瘤种识别完成。此前训练申请仍未因本次架构授权而获批。
+
+### 历史：MUI-MAINT-20261029-01（代码与UI维护修复、完整GUI和真实MRI回归通过）
 
 Feedback for review
 Commit: 本节与 `fix: harden ROI validation and restore maintenance regression gates` 同提交。

@@ -511,6 +511,7 @@ class RecentSessionRestoreTests(unittest.TestCase):
 
         fake_worker = SimpleNamespace(
             generation=v2._save_generation,
+            path=path_b2,
             snapshot=snap_rev1,
             error=None,
             receipt=receipt_rev1,
@@ -528,6 +529,7 @@ class RecentSessionRestoreTests(unittest.TestCase):
         receipt_rev2 = save_project_snapshot(doc_b2_rev2_snap, path_b2)
         stale_gen_worker = SimpleNamespace(
             generation=v2._save_generation - 1,
+            path=path_b2,
             snapshot=doc_b2_rev2_snap,
             error=None,
             receipt=receipt_rev2,
@@ -548,14 +550,19 @@ class RecentSessionRestoreTests(unittest.TestCase):
         )
         forged_worker = SimpleNamespace(
             generation=v2._save_generation,
+            path=path_b2,
             snapshot=doc_b2_rev2_snap,
             error=None,
             receipt=forged_receipt,
             deleteLater=lambda: None,
         )
+        prior_saved_state = (doc_b2.saved_revision, doc_b2.saved_at, doc_b2.project_path)
         v2._save_worker = forged_worker
         with patch.object(v2, "sender", return_value=forged_worker):
             v2._on_save_worker_finished()
+        self.assertEqual((doc_b2.saved_revision, doc_b2.saved_at, doc_b2.project_path),
+                         prior_saved_state)
+        self.assertIn('receipt does not match', v2._last_save_error)
         after_forged_doc = _parse_recent_session_hint(settings.value("recent_session"))
         self.assertEqual(after_forged_doc["study_uid"], study_a)
         v2.close()

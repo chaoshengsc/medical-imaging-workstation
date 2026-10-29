@@ -63,7 +63,7 @@ py-modules = [
     "p5_generate_audit_and_proposal", "p5_lesion_type_audit", "p5_ood_and_feasibility",
     "p5_prep_meningioma15", "p5_remind_batch", "p5_remind_geometry",
 ]
-packages = ["experiments"]
+packages = ["experiments", "workstation_ui"]
 
 [tool.ruff]
 line-length = 100

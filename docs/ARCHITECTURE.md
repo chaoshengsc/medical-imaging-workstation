@@ -4,7 +4,7 @@ Technical reference for the module layout, the segmentation-model reverse-engine
 
 ## Module layout
 
-The main window is a `MedicalViewer` **God object** decomposed into five UI mixins plus 33 Qt-free compute modules that are unit-tested in isolation. The packaging inventory is the 43 top-level modules declared by `pyproject.toml`; `constants.py` is Qt-free but is a data table rather than a compute module. `help_center.py` provides a non-modal Qt help reader with nine bilingual topics, section search, reading history and isolated teaching diagrams; it does not modify image or project state. `help_topics.py` holds shared content and the pure section-search function.
+The main window is a `MedicalViewer` with five UI mixins and composed services in `workstation_ui`. The 43 top-level modules declared by `pyproject.toml` remain in the packaging inventory, alongside four modules in the new package. There are 33 Qt-free compute modules among the top-level inventory; `constants.py` is a Qt-free data table. `help_center.py` provides a non-modal Qt help reader with nine bilingual topics, section search, reading history and isolated teaching diagrams; it does not modify image or project state. `help_topics.py` holds shared content and the pure section-search function.
 
 ```
 main.py            MedicalViewer + entry point (--data load, clinical render, W/L, tools, layout, AI scheduling, i18n, keyboard nav)
@@ -13,7 +13,11 @@ ui_builder.py      UiBuilderMixin    three-column layout and all widget construc
 interaction.py     InteractionMixin  Cine playback + MPR linkage / navigation
 recon_lab.py       ReconLabMixin     reconstruction-lab UI scheduling (projection / BP / FBP / DFR / DMR / ART / SIRT / ASD-POCS)
 compare_lab.py     CompareMixin      dual-series follow-up comparison (anatomical registration / linkage)
-annotation_lab.py  AnnotationMixin   annotation, mask editing, organ quantification, project persistence
+annotation_lab.py  AnnotationMixin   annotation, mask editing, organ quantification, save/mesh UI adapters
+workstation_ui/session_state.py   Qt-free schema-1 recent-session hint validation
+workstation_ui/project_save.py    composed save coordinator: worker, generation, timers, coalescing and receipt guard
+workstation_ui/candidate_task.py  source-bound candidate background worker
+workstation_ui/mesh_preview.py    mesh preview dialog, drag rendering and original-mesh export callback
 ai_engine.py       AutoAIEngineThread  background AI inference (sliding window + signal callbacks)
 graphics_view.py   MedicalGraphicsView  interactive image view + ROIGraphicsItem
 —— Qt-free compute modules (unit-tested without the main window) ——
@@ -58,6 +62,29 @@ models/organs.onnx segmentation model graph (external weights not committed — 
 
 The Qt-free inventory includes research CLIs; it is broader than the modules imported by the desktop `main.py` entry point.
 
+### Regression test layout
+
+`tests/test_gui.py` remains the ordered unified GUI/CI entry point and owns the shared check counter. It calls `tests/compute_contracts.py` for synthetic numerical and geometry checks and `tests/repository_contracts.py` for documentation, dependency and repository checks. Each extracted check receives the same `check` callback. Either module can run as a standalone script; the repository script omits the full-Git-history README self-attestation unless `--include-history` is supplied.
+
+### Incremental composition and remaining coupling
+
+`ProjectSaveCoordinator` owns the bound document, two autosave timers, one save worker,
+generation and coalesced pending state. Its explicit capture/write/status/saved callbacks
+keep window controls out of the coordinator. Receipt document identity, snapshot revision
+and destination are checked before updating saved state; a valid older revision still
+leaves newer edits dirty. `AnnotationMixin` retains UI leave/open/reconnect decisions and
+narrow compatibility properties for existing save-state callers. `MeshPreviewDialog`
+owns rotation and rendering; its export callback receives the original mesh, not the
+coarse drag mesh. Candidate admission, source geometry and Undo semantics are unchanged.
+
+This is an incremental refactor, not full removal of the main-window shared state.
+`MedicalViewer` still combines five mixins; registration, editing and restoration UI
+remain in `annotation_lab.py`, and research CLIs still occupy the root inventory.
+Next architectural work should isolate editing/registration coordination and then move
+research entry points with explicit path/CLI compatibility. Avoid another mixin merely
+to reduce line count. These structural checks do not establish faster execution or
+model/clinical accuracy.
+
 ### Design: why the compute modules are Qt-free
 
 Anything numerically testable is factored out of the Qt widgets into the compute modules listed above, so it can be exercised with synthetic data in the data-independent test subset — no display, no real DICOM, no 119 MB weights. New testable logic follows the same pattern rather than being buried in a Qt- or data-dependent path.
@@ -68,7 +95,7 @@ Anything numerically testable is factored out of the Qt widgets into the compute
 
 Creating a linked lesion reuses the reference working layer's lesion ID in another series of the same Study. Each layer retains its own mask, confidence and provenance. The normal layer-creation transaction supplies Undo and persistence; the UI requires a usable spatial correspondence and rejects duplicate links. Linking does not carry a type prediction from another series or resample a reference mask.
 
-`project_store` captures committed state without copying every volume. Its shared arrays are read-only; the next edit copies only the affected working layer when necessary. `ProjectSaveWorker` in `annotation_lab` performs validation, statistics, compression and file I/O. Main-thread document revision changes trigger a 2-second idle timer with a 30-second continuous-edit ceiling. One worker and one coalesced latest request prevent queued whole-volume snapshots. Receipts must match document identity and save generation; an old revision cannot clear newer changes. Saving leaves uncommitted mouse previews intact.
+`project_store` captures committed state without copying every volume. Its shared arrays are read-only; the next edit copies only the affected working layer when necessary. `ProjectSaveCoordinator` in `workstation_ui.project_save` owns the timer, worker, generation and pending request. Its worker performs validation, statistics, compression and file I/O. Main-thread document revision changes trigger a 2-second idle timer with a 30-second continuous-edit ceiling. One worker and one coalesced latest request prevent queued whole-volume snapshots. Receipts must match document identity, save generation, revision and destination path before document state changes; an old revision cannot clear newer changes. Saving leaves uncommitted mouse previews intact.
 
 One `.miwproj` ZIP atomically holds JSON metadata/history, per-series NPZ layers, compressed Undo deltas and a CSV summary for the same revision. Output defaults to `Annotation_Projects/`, with a configurable directory persisted in QSettings. Temporary writes are flushed and fsynced before replacement. Save and restore validate resource bounds and replay history against final state. Failed saves retain the previous complete file; close/study-switch waits for current changes and offers explicit failure handling. The UI reports the actual path, formats and last successful save time.
 

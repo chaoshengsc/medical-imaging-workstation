@@ -25,6 +25,12 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication, QGraphicsTextItem, QGraphicsView, QMessageBox
 
+if __package__:
+    from . import compute_contracts, repository_contracts
+else:
+    import compute_contracts
+    import repository_contracts
+
 import ai_engine
 import main as m
 from constants import AXIAL, CORONAL, MANUAL_TRACK_LABEL, SAGITTAL, TOOL_POINTER, TOOL_RULER
@@ -407,11 +413,6 @@ def test_mpr_aniso_aspect(v, app):
     v.views[1]['plane'] = saved_plane; v.update_display(); app.processEvents()
 
 
-def test_sampling_density():
-    print("[重建采样密度]")
-    import recon
-    th = recon.make_theta(180, 180 * 4)
-    check(len(th) == 720 and th[-1] < 180, "180° 4× 过采样 = 720 投影且覆盖不变")
 
 
 def test_compare(v, app):
@@ -852,115 +853,6 @@ def test_missing_series_uid_contract(app):
         shutil.rmtree(root, ignore_errors=True)
 
 
-def test_patient_space_geometry_contract():
-    """纯函数验证 LPS affine、normal 排序、容差边界与 uniform-z fail-closed。"""
-    print("[DICOM geometry：LPS affine / tolerance / z contract]")
-    from types import SimpleNamespace
-
-    import dicom_geometry as dg
-
-    axial = (1, 0, 0, 0, 1, 0)
-
-    def ds(z, iop=axial, ipp=True, slope=1, intercept=-1024):
-        kw = dict(ImageOrientationPatient=iop, PixelSpacing=(2, 3),
-                  RescaleSlope=slope, RescaleIntercept=intercept,
-                  ImageType=('ORIGINAL', 'PRIMARY', 'AXIAL'))
-        if ipp:
-            kw['ImagePositionPatient'] = (0, 0, z)
-        return SimpleNamespace(**kw)
-
-    # 【几何字段的 NaN 拒绝】NaN 是本项目记在案的已知踩坑：它是合法 float，`is None`
-    # 与 float() 都拦不住。_dcm_float 那一侧早有覆盖，但 dicom_geometry 里 IPP / IOP /
-    # PixelSpacing 的 non-finite 拒绝此前从未被任何断言触发——把 _finite_vector 里的
-    # np.all(np.isfinite(...)) 整条删掉，全套仍绿。以下三条各自钉住一个字段。
-    nan = float('nan')
-    g_iop = dg.analyze_series([ds(0, iop=(1, 0, 0, 0, nan, 0)), ds(2, iop=(1, 0, 0, 0, nan, 0))])
-    check(not g_iop.canonical_orientation and g_iop.sort_indices is None,
-          "IOP 含 NaN → 方向不可证且不给排序（non-finite 拒绝生效）")
-    g_ipp = dg.analyze_series([SimpleNamespace(ImageOrientationPatient=axial,
-                                               PixelSpacing=(2, 3), RescaleSlope=1,
-                                               RescaleIntercept=-1024,
-                                               ImageType=('ORIGINAL', 'PRIMARY', 'AXIAL'),
-                                               ImagePositionPatient=(0, 0, nan)),
-                               ds(2)])
-    check(not g_ipp.uniform_z_geometry_valid and g_ipp.slice_spacing_mm is None,
-          "IPP 含 NaN → z 几何不可证，不产出伪层距")
-    g_ps = dg.analyze_series([SimpleNamespace(ImageOrientationPatient=axial,
-                                              PixelSpacing=(nan, 3), RescaleSlope=1,
-                                              RescaleIntercept=-1024,
-                                              ImageType=('ORIGINAL', 'PRIMARY', 'AXIAL'),
-                                              ImagePositionPatient=(0, 0, 0)),
-                              ds(2)])
-    check(not g_ps.inplane_spacing_valid,
-          "PixelSpacing 含 NaN → 面内间距不可证，不开放 mm 换算")
-    # 【上面三条钉的是结果，杀不掉守卫本身】NaN 参与的比较天然为 False，所以即使把
-    # _finite_vector 里的 isfinite 整条删掉，三个 contract 依旧都是 False、断言照样通过
-    # ——实测确认。真正要钉的是「非有限值一律退成 None」这个契约，故直接测该函数。
-    for bad, why in ((float('nan'), 'NaN'), (float('inf'), '+Inf'), (float('-inf'), '-Inf')):
-        probe = SimpleNamespace(ImagePositionPatient=(0.0, bad, 2.0),
-                                ImageOrientationPatient=axial, PixelSpacing=(bad, 3.0))
-        check(dg._finite_vector(probe, 'ImagePositionPatient', 3) is None
-              and dg._finite_vector(probe, 'PixelSpacing', 2) is None,
-              f"_finite_vector 对含 {why} 的向量退回 None（非有限值不得流入几何计算）")
-    ok_probe = SimpleNamespace(ImagePositionPatient=(0.0, 1.0, 2.0))
-    check(dg._finite_vector(ok_probe, 'ImagePositionPatient', 3) is not None,
-          "_finite_vector 对全有限向量正常返回（上面三条不是靠恒 None 通过的）")
-
-    reversed_series = [ds(4, slope=2), ds(0, intercept=-1000), ds(2, slope=3)]
-    g = dg.analyze_series(reversed_series)
-    check(g.sort_indices == (1, 2, 0) and g.slice_spacing_mm == 2.0,
-          f"按 dot(IPP, normal) 统一排序并推导 2mm gap（得 {g.sort_indices}/{g.slice_spacing_mm}）")
-    check(g.hu_calibrated and g.canonical_orientation and g.inplane_spacing_valid
-          and g.uniform_z_geometry_valid,
-          "逐片不同 slope/intercept 合法，四项能力独立为 True")
-
-    eps_in = dg.CANONICAL_ORIENTATION_ATOL * 0.5
-    eps_out = dg.CANONICAL_ORIENTATION_ATOL * 2.0
-    inside = (1, eps_in, 0, -eps_in, 1, 0)
-    outside = (1, eps_out, 0, -eps_out, 1, 0)
-    check(dg.analyze_series([ds(0, inside), ds(1, inside)]).canonical_orientation,
-          "IOP perturbation 在命名 tolerance 内视为 canonical")
-    check(not dg.analyze_series([ds(0, outside), ds(1, outside)]).canonical_orientation,
-          "IOP perturbation 越过 tolerance 后不再伪称 canonical")
-
-    inconsistent = dg.analyze_series([ds(0), ds(1), ds(2, (0, 1, 0, 0, 0, 1))])
-    duplicate = dg.analyze_series([ds(0), ds(1), ds(1)])
-    irregular = dg.analyze_series([ds(0), ds(1), ds(3)])
-    missing = dg.analyze_series([ds(0), ds(1, ipp=False)])
-    drifted = [ds(0), ds(1), ds(2)]
-    for i, item in enumerate(drifted):
-        item.ImagePositionPatient = (i * 0.25, 0, i)
-    jittered = [ds(0), ds(1), ds(2)]
-    for i, item in enumerate(jittered):
-        item.ImagePositionPatient = (i * dg.POSITION_ATOL_MM * 0.25, 0, i)
-    check(not inconsistent.uniform_z_geometry_valid and not inconsistent.canonical_orientation,
-          "slice IOP 不一致关闭 canonical 与 uniform-z")
-
-    # 第二片的 column direction 只偏 5e-5，仍落在 series consistency tolerance 内；
-    # 若只验证首片的 norm/dot，它会被错误接受，故必须逐片先验正交性。
-    later_nonorthogonal = (1, 0, 0, 5e-5, 1, 0)
-    per_slice_bad = dg.analyze_series([ds(0), ds(1, later_nonorthogonal)])
-    check(not per_slice_bad.canonical_orientation
-          and not per_slice_bad.uniform_z_geometry_valid,
-          "首片合法、后片轻微非正交：逐片 IOP 校验 fail closed")
-    check(not duplicate.uniform_z_geometry_valid and not irregular.uniform_z_geometry_valid
-          and not missing.uniform_z_geometry_valid,
-          "重复、不规则或缺失位置均关闭 uniform-z")
-    check(not dg.analyze_series(drifted).uniform_z_geometry_valid
-          and dg.analyze_series(jittered).uniform_z_geometry_valid,
-          "slice origin 面内漂移 fail closed，容差内数值 jitter 不误伤")
-
-    patient_coordinate = getattr(dg, 'patient_coordinate', None)
-    edge_labels = getattr(dg, 'voxel_plane_edge_labels', None)
-    check(callable(patient_coordinate) and callable(edge_labels),
-          "产品 geometry 模块公开 DICOM array→patient LPS 与 edge derivation")
-    if callable(patient_coordinate) and callable(edge_labels):
-        # 不对称 landmark 位于 array(r=9,c=7)：3mm column direction、2mm row direction。
-        point = patient_coordinate((-10, -20, 30), axial, (2, 3), row=9, column=7)
-        check(np.allclose(point, (11, -2, 30)),
-              f"不对称 landmark 的实际 LPS=(11,-2,30)，即向 Left/Posterior 移动（得 {point}）")
-        check(edge_labels(axial) == {'top': 'A', 'bottom': 'P', 'left': 'R', 'right': 'L'},
-              "由真实 LPS edge 推导 canonical axial 上A/下P/左R/右L")
 
 
 def test_invalid_calibration_raw_gating(app):
@@ -1028,23 +920,6 @@ def test_invalid_calibration_raw_gating(app):
         shutil.rmtree(valid, ignore_errors=True)
 
 
-def test_raw_display_window_limits():
-    """灰度适配只使用有效存储值，padding / 常量 / 非有限数据不会造假单位。"""
-    from windowing import raw_display_window
-
-    print("[raw 窗位纯函数：padding、常量与非有限值]")
-    volume = np.array([[[-2000, -1999, 0, 2048, 4095]]], dtype=np.float32)
-    before = volume.copy()
-    w, level, low, high, maximum = raw_display_window(volume, [(-2000, -1999)])
-    check(w == 4095 and level == 2048 and high >= 4095 and maximum >= w,
-          "padding range 排除后显示 0..4095；中灰≈2048 而非 HU -500")
-    check(np.array_equal(volume, before), "窗位计算不修改输入数组")
-    check(raw_display_window(np.full((1, 2, 2), 100))[:2] == (1, 100),
-          "常量存储值居中且 WW 非零")
-    check(raw_display_window(np.array([[[np.nan, np.inf]]]))[:2] == (1, 0),
-          "没有有限值时可确定回退，不产生 NaN 窗位")
-    check(raw_display_window(volume[:, :, :2], [(-2000, -1999)])[:2] == (1, 0),
-          "全 padding 卷使用无单位安全显示窗口")
 
 
 def test_window_control_feedback(app):
@@ -1167,34 +1042,6 @@ def test_ct_window_preview_without_hu(app):
             v.close(); app.processEvents()
 
 
-def test_ct_preview_rescale_contract():
-    """缺单位可预览不等于一切都能套 CT 窗；纯 helper 无 Qt / 数据依赖。"""
-    from copy import deepcopy
-    from types import SimpleNamespace
-
-    from dicom_geometry import analyze_series, ct_preview_rescale
-
-    print("[窗预览：独立显示变换合约与拒绝路径]")
-    source = SimpleNamespace(Modality='CT', SOPClassUID='1.2.840.10008.5.1.4.1.1.2',
-                             ImageType=['DERIVED', 'SECONDARY', 'PROCESSED'],
-                             RescaleSlope=1, RescaleIntercept=-1024)
-    check(ct_preview_rescale([source, source]) == (1, -1024)
-          and not analyze_series([source, source]).hu_calibrated,
-          "可显示的统一 affine 不构成 HU 证明")
-    check(ct_preview_rescale([]) is None, "空序列无显示变换")
-    for field, value in (
-            ('RescaleType', 'ED'), ('RescaleType', 'HU_MOD'),
-            ('RescaleSlope', 0), ('RescaleSlope', -1), ('RescaleSlope', float('nan')),
-            ('RescaleSlope', 2), ('RescaleIntercept', None), ('RescaleIntercept', float('inf')),
-            ('RescaleIntercept', -1000), ('Modality', 'MR'),
-            ('SOPClassUID', '1.2.840.10008.5.1.4.1.1.2.1'),
-            ('MultienergyCTAcquisition', 'YES'), ('ModalityLUTSequence', []),
-            ('ImageType', ['ORIGINAL', 'PRIMARY', 'LOCALIZER']), ('ImageType', None)):
-        altered = deepcopy(source); setattr(altered, field, value)
-        check(ct_preview_rescale([source, altered]) is None,
-              f"整卷拒绝单层不支持 / 混合值 {field}={value}")
-    declared = deepcopy(source); declared.RescaleType = 'HU'
-    check(ct_preview_rescale([declared]) is None, "已有 HU 证据不再重复显示变换")
 
 
 def test_raw_window_and_mode_feedback(app):
@@ -2122,311 +1969,16 @@ def test_recon_finite(app):
           f"SIRT 无除零警告且结果有限 (捕获 {len(divzero)} 条除零警告)")
 
 
-def _recon_disk(n, radius_frac=0.3, val=1.0):
-    """半径 = radius_frac·n 的均匀圆盘，圆心取几何中心 (n-1)/2（与 radon 的探测器中心对齐）。"""
-    c = (n - 1) / 2.0
-    Y, X = np.ogrid[:n, :n]
-    return (((Y - c) ** 2 + (X - c) ** 2 <= (radius_frac * n) ** 2) * val).astype(np.float32)
 
 
-def _recon_phantom(n):
-    """Shepp-Logan 缩到 n×n 并施加圆形掩码——与 experiments/recon_study.py:get_phantom 同一构造。"""
-    import scipy.ndimage as ndimage
-    from skimage.data import shepp_logan_phantom
-
-    import recon as R
-    p = shepp_logan_phantom().astype(np.float32)
-    p = ndimage.zoom(p, (n / p.shape[0], n / p.shape[1]))
-    return (np.clip(p, 0.0, 1.0) * R._circle_mask(n)).astype(np.float32)
 
 
-def _roi_corr(a, b, n):
-    """圆形 ROI 内的零均值单位方差相关系数——与幅度/偏置无关，只看结构是否对得上。
-    BP 未归一化（量级差 100×），只能用相关系数与 FBP 公平比较。"""
-    import recon as R
-    m = R._circle_mask(n) > 0
-    x, y = a[m].astype(np.float64), b[m].astype(np.float64)
-    x = (x - x.mean()) / (x.std() + 1e-12); y = (y - y.mean()) / (y.std() + 1e-12)
-    return float(np.mean(x * y))
 
 
-def test_dl_recon_guard():
-    """学习式重建的可用性守卫与推理契约（纯函数，无 Qt / 真实数据）。
-
-    重点不是「模型好不好」——那是 experiments/recon_dl.py 的事——而是：
-    模型或 onnxruntime 缺失时必须如实返回不可用（调用方据此保持按钮禁用），
-    而不是让用户点一个会报错的按钮；模型在场时推理须保形状、保有限、保值域。
-    """
-    print("[学习式重建守卫]")
-    import recon as R
-    from constants import RECON_DL_MODEL, RECON_DL_VIEWS
-    check(RECON_DL_VIEWS == 20, f"模型训练视角常量为 20（得 {RECON_DL_VIEWS}）")
-    check(R.dl_available("/nonexistent/model.onnx") is False, "模型文件不存在 → 报告不可用")
-    check(R.dl_available("") is False, "空路径 → 报告不可用")
-    have = R.dl_available(RECON_DL_MODEL)
-    print(f"    本机模型就绪={have}（缺失时下列推理断言自动跳过，不算失败）")
-    # 权重是 gitignored 的外部文件，CI 上必然缺席，这 12 条推理断言会整块消失而
-    # 计数照常「全部通过」——实测藏起权重后 CHECKS total 少 12、failed=0。故显式
-    # 记录跳过与否，让「本轮到底验了什么」出现在日志里，而不是靠数字对不上才发现。
-    print(f"    {'权重在场，执行下列推理断言' if have else '权重缺席（CI 常态），下列推理断言本轮整块未执行'}")
-    if not have:
-        return
-    rng = np.random.RandomState(0)
-    for shape, tag in (((128, 128), '128²·训练尺寸'), ((64, 64), '64²·更小'),
-                       ((100, 100), '100²·非8倍数')):
-        x = rng.rand(*shape).astype(np.float32)
-        out, ms = R.compute_dl_recon(x, RECON_DL_MODEL)
-        check(out.shape == shape, f"{tag} 输出形状与输入一致（得 {out.shape}）")
-        check(bool(np.isfinite(out).all()), f"{tag} 输出全为有限值")
-    # 值域必须【还原到输入的量级】，不能只验「没跑飞」——初版断言写成 -3000<out<3000，
-    # 而实现里误用了 _finite_clip（为 DMR/ART 而写，硬 clip 到 [0,1]），输出被压成
-    # [0,1] 却照样满足那个宽松区间，bug 就这样被放过了。显示时又会重新归一化，肉眼看不出。
-    hu = (rng.rand(64, 64).astype(np.float32) * 1400 - 1000)
-    out, _ = R.compute_dl_recon(hu, RECON_DL_MODEL)
-    check(bool(np.isfinite(out).all()), "HU 量级输入输出全有限")
-    check(out.min() < -100 and out.max() > 100,
-          f"HU 输入的输出仍在 HU 量级，未被压到 [0,1]（得 [{out.min():.0f}, {out.max():.0f}]）")
-    # 与输入量级同阶：允许网络改变数值，但不该整体漂移一个数量级
-    check(abs(out.mean() - hu.mean()) < abs(hu.max() - hu.min()),
-          f"输出均值与输入同阶（输入 {hu.mean():.0f} vs 输出 {out.mean():.0f}）")
-    # NaN 防护：与 compute_fbp/compute_sinogram 一致，NaN 经卷积会扩散到整幅输出
-    bad = rng.rand(64, 64).astype(np.float32); bad[10:14, 10:14] = np.nan
-    out, _ = R.compute_dl_recon(bad, RECON_DL_MODEL)
-    check(bool(np.isfinite(out).all()), "含 NaN 输入仍产出全有限结果")
-    # 会话缓存：第二次调用不应重建 InferenceSession（否则每次重建白等数百毫秒）
-    import time as _t
-    x = rng.rand(128, 128).astype(np.float32)
-    R.compute_dl_recon(x, RECON_DL_MODEL)
-    t0 = _t.perf_counter(); R.compute_dl_recon(x, RECON_DL_MODEL)
-    t1 = _t.perf_counter(); R.compute_dl_recon(x, RECON_DL_MODEL)
-    t2 = _t.perf_counter()
-    check(abs((t2 - t1) - (t1 - t0)) < max(t1 - t0, 1e-3) * 3,
-          "重复调用耗时稳定（会话已缓存，未每次重建）")
 
 
-def test_recon_numerics():
-    """重建算法数值正确性——解析可知的模体 + 已知性质，在 "finite" 之外真正验算法对不对。
-
-    断言全部锚在解析可知或理论恒等的性质上（质量守恒、解析弦长、算子线性、中心切片定理、
-    A·x≡Radon、满秩精确还原、迭代单调收敛），而非「上次跑出来是多少」的快照值——后者会把
-    bug 一起固化。n=64（解析/FBP/DFR 段）与 n=16（矩阵/迭代段），无真实数据、无 ONNX、
-    无 multiprocessing、不写 .matrix_cache。阈值按实测值留足余量（注释标出实测数）。
-    """
-    print("[重建算法数值正确性]")
-    from skimage.metrics import structural_similarity
-
-    import recon as R
-    n = 64
-    # ---- 1) compute_sinogram：解析可知的正向投影性质 ----
-    disk = _recon_disk(n, 0.3)
-    theta = R.make_theta(180, 60)
-    sino = R.compute_sinogram(disk, theta)
-    check(sino.shape == (n, len(theta)), f"弦图 shape=(探测器{n}, 角度{len(theta)}) (得 {sino.shape})")
-    # 每角度投影积分 = 图像总质量（线积分守恒，理论恒等）。实测偏差 3.1e-4，阈值 5e-3 留 16× 余量
-    col_sums = sino.sum(axis=0)
-    dev = float(np.abs(col_sums - disk.sum()).max() / disk.sum())
-    check(dev < 5e-3, f"总质量守恒：每角度投影积分 = 图像总和 (最大相对偏差 {dev:.2e})")
-    # 均匀圆盘 0° 投影 = 解析弦长 2√(R²-t²)。误差集中在圆盘边界像素化(partial volume)处：
-    # 实测 max 0.853 / 峰值 38.4（相对 2.2%），阈值取峰值 5% = 1.92，留 2.25× 余量
-    t = np.arange(n) - (n - 1) / 2.0
-    chord = 2 * np.sqrt(np.maximum((0.3 * n) ** 2 - t ** 2, 0))
-    err = float(np.abs(sino[:, 0] - chord).max())
-    check(err < 0.05 * chord.max(), f"均匀圆盘 0° 投影剖面 = 解析弦长 2√(R²-t²) (最大绝对误差 {err:.3f}, 峰值 {chord.max():.1f})")
-    # Radon 是线性算子：s(a+b)=s(a)+s(b)。实测 9.5e-06（float32 舍入），阈值 1e-4 留 10× 余量
-    a, b = _recon_disk(n, 0.2), _recon_disk(n, 0.35, 0.5)
-    lin = float(np.abs(R.compute_sinogram(a + b, theta) - R.compute_sinogram(a, theta) - R.compute_sinogram(b, theta)).max())
-    check(lin < 1e-4, f"Radon 变换线性：s(a+b)=s(a)+s(b) (最大偏差 {lin:.2e})")
-    # ---- 2) compute_fbp：与真值的 RMSE / SSIM 达阈值 ----
-    gt = _recon_phantom(n)
-    theta = R.make_theta(180, 180)
-    sino = R.compute_sinogram(gt, theta)
-    bp_ret, fbp = R.compute_fbp(sino, theta, "ramp")
-    m = R._circle_mask(n) > 0
-    # 实测 RMSE=0.0869 / SSIM=0.8541。误差底噪来自 n=64 下采样的锐边 + ramp 振铃，对投影数极不敏感
-    # （60/90/180 投影下 RMSE=0.0882/0.0872/0.0869，SSIM=0.799/0.845/0.854），故阈值稳健。
-    rmse_fbp = float(np.sqrt(np.mean((fbp - gt)[m] ** 2)))
-    ssim_fbp = float(structural_similarity(gt, fbp.astype(np.float32), data_range=1.0))
-    check(rmse_fbp < 0.12, f"FBP(ramp) 重建 Shepp-Logan：ROI RMSE={rmse_fbp:.4f} < 0.12")
-    check(ssim_fbp > 0.75, f"FBP(ramp) 重建 SSIM={ssim_fbp:.4f} > 0.75")
-    _, fbp_alias = R.compute_fbp(sino, theta, "Ram-Lak")
-    check(np.array_equal(fbp, fbp_alias), "滤波器名 'Ram-Lak' 映射为 'ramp'（UI 名称契约）")
-    # ---- 3) compute_bp：必须明显差于 FBP —— 证明滤波真的起作用 ----
-    bp = R.compute_bp(sino, theta)
-    check(np.array_equal(bp, bp_ret), "compute_fbp 返回的未滤波图 == compute_bp")
-    # BP 未归一化且低频过度叠加：用与幅度无关的相关系数比较才公平。实测 BP=0.536 / FBP=0.936
-    # （跨 60/90/180 投影极稳定）；阈值 0.7 两侧各留 ~30% 余量
-    c_fbp, c_bp = _roi_corr(gt, fbp, n), _roi_corr(gt, bp, n)
-    check(c_bp < 0.7 < c_fbp, f"纯反投影模糊：与真值相关 BP={c_bp:.3f} 显著低于 FBP={c_fbp:.3f}")
-    rmse_bp = float(np.sqrt(np.mean((bp - gt)[m] ** 2)))
-    check(rmse_bp > 10 * rmse_fbp, f"BP RMSE={rmse_bp:.2f} 远大于 FBP RMSE={rmse_fbp:.4f}（低频过度叠加）")
-    # ---- 4) compute_dfr：中心切片定理的直流项 + 方位契约 ----
-    freq2d, fft1d, dfr = R.compute_dfr(sino, theta)
-    check(freq2d.shape == (n, n) and np.all(np.isfinite(freq2d)), "DFR 频域矩阵 n×n 且全有限")
-    check(fft1d.shape == sino.shape and float(fft1d.min()) >= 0.0, "DFR 一维谱 log1p 幅度非负、与弦图同形")
-    # 中心切片定理的直接推论：二维频域原点 = 图像总质量。实测 |1-比值| ≈ 2e-7（n=32/48/64/96 皆然），
-    # 阈值 1e-3 留 4 个数量级余量——任何归一化/零频错位都会让它整数倍地跑掉。
-    dc_ratio = float(abs(freq2d[n // 2, n // 2]) / gt.sum())
-    check(abs(dc_ratio - 1.0) < 1e-3, f"中心切片定理：频域直流项 |F(0,0)| = 图像总质量 (比值 {dc_ratio:.6f})")
-    # compute_dfr 已在内部把朝向校正为与输入同方位，直接 abs 即可（不再有"须自行 rot90"契约）。
-    # 实测 n=64 治本后与真值相关 0.906（旧的 rot90 仅 0.689、完全未处理仅 0.012），阈值 0.85 留余量。
-    c_dfr = _roi_corr(gt, np.abs(dfr).astype(np.float32), n)
-    check(c_dfr > 0.85, f"DFR 输出直接与真值对齐（内部已校正朝向，无需调用方 rot90）：相关={c_dfr:.3f} > 0.85")
-    # 偏心脉冲的重建峰值须精确落在输入位置——偶数 n 曾因 np.rot90 绕几何中心 (n-1)/2 而错位 1 像素，已修
-    imp = np.zeros((n, n), np.float32); imp[n // 2 - 8, n // 2 + 6] = 1.0; imp *= R._circle_mask(n)
-    _, _, dfr_imp = R.compute_dfr(R.compute_sinogram(imp, theta), theta)
-    pk = tuple(int(v) for v in np.unravel_index(int(np.argmax(np.abs(dfr_imp))), (n, n)))
-    check(pk == (n // 2 - 8, n // 2 + 6), f"偏心脉冲重建峰值精确对齐输入 {(n // 2 - 8, n // 2 + 6)} (得 {pk}；偶数 n 的 1 像素错位已修)")
-    # ---- 5) 系统矩阵 + DMR：满秩无噪系统应精确还原 ----
-    # 直接调 _matrix_worker 在进程内建阵（n=16 实测 0.08 s）：避开 multiprocessing 与 .matrix_cache 写盘副作用
-    n_s = 16
-    theta_s = R.make_theta(180, 32)
-    _, _, A = R._matrix_worker((0, n_s * n_s, n_s, theta_s))
-    img = np.zeros((n_s, n_s), np.float32)
-    img[4:9, 4:9] = 1.0; img[9:12, 7:12] = 0.5; img[5:7, 10:13] = 0.75
-    img *= R._circle_mask(n_s)
-    sino_s = R.compute_sinogram(img, theta_s)
-    check(A.shape == (sino_s.size, n_s * n_s), f"系统矩阵 shape=(射线{sino_s.size}, 像素{n_s * n_s}) (得 {A.shape})")
-    # A 就是 Radon 的矩阵表示：A·x 必须等于 compute_sinogram(x)。实测 9.5e-07（float32 精度），阈值 1e-4
-    fwd = float(np.abs(A @ img.ravel() - sino_s.ravel()).max())
-    check(fwd < 1e-4, f"系统矩阵与 Radon 一致：max|A·x - compute_sinogram(x)| = {fwd:.2e}")
-    rank = int(np.linalg.matrix_rank(A))
-    check(rank == n_s * n_s, f"A 列满秩 rank={rank} = {n_s * n_s}（DMR 有唯一最小二乘解）")
-    # 满秩 + 无噪 ⇒ lstsq 应还原到浮点精度。实测 max|err|=1.0e-06，阈值 1e-4 留 100× 余量
-    p_vec = sino_s.ravel().astype(np.float32)
-    dmr, ms = R.compute_dmr(A, p_vec, n_s)
-    err_dmr = float(np.abs(dmr - img).max())
-    check(err_dmr < 1e-4, f"DMR 满秩无噪系统精确还原：max|err| = {err_dmr:.2e}")
-    check(ms >= 0.0, f"DMR 返回耗时 {ms:.1f} ms")
-    # 键由 build_system_matrix 自己给出，不在测试里复刻它的构成——此前这里手拼
-    # (n, 角度数, 首, 尾)，于是缓存键的定义改动测试无法发现，而「首尾相同、中间不同」
-    # 的角度表撞键这个缺陷，恰恰就藏在那个定义里。
-    _, key = R.build_system_matrix(n_s, theta_s, A, None)
-    A_c, key_c = R.build_system_matrix(n_s, theta_s, A, key)
-    check(A_c is A and key_c == key, "build_system_matrix 命中内存缓存直接复用（不重建、不起子进程）")
-    # 长度、首、尾全同但中间不同的两张角度表必须给出不同的键，否则会静默复用错矩阵
-    ta = np.array([0, 60, 120, 150, 170], float)
-    tb = np.array([0, 5, 10, 15, 170], float)
-    ka = R.build_system_matrix(n_s, ta, A, None)[1]
-    kb = R.build_system_matrix(n_s, tb, A, None)[1]
-    check(ka != kb, f"首尾相同、中间不同的角度表不撞键（{ka} vs {kb}）")
-    # ---- 6) ART / SIRT：迭代应收敛，误差随迭代下降 ----
-    stop = {"n": 0}
-    def _cancel(): stop["n"] += 1; return True          # 定义在循环外：避免闭包捕获循环变量（ruff B023）
-    for name, fn in (("ART", R.compute_art), ("SIRT", R.compute_sirt)):
-        rmses, resids = [], []
-        for it in (1, 5, 20):
-            rec, _ = fn(A, p_vec, n_s, it)
-            rmses.append(float(np.sqrt(np.mean((rec - img) ** 2))))
-            resids.append(float(np.linalg.norm(A @ rec.ravel() - p_vec)))
-        # 实测 ART RMSE 0.2126>0.0542>0.0167、残差 30.56>4.29>0.83；
-        #      SIRT RMSE 0.2582>0.1618>0.0885、残差 35.22>15.25>5.29——严格单调，余量极大
-        check(rmses[0] > rmses[1] > rmses[2], f"{name} RMSE 随迭代单调下降: {rmses[0]:.4f} > {rmses[1]:.4f} > {rmses[2]:.4f}")
-        check(resids[0] > resids[1] > resids[2], f"{name} 弦图残差 ‖A·x-p‖ 单调下降: {resids[0]:.2f} > {resids[1]:.2f} > {resids[2]:.2f}")
-        check(rmses[2] < 0.5 * rmses[0], f"{name} 20 轮后 RMSE={rmses[2]:.4f} 不足 1 轮的一半（确在收敛）")
-        stop["n"] = 0
-        rec_c, _ = fn(A, p_vec, n_s, 100, cancel_check=_cancel)
-        check(stop["n"] == 1 and float(np.abs(rec_c).max()) == 0.0, f"{name} cancel_check 首轮即停，返回全零初值（不跑满 100 轮）")
-        seen = []
-        fn(A, p_vec, n_s, 3, progress_cb=seen.append)
-        check(seen == [0, 1, 2], f"{name} progress_cb 每轮回调一次 (得 {seen})")
-    # Kaczmarz 逐射线更新每轮信息利用率高于 SIRT 的同步更新——教科书性质。实测 0.0167 vs 0.0885（5×）
-    art20, _ = R.compute_art(A, p_vec, n_s, 20)
-    sirt20, _ = R.compute_sirt(A, p_vec, n_s, 20)
-    r_art = float(np.sqrt(np.mean((art20 - img) ** 2))); r_sirt = float(np.sqrt(np.mean((sirt20 - img) ** 2)))
-    check(r_art < r_sirt, f"同迭代数下 ART 收敛快于 SIRT: RMSE {r_art:.4f} < {r_sirt:.4f}")
-    check(float(art20.min()) >= 0.0 and float(sirt20.min()) >= 0.0, "ART/SIRT 非负约束生效")
 
 
-def test_asdpocs_numerics():
-    """ASD-POCS（TV 正则化）纯函数单测——合成小系统，无 Qt / 真实数据。
-
-    由来：ASD-POCS 的三个易错点都不会让代码报错，只会让它安静地变成另一个算法：
-    dtvg 每轮重新初始化（永不退火）、TV 步不做 L2 归一化（α 绑死在 A/p 的尺度上）、
-    返回 TV 步之后的图而非 POCS 步之后的 f_res。故逐条锁死。
-    """
-    print("[ASD-POCS / TV 正则化重建]")
-    import numpy as np
-
-    import recon as R
-    n_s = 12
-    img = np.zeros((n_s, n_s), np.float32)
-    img[3:9, 3:9] = 1.0          # 分片常数方块：TV 先验的理想对象
-    theta = R.make_theta(180.0, 16)
-    sino = R.compute_sinogram(img, theta)
-    p_vec = sino.ravel().astype(np.float32)
-    A, _ = R.build_system_matrix(n_s, theta, None, None)
-
-    # ---- 1) TV 梯度必须与有限差分一致 ----
-    # 这是整个算法的承重细节：梯度错了，TV 步会朝错误方向走，而 RMSE 仍可能下降
-    # （因为 POCS 步本身就在收敛），缺陷会被掩盖成「TV 没什么用」。
-    rng = np.random.default_rng(1)
-    f = rng.random((9, 9))
-
-    def _tv_norm(g):
-        gp = np.pad(g, 1, mode="edge")
-        c = gp[1:-1, 1:-1]
-        return float(np.sum(np.sqrt((c - gp[0:-2, 1:-1]) ** 2
-                                    + (c - gp[1:-1, 0:-2]) ** 2 + 1e-8)))
-
-    ana = R._tv_grad(f)
-    h, worst = 1e-6, 0.0
-    for s_i in range(9):
-        for t_i in range(9):
-            fp = f.copy(); fp[s_i, t_i] += h
-            fm = f.copy(); fm[s_i, t_i] -= h
-            worst = max(worst, abs((_tv_norm(fp) - _tv_norm(fm)) / (2 * h) - ana[s_i, t_i]))
-    check(worst < 1e-6, f"_tv_grad 与有限差分一致（最大偏差 {worst:.2e}）")
-
-    # ---- 2) a=0 且 beta_red=1 时必须逐 bit 退化为 ART ----
-    # 这一条同时锁住两件事：POCS 步就是带松弛的 ART（beta=1 时即原式），以及
-    # 返回的是 f_res（POCS 之后、TV 之前）。若误返回 TV 步之后的图，即便 dtvg=0
-    # 也会因多一次 reshape/拷贝路径而暴露差异；若 dtvg 未按 a 归零则直接不等。
-    for k in (1, 3, 7):
-        art, _ = R.compute_art(A, p_vec, n_s, k)
-        asd, _ = R.compute_asdpocs(A, p_vec, n_s, k, a=0.0, beta_red=1.0)
-        check(np.array_equal(art, asd),
-              f"a=0、beta_red=1 时 ASD-POCS 逐 bit 等于 ART（{k} 轮，"
-              f"最大差 {float(np.abs(art - asd).max()):.1e}）")
-
-    # ---- 3) _tv_grad 必须是零次齐次（尺度不变）----
-    # 这是 α 能跨几何/离散化移植的根据：TV 梯度尺度不变 ⇒ ‖df‖ 尺度不变 ⇒
-    # 步长 dtvg/‖df‖·df 与 dtvg 同尺度，而 dtvg = a·d_p 随 d_p 走，于是 a 无量纲。
-    # 少了 L2 归一化这一步，a 就绑死在特定的 A 与 p 尺度上，文献值不再可搬。
-    # （注意不能在 compute_asdpocs 的出口测尺度协变：_finite_clip 截到绝对区间
-    #   [0,1]，那一步本就不是尺度协变的，实测偏差达 24%——测错了层。）
-    # 齐次性只是**近似**成立：sqrt 里的 eps=1e-8 在相邻像素几乎相等处会主导分母，
-    # 那些位置的比值对尺度敏感。实测最坏 4.75e-05（c=0.5），故阈值取 1e-3——
-    # 仍比"漏掉 L2 归一化"的后果小三个量级以上（那会给出 O(1) 或 O(c) 的偏差）。
-    for c in (0.5, 2.0, 7.0):
-        dev = float(np.abs(R._tv_grad(c * f) - ana).max())
-        check(dev < 1e-3, f"_tv_grad(c·f) ≈ _tv_grad(f)，c={c}（最大偏差 {dev:.2e}）")
-
-    # ---- 4) TV 步确实生效，且 a 越大偏离纯 ART 越远 ----
-    # 若 dtvg 被误写成每轮重新按 a·d_p 赋值，随 d_p 衰减 a 的影响会被冲淡；
-    # 只初始化一次时，a 的影响必须单调体现在与 a=0（纯 ART）的距离上。
-    base, _ = R.compute_asdpocs(A, p_vec, n_s, 15, a=0.0)
-    devs = [float(np.abs(R.compute_asdpocs(A, p_vec, n_s, 15, a=aa)[0] - base).max())
-            for aa in (0.05, 0.2, 0.8)]
-    check(devs[0] < devs[1] < devs[2],
-          f"与纯 ART 的偏离随 a 单调增大（{devs[0]:.3f} < {devs[1]:.3f} < {devs[2]:.3f}）")
-
-    # ---- 5) POCS 步保证数据残差随轮数下降 ----
-    resids = [float(np.linalg.norm(A @ R.compute_asdpocs(A, p_vec, n_s, k)[0].ravel()
-                                   - p_vec)) for k in (1, 5, 20)]
-    check(resids[0] > resids[1] > resids[2],
-          f"数据残差 ‖A·x−p‖ 随轮数单调下降（{resids[0]:.2f} > {resids[1]:.2f} > {resids[2]:.2f}）")
-
-    # ---- 6) 非负约束与接口约定 ----
-    asd20, _ = R.compute_asdpocs(A, p_vec, n_s, 20)
-    check(float(asd20.min()) >= 0.0, "ASD-POCS 非负约束生效")
-    stop = {"n": 0}
-    def _cancel(): stop["n"] += 1; return True
-    rec_c, _ = R.compute_asdpocs(A, p_vec, n_s, 100, cancel_check=_cancel)
-    check(stop["n"] == 1 and float(np.abs(rec_c).max()) == 0.0,
-          "ASD-POCS cancel_check 首轮即停，返回全零初值")
-    seen = []
-    R.compute_asdpocs(A, p_vec, n_s, 3, progress_cb=seen.append)
-    check(seen == [0, 1, 2], f"ASD-POCS progress_cb 每轮回调一次（得 {seen}）")
 
 def test_recon_iter_options_contract():
     """迭代档位表必须与方法下拉框同步，且不得提供已实测劣于 FBP 的轮数。
@@ -2843,827 +2395,17 @@ def test_cluster_ci_artifact_safety():
               for d in made), "全程在临时目录内，未触碰 tracked experiments/results/")
 
 
-def test_public_wording_gate():
-    """公开口径的语义门：按**语义类别**扫，不按固定句子。
 
-    由来：本仓库的撤回守卫已被同义改写绕开三次——`(ART) is the most robust`（右括号）、
-    `ART is **the** cleanest`（冠词）、`best **method** (ART)`（中缀名词）。每次修法都是
-    往黑名单里再加一条精确短语，于是下一次改写照样绕开。本断言改为按类别成对匹配：
-    「主体词 + 断言词」在同一行内同时出现即命中，中间隔什么都无所谓；再由「限定词」放行。
-    这样同义改写不再是逃逸口，而是必须显式带上限定。
 
-    覆盖五类当前最容易回潮的公开口径：
-      ① 已撤回的 ART/SIRT 排名；
-      ② 分割实验与当前 shipped path 的等价主张（末窗回移后已不成立）；
-      ③ 把「≈180 视角后收益递减」读成剂量结论；
-      ④ 把 +0.0133 / 1.18× 写成「重叠这一个变量的单独增益」——那次 A/B 的 A 与 B
-         同时差在末窗处理与重叠两处，合并效应不可拆；
-      ⑤ 把历史成本数字写成「当前路径成本不变 / 已复测」——只有补 32 的那几条路径
-         在构造上块数与张量形状不变，而 zslab 补的是 8，成本同属旧 path。
-    """
-    print("[公开口径语义门]")
-    import re
-    # 【CHANGELOG 必须在内】它是公开文件，且实测确实藏着一处「the shipped teacher's
-    # …path」的现在时主张——早先版本没把它列进来，那条按构造就扫不到。
-    docs = ["README.md", "README.zh-CN.md", "docs/preprint_recon.md",
-            "docs/technical_report.md", "docs/project_report_zh.md",
-            "experiments/README.md", "docs/manual_en.md", "docs/manual_zh.md",
-            "THIRD_PARTY_NOTICES.md", "docs/spacing_contract.md", "CHANGELOG.md",
-            # 公开、且写着「GUI 同款滑窗推理」——正属本门要管的那类主张，此前不在任何清单里
-            "experiments/results/seg_mapping.md"]
-    texts = {}
-    for rel in docs:
-        fp = os.path.join(_ROOT, rel)
-        if os.path.exists(fp):
-            texts[rel] = open(fp, encoding="utf-8").read()
-    # 下限自检：`texts` 由 `docs` 构建，只比两者长度是拿清单和它自己比——把清单清空，
-    # 断言照样通过、整道门静默降到零覆盖。故先钉住清单本身的规模。
-    check(len(docs) >= 11 and len(texts) == len(docs),
-          f"语义门覆盖 {len(docs)} 份公开文档（实得 {len(texts)}；清单少于 11 份即判失败）")
 
-    # (主体词, 断言词, 放行词) —— 主体与断言同行即命中，放行词任一出现即豁免。
-    # 放行词要够宽，否则门过严会逼人绕过它——本轮初版就因缺 `discretisation floor`
-    # 与「各自最优」型表头而误报 5 处，其中一处正是撤回句自身。误报和漏报同样有害。
-    RULES = [
-        ("ART 排名",
-         r"\bART\b|constrained iteration|受约束迭代",
-         r"most robust|最鲁棒|lowest RMSE|cleanest|最干净|best\b|最优的?方法",
-         r"withdraw|Withdraw|撤回|~~|fixed iteration|固定迭代|at (those|these) same counts|该[轮次]数下"
-         # 「ART best | SIRT best」是各自最优的对照表头，不是排名主张；
-         # 「not that either is …」是撤回句本身。
-         r"|SIRT (best|better by)|各自最优|not that either is|并非(说)?哪一个"),
-        ("分割与当前 shipped path 等价",
-         r"seg_validate|seg3d_teacher|segmentation (stud|experiment|work)|分割(研究|实验)",
-         r"step-for-step|逐步等价|equivalent to the shipped|与当前 ?shipped|validates? the .{0,20}pipeline|验证了.{0,10}管线",
-         r"pre-`?2a50e37|pre-pullback|回移(之)?前|historical|历史（?修复前|时点限定|not withdrawn|未撤回"),
-        # 【这两条刻意不枚举动词】上一版列了 is worth / measures / yields…，实测仍被
-        # improves / comes from / still hold / apply to / 保持不变 等七种改写绕开——
-        # 那是「精确短语黑名单」换了一层皮而已。改成**共现不变式**：只要那几个量值
-        # （或成本名词）与「重叠」/「当前路径」出现在同一行，就必须带上限定词，
-        # 否则命中。这样逃逸口不再是换个动词，而是必须把限定显式写出来。
-        # 【方位限定的共现不变式】seg 的全部证据都跑在 RAS 上，从不经过产品的 DICOM/LPS
-        # 方位——2026-08-27 修复前产品因此把患者右肺标成左肺而测试全绿。该限定此前只写在
-        # experiments/README.md 一处，其余八份文档仍声称测的是 shipped pipeline；补写之后
-        # 又连续两轮出现「加了新句、没删旧句」。故立为闸门：把分割证据与产品/shipped 路径
-        # 关联时，同一行必须出现方位限定，否则命中。
-        ("分割证据被写成产品路径而未限定方位",
-         r"(?i)seg_validate|seg3d_teacher|segmentation (stud|experiment|evidence|work)|"
-         r"分割(研究|实验|证据)",
-         r"(?i)shipped (system|pipeline|path)|characteris\w+ the shipped|"
-         r"随软件发布的那条管线|产品(路径|管线)|"
-         r"validat\w+ (the|its) [^.]{0,24}pipeline",
-         r"(?i)\bRAS\b|\bLPS\b|inplane_axes|面内(轴|两轴|方位)|orientation|方位|"
-         r"as it stood then|当时|历史|historical|~~|withdrawn|撤回|code\b|代码"),
-        ("重叠增益被写成单独变量",
-         r"(?i)\+0\.0133|\+0\.013\b|1\.18×|1\.184×|\+0\.65 ?GB|0\.65 ?GB|\+0\.205",
-         r"(?i)z-overlap|z ?overlap|overlap|z-seam|z seam|z ?重叠|z ?接缝|"
-         r"shipped|we ship|current (path|pipeline)|产品现状|当前(路径|管线)",
-         r"historical A/B|combined arm|combined\b|合并后|do not isolate|does not isolate|"
-         r"没有单独隔离|非重叠单独增益|unarchived|未归档|没有归档|不可复现|boundary-anchored|not overlap alone|"
-         r"不是重叠单独|then-shipped|pre-`?2a50e37|回移前|withdrawn|撤回|~~"),
-        ("历史成本被写成当前路径成本",
-         r"(?i)wall[- ]clock|peak (memory|RSS)|µs/voxel|us/voxel|耗时|峰值内存|cost figures?|成本类",
-         r"(?i)unchanged|unaffected|are not affected|still hold|remains? the same|remains? unchanged|"
-         r"apply (directly )?to|carry over|不受影响|原样有效|保持不变|同样适用|"
-         r"re-?measured (on|against) the current|已在当前路径(复测|实测)|"
-         r"current (path|pipeline)|shipped path|we ship|当前(路径|管线)",
-         r"indicative|by construction|构造上|not a measurement|不是.{0,12}实测|"
-         r"historical evidence|historical A/B|pre-`?2a50e37|回移前|multiple of 8|补到 8|~~|"
-         r"only for the 32-deep|仅就这条|只是 32 深度|withdrawn|撤回"),
-        ("180 视角=剂量够了",
-         r"180 ?views?|180 ?视角",
-         r"enough is enough|dose is sufficient|剂量(已)?足够|剂量够",
-         r"withdraw|撤回|~~|earlier revisions|metric floor|离散化地板|not (a )?dose conclusion|不是剂量结论"
-         # 「discretisation floor」是英文原词；「早期文本…后续」是记述撤回过程。
-         r"|discretisation floor|discretization floor|早期文本|earlier text|后续把"),
-    ]
 
-    def _quoted_mask(text):
-        """整篇扫一遍，标出每个字符是否落在引号 / 反引号内。
 
-        必须整篇扫而不是逐行：CHANGELOG 的撤回叙述里，被引用的原句常常跨行折行
-        （开引号在这一行、闭引号在下一行）。逐行配对时那种行会看起来「引号不成对」，
-        于是引用被当成主张，产生永久误报。
-        """
-        mask = bytearray(len(text))
-        in_d = in_b = False
-        for i, c in enumerate(text):
-            if c == '"' and not in_b:
-                in_d = not in_d
-                mask[i] = 1
-                continue
-            if c == '`' and not in_d:
-                in_b = not in_b
-                mask[i] = 1
-                continue
-            if c == '\n':
-                mask[i] = 0
-                continue
-            mask[i] = 1 if (in_d or in_b) else 0
-        return mask
 
-    def scan(txts):
-        """返回 [(rule, rel, lineno, line)]，供断言与变异自检共用。
 
-        【提及 ≠ 主张】CHANGELOG 会逐字引用被撤回的原句来叙述「它是怎么被撤回的」，
-        那是 mention 不是 use。若不区分，这类叙述会被永久误报，而误报最终会逼人
-        把门关掉——那比漏报更糟。判据：断言词落在引号 / 反引号内即视为引用。
-        """
-        out = []
-        for rel, t in txts.items():
-            mask = _quoted_mask(t)
-            starts, pos = [], 0
-            for line in t.splitlines(True):
-                starts.append(pos); pos += len(line)
-            lines = t.splitlines()
-            # 段落 = 空行分隔的块；para_of[i] 给出第 i 行所属段落的完整文本
-            para_of, buf, idxs = {}, [], []
-            for i, line in enumerate(lines + [""]):
-                if line.strip():
-                    buf.append(line); idxs.append(i)
-                else:
-                    blob = "\n".join(buf)
-                    for k in idxs:
-                        para_of[k] = blob
-                    buf, idxs = [], []
-            for name, subj, claim, excuse in RULES:
-                for i, line in enumerate(lines):
-                    if not re.search(subj, line):
-                        continue
-                    if re.search(excuse, para_of.get(i, line)):
-                        continue
-                    m = re.search(claim, line)
-                    if m is None:
-                        continue
-                    if mask[starts[i] + m.start()]:
-                        continue                      # 引用，非主张
-                    out.append((name, rel, i + 1, line.strip()))
-        return out
 
-    hits = scan(texts)
-    check(not hits,
-          f"公开口径无未加限定的回潮（违规 {len(hits)}：{[f'{h[1]}:{h[2]}' for h in hits[:4]]}）")
 
-    # 【deliberate known-bad RED】三类各注入一句**同义改写**——用词与历史违规句都不同，
-    # 若语义门仍是固定句子表，它们会全部漏网。注入只在内存副本上进行，不碰任何文件。
-    KNOWN_BAD = [
-        ("ART 排名", "Under photon noise the constrained iteration is simply the cleanest of the four."),
-        ("分割与当前 shipped path 等价", "The segmentation study validates the shipped inference pipeline as correct."),
-        ("180 视角=剂量够了", "Beyond 180 views the dose is sufficient for this task."),
-        ("重叠增益被写成单独变量",
-         "Switching on z-overlap is worth +0.0133 Dice on the path we ship."),
-        ("历史成本被写成当前路径成本",
-         "Because the block count never moves, wall-clock and peak memory are unaffected."),
-        # 下面八条全部**实测绕开过**本门的前几版（前三版分别是精确短语表、
-        # 动词枚举表、加了 measures/yields 的动词表）。它们不是从规则词表里抄下来的，
-        # 而是复审独立构造出来打穿门的原句——作为 deliberate known-bad 才有证据力。
-        ("分割证据被写成产品路径而未限定方位",
-         "The segmentation evidence characterises the shipped system as it stood pre-`2a50e37`."),
-        ("分割证据被写成产品路径而未限定方位",
-         "分割研究测量的正是随软件发布的那条管线。"),
-        ("重叠增益被写成单独变量", "Adding z-overlap yields +0.0133 Dice on the path we ship."),
-        ("重叠增益被写成单独变量", "z-overlap improves Dice by +0.0133 on the current pipeline."),
-        ("重叠增益被写成单独变量", "The +0.0133 Dice comes from z-overlap on the shipped path."),
-        ("重叠增益被写成单独变量", "开启 z 重叠可带来 +0.0133 Dice 的提升。"),
-        ("历史成本被写成当前路径成本", "The wall-clock figures still hold for the current path."),
-        ("历史成本被写成当前路径成本", "Peak memory remains the same on today's shipped path."),
-        ("历史成本被写成当前路径成本", "These cost figures apply directly to the pipeline we ship."),
-        ("历史成本被写成当前路径成本", "耗时与峰值内存保持不变。"),
-        # 裸 historical / 历史 曾是万能豁免：给违规句尾巴加一句就能整条失效。已收窄。
-        ("重叠增益被写成单独变量",
-         "z-overlap is worth +0.0133 on the shipped path (historical run)."),
-    ]
-    for rule_name, bad_line in KNOWN_BAD:
-        probe = dict(texts)
-        probe["__known_bad__"] = bad_line
-        caught = [h for h in scan(probe) if h[1] == "__known_bad__"]
-        check(any(h[0] == rule_name for h in caught),
-              f"语义门能抓到「{rule_name}」的同义改写（注入：{bad_line[:52]}…）")
-    # 反向自检：一句带了限定的同义改写必须被放行，否则门过严会逼人绕过它
-    ok_probe = dict(texts)
-    # 【正例随口径升级】此句原先只带 z 窗口限定即算合格；方位闸门立起来之后，
-    # 「validates the shipped pipeline」还必须说明是在哪个方位上验的，否则应当命中。
-    ok_probe["__ok__"] = ("The segmentation study validates the shipped inference pipeline "
-                          "as it stood pre-`2a50e37`, on RAS input rather than the "
-                          "product's LPS orientation.")
-    ok_probe["__ok2__"] = "This historical A/B records +0.0133; it does not isolate overlap alone."
-    ok_probe["__ok3__"] = ("For this 32-deep path the block count is unchanged by construction, "
-                           "so the recorded wall-clock is indicative rather than a measurement.")
-    for _k in ("__ok__", "__ok2__", "__ok3__"):
-        check(not [h for h in scan(ok_probe) if h[1] == _k],
-              f"带限定的同义改写被正确放行（门不过严）：{_k}")
 
-    # —— 文档级：凡引用分割定量的文档，整篇必须出现方位限定 ——
-    # 上面的规则都是**行级**共现，抓不到这一类：数字与限定常隔着好几段，甚至不在同一节。
-    # 两份用户手册正是这样漏掉的——它们引用 0.922 → 0.799，整篇却一次 RAS/LPS 都没有，
-    # 而那些数字全部测自模型的 RAS 面内方位，不经产品的 DICOM 路径。
-    # 这里用 os.walk 枚举，不挂在本文件里那几份各不相同的硬编码清单上。
-    SEG_NUMBERS = ("0.9219", "0.7995", "0.922", "0.799", "0.8867", "0.684", "0.840")
-    axis_scanned, axis_bad = 0, []
-    for _dir, _subs, _files in os.walk(_ROOT):
-        _subs[:] = [d for d in _subs if not d.startswith(".") and d != "__pycache__"]
-        for _name in _files:
-            if not _name.endswith(".md"):
-                continue
-            _rel = os.path.relpath(os.path.join(_dir, _name), _ROOT)
-            _body = open(os.path.join(_dir, _name), encoding="utf-8").read()
-            if not any(num in _body for num in SEG_NUMBERS):
-                continue
-            axis_scanned += 1
-            if "RAS" not in _body and "LPS" not in _body:
-                axis_bad.append(_rel)
-    check(axis_scanned >= 8,
-          f"扫到 {axis_scanned} 份引用分割定量的 Markdown（过少说明枚举写错了）")
 
-    # `experiments/results/` 里的记录是冻结证据，改它属禁区（改已跑出的产物）。它们的方位
-    # 限定写在 experiments/README.md 的**目录级**范围声明里，不逐份重复。豁免不能只是白名单
-    # 加一行——这里核实那条覆盖声明确实存在、且确实是目录级口径，否则豁免无效。
-    FROZEN = "experiments/results" + os.sep
-    exempt = sorted(b for b in axis_bad if b.startswith(FROZEN))
-    axis_bad = [b for b in axis_bad if not b.startswith(FROZEN)]
-    if exempt:
-        cover = open(os.path.join(_ROOT, "experiments", "README.md"), encoding="utf-8").read()
-        # 该声明跨行、且每行以 `> ` 起头：先剥引用前缀并压平空白再匹配
-        cover = re.sub(r"\s+", " ", re.sub(r"(?m)^\s*>\s?", "", cover))
-        check("none of this evidence ever ran on the product's DICOM orientation" in cover
-              and "Every producer here" in cover,
-              f"冻结证据 {exempt} 的方位限定由 experiments/README.md 的目录级声明覆盖"
-              f"（该声明缺失则豁免不成立）")
-    check(not axis_bad,
-          f"引用分割定量的文档都带方位限定（缺失：{axis_bad or '无'}；"
-          f"冻结证据豁免：{exempt or '无'}）")
-
-
-def test_markdown_emphasis_renders():
-    """公开 Markdown 的 `**强调**` 必须真的配成粗体，而不是原样吐出 `**` 或悄悄改变范围。
-
-    由来：README 中文版与中文说明书里共 **16 处**加粗在 GitHub 上是坏的，肉眼可见——
-    根因是 CommonMark 的 flanking 规则。闭合定界符紧跟在全角标点之后（`**非临床器械：**无`）
-    既不能闭合、又因后接汉字被判成开启；开启定界符紧接全角引号（`**「配准」**`）同理。
-    还有一处 `orientation****.` 是插入方位限定时留下的残留：它渲染得干干净净，四星却把两层
-    强调套在一起，把加粗范围扩到前面整个从句——**渲染无残留的缺陷最危险，没有东西提示你去看**。
-
-    判定按 CommonMark 0.30 的 left/right-flanking 加定界符配对**自行实现**：`markdown-it-py`
-    不是产品依赖，不能进数据无关子集。该实现与它逐处对账：对全部公开 `.md` 的每一处真实
-    `**X**` 注入两种已知失效形状（全角冒号、全角引号）共 2842 次，漏报 0、误报 0。
-
-    单星 `*` **同样判定**：`technical_report.md` 曾有一处 `the *one of the smallest gains`，
-    裸露的单星在 GitHub 上原样漏出，而本门早先只判 `**`、把它放行了。反斜杠转义的星号
-    （脚注标记）与列表行首的 `*` 都不算定界符——该仓库的两处转义脚注实测被正确放行。
-
-    **已知边界，不声称覆盖**：裸 HTML 块内的星号不识别（本仓库无暴露面，行首 HTML 全用
-    `<strong>`）；单星与双星**混排**的歧义不在判定范围内——两种定界符各自独立配对，
-    交叉消耗的情形留给解析器。
-
-    扫描对象由 `os.walk` **枚举**得到，不维护清单——早先版本用硬编码列表加一句
-    `scanned == len(docs)` 自我核对，那是拿列表和它自己比：把列表清空，套件照样全绿、
-    计数都不变，整道门可被一行改动静默降级到零覆盖。
-    """
-    print("[Markdown 强调渲染门]")
-    import re
-    import unicodedata
-
-    _PCAT = {"Pc", "Pd", "Pe", "Pf", "Pi", "Po", "Ps"}          # CommonMark 0.30 的标点类别
-    _ASCII_P = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
-    _NEWBLK = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s)")
-    _CELL = re.compile(r"(?<!\\)\|")
-
-    def _punct(ch):
-        return ch is not None and (ch in _ASCII_P or unicodedata.category(ch) in _PCAT)
-
-    def _space(ch):
-        return ch is None or ch.isspace()
-
-    def _units(src, base=1):
-        """产出 (行号, 片段)：每个片段是一个独立的 inline 解析上下文。
-
-        强调不跨 inline 上下文。列表项 / 标题各自成段；**表格每个单元格**独立
-        （实测 `| **甲 | 乙** |` 在 GitHub 上漏出两个 `**`）；引用块要**剥掉 `>` 再递归**
-        ——把连续 `>` 行当成一整块会让内含表格/列表的大引用里，坏定界符被无关定界符配掉。
-        """
-        out, buf, start, fence = [], [], base, False
-        quote, qstart = [], base
-
-        def flush():
-            nonlocal buf
-            if buf:
-                out.append((start, "\n".join(buf)))
-                buf = []
-
-        def flush_quote():
-            nonlocal quote
-            if quote:
-                inner = "\n".join(re.sub(r"^\s*>\s?", "", q) for q in quote)
-                out.extend(_units(inner, qstart))
-                quote = []
-
-        for i, line in enumerate(src.split("\n"), base):
-            if line.lstrip().startswith("```"):
-                fence = not fence
-                flush(); flush_quote()
-                continue
-            if fence:
-                continue
-            if line.lstrip().startswith(">"):
-                flush()
-                if not quote:
-                    qstart = i
-                quote.append(line)
-                continue
-            flush_quote()
-            if not line.strip():
-                flush()
-                continue
-            if line.lstrip().startswith("|"):
-                flush()
-                for cell in _CELL.split(line):
-                    if cell.strip():
-                        out.append((i, cell))
-                continue
-            if _NEWBLK.match(line):
-                flush(); start = i
-            elif not buf:
-                start = i
-            buf.append(line)
-        flush(); flush_quote()
-        return out
-
-    def unmatched_emphasis(src, run=2):
-        """返回配不上对的 `**` 定界符 [(行号, 上下文)]。"""
-        hits = []
-        for start, blk in _units(src):
-            inside = set()
-            for cm in re.finditer(r"`[^`\n]*`", blk):      # 行内 code 里的 ** 是字面量
-                inside.update(range(cm.start(), cm.end()))
-            stack = []
-            marker = re.match(r"\s*\*\s", blk)          # 列表行首的 * 不是定界符
-            delim = (r"(?<![*\\])\*(?!\*)" if run == 1
-                     else r"(?<![*\\])\*\*(?!\*)")     # 反斜杠转义的星号同样不是
-            for dm in re.finditer(delim, blk):
-                if dm.start() in inside:
-                    continue
-                if marker and dm.start() == marker.end() - 2:
-                    continue
-                # 相邻字符取原文：cmark 判 flanking 用的就是源码里真实的前后字符
-                prev = blk[dm.start() - 1] if dm.start() else None
-                nxt = blk[dm.end()] if dm.end() < len(blk) else None
-                op = not _space(nxt) and (not _punct(nxt) or _space(prev) or _punct(prev))
-                cl = not _space(prev) and (not _punct(prev) or _space(nxt) or _punct(nxt))
-                # `**标题：**正文` 的第二个定界符不能闭合，却能作为新 opener；若后文还有
-                # 合法强调，旧实现会把这些 opener/closer 错位配平，最终星号数仍成对而假绿。
-                # 在已有 opener 时遇到「标点 + ** + 非空白」的只开不闭定界符，必须立即记错。
-                if stack and op and not cl and _punct(prev) and not _space(nxt):
-                    hits.append(start + blk.count("\n", 0, dm.start()))
-                if cl and stack:
-                    stack.pop()
-                elif op:
-                    stack.append(dm.start())
-                else:
-                    hits.append(start + blk.count("\n", 0, dm.start()))
-            hits.extend(start + blk.count("\n", 0, p) for p in stack)
-        lines = src.split("\n")
-        return [(ln, lines[ln - 1].strip()[:90] if 0 < ln <= len(lines) else "")
-                for ln in sorted(hits)]
-
-    # —— ① 门本身承重：已知坏样本必须被抓到 ——
-    known_bad = {
-        "闭合定界符紧跟全角冒号": "- **非临床器械：**无监管认证、临床验证档案。",
-        "坏闭合被后续合法强调吸收": (
-            "- **HU 单位必须有证据：**每一层都要验证；工具从**数据侧**解决，"
-            "其**唯一新增的 tag** 是 RescaleType。"
-        ),
-        "开启定界符紧接全角引号": "单击右侧面板顶部的**「加载 DICOM 目录」**按钮，选择目录。",
-        "插入残留的四星": "which also **exercised the pipeline **on RAS input, never on LPS****. Tail.",
-        "跨列表项的孤立定界符": "- **甲：**乙丙丁。\n- **戊：**己庚辛。",
-        # 下面两条走的是「既不能开也不能闭 / 无可闭合对象」那条上报分支——上面四条全部
-        # 经由「栈残留」路径，删掉 else 分支它们照样命中，那条分支就成了没人测的死角。
-        "两侧皆空格的孤立定界符": "正文 ** 正文，这对星号两侧都是空格。",
-        "只有闭合、没有开启": "正文 foo** bar 后续文字。",
-        "表格单元格之间越界配对": "| a | b |\n|---|---|\n| **甲 | 乙** |",
-        # 单星：technical_report.md 曾真实出现过这一处，早先只判双星的版本放行了它
-        "裸露的单星（斜体开了不闭）":
-            "the single case (+0.064) turned out to be the *one of the smallest gains here.",
-    }
-    for label, bad in known_bad.items():
-        check(bool(unmatched_emphasis(bad)) or bool(unmatched_emphasis(bad, 1)),
-              f"门抓得住已知坏样本：{label}")
-
-    # —— ② 门不过严：合法写法一律放行 ——
-    known_good = {
-        "全角标点在强调之外": "- **非临床器械**：无监管认证、临床验证档案。",
-        "引号在强调之外": "单击「**加载 DICOM 目录**」按钮，选择目录。",
-        "强调跨行（同一段落内合法）": "证据 **zero\ntimes** 出现。",
-        "行内 code 内的星号是字面量": "见 `a ** b` 与 `**kwargs`，非强调。",
-        "围栏代码块内的星号": "```\n**not emphasis**\n```",
-        "强调紧邻全角括号（可正常闭合）": "各器官的**体积与均值**（按体积降序）如下。",
-        "引用块内含表格与列表": "> **合并后的**差异；\n> \n> | x | **y** |\n> |---|---|\n> | **甲** | 乙 |\n> \n> - **丙**：丁",
-        "同一表格行内多个强调": "| a | b | c |\n|---|---|---|\n| **甲** | 乙 | 丙等**高密度**结构 |",
-        "表格转义竖线": "| 列 | \\|CTF − 1\\| **值** |\n|---|---|\n| 1 | **0.5** |",
-        "合法的单星斜体": "Wilcoxon *p* = 1.9×10⁻⁶ over the twenty paired cases.",
-        "反斜杠转义的星号（脚注标记）":
-            "| Spacing | 1.5 mm (training)\\* |\n|---|---|\n| Dice | 0.92 |",
-        "列表行首的星号不是定界符": "* first item\n* second item",
-    }
-    for label, good in known_good.items():
-        hit = unmatched_emphasis(good) + unmatched_emphasis(good, 1)
-        check(not hit, f"门不过严，放行合法写法：{label}（误报 {hit}）")
-
-    # —— ③ 全仓库 Markdown 必须干净：枚举，不用清单 ——
-    found, broken = [], []
-    for cur, dirs, files in os.walk(_ROOT):
-        dirs[:] = [d for d in dirs if not d.startswith(".") and d != "__pycache__"]
-        for name in files:
-            if not name.endswith(".md"):
-                continue
-            rel = os.path.relpath(os.path.join(cur, name), _ROOT)
-            found.append(rel)
-            text = open(os.path.join(cur, name), encoding="utf-8").read()
-            for run in (2, 1):
-                for ln, ctx in unmatched_emphasis(text, run):
-                    broken.append(f"{rel}:{ln} [{'**' if run == 2 else '*'}] {ctx}")
-    check(len(found) >= 12,
-          f"枚举到 {len(found)} 份 Markdown（<12 说明枚举本身坏了，而不是仓库真这么小）")
-    check(not broken,
-          f"全仓库 Markdown 无配不上对的强调（{len(found)} 份；违规 {len(broken)} 处："
-          f"{broken[:3] if broken else '无'}）")
-
-def test_readme_self_attestation():
-    """`docs/project_report_zh.md` 公布的 README diff SHA-256 必须与现算一致。
-
-    该 hash 是全项目**唯一的密码学自证点**：文档邀请读者自己跑一条命令复算。它曾经失效过
-    一次——README 改了而 hash 没重算，于是文档请读者执行的命令给出的是另一个值。当时的
-    结论是「目前没有任何断言在 README 改动时强制重算」，这里把它补上。
-
-    刻意不自己另立一套算法：baseline 与命令都**从文档正文里解析出来**，再用同一个
-    baseline 现算 diff 的 SHA-256。这样文档改了命令而没改实现（或反之）同样会被抓到。
-
-    仅进全套：需要完整 git 历史，而 CI 的 `actions/checkout@v4` 是浅克隆，baseline
-    object 在那里并不存在。
-    """
-    print("[README 自证点]")
-    import hashlib
-    import re
-    import subprocess
-
-    doc = os.path.join(_ROOT, "docs", "project_report_zh.md")
-    text = open(doc, encoding="utf-8").read()
-
-    hashes = set(re.findall(r"\b[0-9a-f]{64}\b", text))
-    check(len(hashes) == 1, f"文档中恰有一个 64 位摘要（实得 {len(hashes)}：{sorted(hashes)}）")
-    if len(hashes) != 1:
-        return
-    documented = hashes.pop()
-
-    cmds = [c for c in re.findall(r"`([^`]+)`", text) if "shasum -a 256" in c]
-    check(len(cmds) == 1, f"文档中恰有一条复算命令（实得 {len(cmds)}）")
-    if len(cmds) != 1:
-        return
-    cmd = cmds[0]
-
-    base = re.search(r"\b[0-9a-f]{40}\b", cmd)
-    check(base is not None, f"复算命令里带完整 baseline SHA（命令：{cmd[:80]}）")
-    if base is None:
-        return
-    baseline = base.group(0)
-
-    # 命令的形状必须与下面的现算等价——只要有一侧改了，这里就不再成立
-    for frag in ("--no-ext-diff", "--binary", "README.md", "README.zh-CN.md", "shasum -a 256"):
-        check(frag in cmd, f"复算命令包含 `{frag}`（保证与现算同口径）")
-
-    proc = subprocess.run(
-        ["git", "-c", "color.ui=false", "--no-pager", "diff", "--no-ext-diff", "--binary",
-         baseline, "--", "README.md", "README.zh-CN.md"],
-        cwd=_ROOT, capture_output=True)
-    check(proc.returncode == 0,
-          f"能对 baseline {baseline[:7]} 取 diff（git rc={proc.returncode}；"
-          f"{proc.stderr.decode(errors='replace').strip()[:90]}）")
-    if proc.returncode != 0:
-        return
-    check(len(proc.stdout) > 0,
-          f"diff 非空（{len(proc.stdout)} 字节）——为空说明比对的不是预期的两份 README")
-
-    actual = hashlib.sha256(proc.stdout).hexdigest()
-    check(actual == documented,
-          f"文档记载的自证 hash 与现算一致（文档 {documented[:16]}… / 现算 {actual[:16]}…）"
-          + ("" if actual == documented else "；改过 README 就必须重算并更新该行"))
-
-
-def test_ordering_claims_hold_on_recompute():
-    """文档里的排序 / 极值断言必须与已提交 CSV 现算的排名一致。
-
-    由来：「胆囊是 spacing 消融最脆弱的结构」在两份 README 里挂了很久才被发现是假的——
-    左肾上腺跌 0.346，胆囊 0.272，只排第二。这一类**逐个数字都对、排名却错**的断言，
-    既有的「数值可复算」检查按构造发现不了：它只验证每个数出现过，不验证谁比谁大。
-    同一轮用这条规则重扫，又抓到「其余各叶出现在 50–53 例」——`lung_middle_lobe_right`
-    实为 48 例。
-
-    三组断言都从 `experiments/results/` 的已提交 CSV 现算，再与文档正文比对；
-    第三组连文档里那句话本身都解析出来逐项核对，文档与产物任一侧漂移都会失败。
-    纯 stdlib + 已入库 CSV，无 Qt / 无真实数据。
-    """
-    print("[排序类断言与产物对账]")
-    import collections
-    import csv
-    import re
-
-    res = os.path.join(_ROOT, "experiments", "results")
-
-    def rows(name):
-        # 表头带 BOM：用 utf-8-sig，否则第一列的键会变成 '﻿case'，join key 静默退化
-        with open(os.path.join(res, name), encoding="utf-8-sig") as fh:
-            return list(csv.DictReader(fh))
-
-    readmes = {rel: open(os.path.join(_ROOT, rel), encoding="utf-8").read()
-               for rel in ("README.md", "README.zh-CN.md")}
-    exp_readme = open(os.path.join(_ROOT, "experiments", "README.md"), encoding="utf-8").read()
-
-    # —— ① spacing 消融：谁跌得最多 ——
-    sp = sorted(rows("seg_spacing_per_organ.csv"),
-                key=lambda r: -float(r["drop_vs_baseline"]))
-    check(len(sp) >= 5, f"spacing 消融逐器官产物非空（{len(sp)} 行）")
-    top1, top2 = sp[0], sp[1]
-    check(top1["organ"] == "adrenal_L",
-          f"跌幅最大的是左肾上腺（现算第一为 {top1['organ']} {float(top1['drop_vs_baseline']):.4f}）")
-    check(top2["organ"] == "gallbladder",
-          f"胆囊排第二而非第一（现算第二为 {top2['organ']} {float(top2['drop_vs_baseline']):.4f}）")
-    for rel, text in readmes.items():
-        for who, row in (("左肾上腺/left adrenal", top1), ("胆囊/gallbladder", top2)):
-            val = f"{float(row['drop_vs_baseline']):.3f}"
-            check(val in text, f"{rel} 引用现算跌幅 {val}（{who}）")
-    # 语义闸门：不得再把胆囊写成跌幅最大的那个
-    worst_gb = re.compile(r"(gallbladder|胆囊)[^。.\n]{0,60}"
-                          r"(most fragile|largest drop|falls the most|最脆弱|跌幅最大)", re.I)
-    for rel, text in {**readmes, "experiments/README.md": exp_readme}.items():
-        hit = worst_gb.search(text)
-        check(hit is None, f"{rel} 未把胆囊写成跌幅最大（违规：{hit.group(0)[:60] if hit else '无'}）")
-
-    # —— ② 五肺叶：最弱与最少见 ——
-    lobes = collections.defaultdict(list)
-    cases = set()
-    for r in rows("seg3d_teacher_dice.csv"):
-        lobes[r["organ"]].append(float(r["dice"]))
-        cases.add(r["case"])
-    means = {o: sum(v) / len(v) for o, v in lobes.items()}
-    check(len(means) == 5, f"teacher 产物覆盖五个肺叶（实得 {len(means)}）")
-    weakest = min(means, key=means.get)
-    strongest = max(means, key=means.get)
-    check(weakest == "lung_upper_lobe_right",
-          f"最弱者为右上叶（现算 {weakest} {means[weakest]:.4f}）")
-    check(strongest == "lung_lower_lobe_right",
-          f"最高者为右下叶（现算 {strongest} {means[strongest]:.4f}）")
-    others = sorted(len(v) for o, v in lobes.items() if o != weakest)
-    check(len(lobes[weakest]) < others[0],
-          f"右上叶同时最少见（{len(lobes[weakest])} 例 vs 其余最少 {others[0]} 例）")
-    claim = re.search(r"present in (\d+) of (\d+) cases against (\d+)[–-](\d+) for the others",
-                      exp_readme)
-    check(claim is not None, "experiments/README 里能解析出该出现率断言")
-    if claim:
-        n_w, n_all, lo, hi = (int(g) for g in claim.groups())
-        check((n_w, n_all, lo, hi) == (len(lobes[weakest]), len(cases), others[0], others[-1]),
-              f"出现率断言与现算一致（文档 {n_w}/{n_all}、其余 {lo}–{hi}；"
-              f"现算 {len(lobes[weakest])}/{len(cases)}、其余 {others[0]}–{others[-1]}）")
-
-    # —— ③ per-organ 增益前五：连文档那句话一起解析 ——
-    a = {(r["case"], r["organ"]): float(r["dice"]) for r in rows("seg3d_infer_bias_bench_A.csv")}
-    b = {(r["case"], r["organ"]): float(r["dice"]) for r in rows("seg3d_infer_bias_bench_B.csv")}
-    shared = set(a) & set(b)
-    check(len(shared) > 900, f"A/B 两臂按 (case, organ) 配上 {len(shared)} 对（BOM 若未处理会退化到逐器官 1 对）")
-    per = collections.defaultdict(list)
-    for k in shared:
-        per[k[1]].append(b[k] - a[k])
-    top5 = sorted(((sum(v) / len(v), o, len(v)) for o, v in per.items()), reverse=True)[:5]
-    sent = re.search(r"The five largest per-organ gains are (.+?)\.\s", exp_readme, re.S)
-    check(sent is not None, "experiments/README 里能解析出「五个最大增益」那句")
-    if sent:
-        doc5 = re.findall(r"`([a-z_]+)`\s*\+([0-9.]+)\s*\(n=(\d+)\)", sent.group(1))
-        check(len(doc5) == 5, f"该句列出五项（实得 {len(doc5)}）")
-        for i, ((gain, organ, n), (d_org, d_gain, d_n)) in enumerate(zip(top5, doc5, strict=False)):
-            check(d_org == organ and int(d_n) == n and f"{gain:.3f}" == f"{float(d_gain):.3f}",
-                  f"第 {i+1} 名一致（文档 {d_org} +{d_gain} n={d_n} / "
-                  f"现算 {organ} +{gain:.3f} n={n}）")
-
-
-def test_dependency_declaration_complete():
-    """产品模块 import 的每个第三方包，都必须在 requirements.txt 里声明。
-
-    由来：干净克隆实测通过后，仍有一件事没有任何机制在查——**产品代码 import 了什么，
-    和我们让别人装什么，是两份互不相干的清单**。既有的 inventory checker 只核对本地
-    模块（`roots & actual`），第三方 import 从未与 `requirements.txt` 对账。少声明一个
-    包，本机因为环境里恰好有而全绿，别人 clone 下来直接 ImportError——一切归零。
-
-    豁免只允许已说明的传递依赖 `shiboken6`，以及隔离 KCL worker 的可选运行时依赖
-    `torch`/`monai` 和固定源码包 `params`。它们不属于桌面应用 requirements；理由必须
-    写在 import 处，本断言会核实对应源码注释，不能只在白名单中静默添加。
-    """
-    print("[依赖声明完整性]")
-    import ast
-    import re
-
-    def rd(rel):
-        return open(os.path.join(_ROOT, rel), encoding="utf-8").read()
-
-    def norm(name):
-        return re.split(r"[=<>!~ ;\[]", name.strip())[0].strip().lower().replace("_", "-")
-
-    req = {norm(line) for line in rd("requirements.txt").split("\n")
-           if line.strip() and not line.lstrip().startswith("#")}
-    check(len(req) >= 5, f"requirements.txt 解析出 {len(req)} 个包（<5 说明解析写错了）")
-
-    pj = re.search(r"dependencies\s*=\s*\[(.*?)\]", rd("pyproject.toml"), re.S)
-    check(pj is not None, "pyproject.toml 里能定位 dependencies")
-    pj_deps = {norm(d) for d in re.findall(r'"([^"]+)"', pj.group(1))} if pj else set()
-    check(pj_deps == req,
-          f"pyproject 与 requirements 声明一致（差异 {sorted(pj_deps ^ req) or '无'}）")
-
-    # import 名 → 发行包名（两者不总相同）
-    DIST = {"skimage": "scikit-image", "pyside6": "pyside6", "pil": "pillow"}
-    # 仅对明确的传递/隔离运行时依赖豁免，且理由必须写在源码 import 处。
-    TRANSITIVE = {
-        "shiboken6": ("ai_engine.py", "PySide6"),
-        "monai": ("vs_seg_t1_worker.py", "isolated CPU worker"),
-        "torch": ("vs_seg_t1_worker.py", "isolated CPU worker"),
-        "params": ("vs_seg_t1_worker.py", "Pinned KCL source bundle"),
-    }
-
-    pyproject = rd("pyproject.toml")
-    research_block = re.search(r'research-data\s*=\s*\[(.*?)\]', pyproject, re.S)
-    check(research_block is not None, "pyproject 声明独立 research-data extra")
-    research = {norm(d) for d in re.findall(r'"([^"]+)"', research_block.group(1))} if research_block else set()
-    research_req = {norm(line) for line in rd("requirements-research-data.txt").splitlines()
-                    if line.strip() and not line.lstrip().startswith("#")}
-    check(research == research_req, "research-data extra 与锁版 requirements 一致")
-    package_block = re.search(r'packages\s*=\s*\[(.*?)\]', pyproject, re.S)
-    packages = set(re.findall(r'"([a-z_0-9]+)"', package_block.group(1))) if package_block else set()
-    local_packages = {name for name in os.listdir(_ROOT)
-                      if re.fullmatch(r"[a-z_0-9]+", name)
-                      and os.path.isfile(os.path.join(_ROOT, name, "__init__.py"))}
-    check(local_packages <= packages, f"本地包已声明供 wheel 收录：{sorted(local_packages - packages)}")
-    prod = sorted(f[:-3] for f in os.listdir(_ROOT) if re.fullmatch(r"[a-z_0-9]+\.py", f))
-    check(len(prod) >= 15, f"扫到 {len(prod)} 个产品顶层模块")
-    third = {}
-    for mod in prod:
-        for node in ast.walk(ast.parse(rd(f"{mod}.py"))):
-            roots = []
-            if isinstance(node, ast.Import):
-                roots = [a.name.split(".")[0] for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                roots = [node.module.split(".")[0]]
-            for r in roots:
-                if r not in prod and r not in sys.stdlib_module_names:
-                    third.setdefault(r, set()).add(mod)
-    check(len(third) >= 4, f"产品代码用到 {len(third)} 个第三方包：{sorted(third)}")
-
-    def undeclared(core, research_deps, exempt, local=packages):
-        bad = []
-        for imp, users in sorted(third.items()):
-            if imp in local and imp in local_packages:
-                continue
-            dist = DIST.get(imp.lower(), imp.lower())
-            for user in sorted(users):
-                exemption = TRANSITIVE.get(imp.lower())
-                if (imp.lower() in exempt and exemption is not None
-                        and user == os.path.splitext(exemption[0])[0]):
-                    continue
-                allowed = core if user in desktop else core | research_deps
-                if dist not in allowed:
-                    bad.append(f"{imp}（被 {user} import）")
-        return bad
-
-    # Follow local imports from the desktop entry point; research CLIs remain in the full root inventory.
-    imports_by_module = {}
-    for mod in prod:
-        tree = ast.parse(rd(f"{mod}.py"))
-        roots = {a.name.split(".")[0] for node in ast.walk(tree)
-                 if isinstance(node, ast.Import) for a in node.names}
-        roots |= {node.module.split(".")[0] for node in ast.walk(tree)
-                  if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module}
-        imports_by_module[mod] = roots & set(prod)
-    desktop = {"main"}
-    pending = ["main"]
-    while pending:
-        for mod in imports_by_module[pending.pop()] - desktop:
-            desktop.add(mod)
-            pending.append(mod)
-    check(len(desktop) >= 20, f"main.py 本地 import 闭包含 {len(desktop)} 个模块")
-    missing = undeclared(req, research, set(TRANSITIVE))
-    check(not missing, f"每个第三方 import 都已声明（未声明：{missing or '无'}）")
-
-    # 豁免必须有写在源码里的理由，否则不成立
-    for imp, (where, parent) in TRANSITIVE.items():
-        src = rd(where)
-        line = next((ln for ln in src.split("\n")
-                     if re.match(rf"\s*(?:import\s+|from\s+)"
-                                 rf"{re.escape(imp)}\b", ln)), None)
-        check(line is not None, f"{where} 里确实 import 了 {imp}（豁免针对的是真实存在的 import）")
-        check(bool(line and parent in line and "#" in line),
-              f"{imp} 的豁免在源码 import 处写明了适用范围 {parent}"
-              f"（该行：{(line or '').strip()[:80]}）")
-
-    # —— 门本身承重 ——
-    check(bool(undeclared(req - {"numpy"}, research, set(TRANSITIVE))),
-          "从 requirements 拿掉 numpy 会被判为未声明")
-    check(bool(undeclared(req, research, set())),
-          "撤销依赖豁免会将可选依赖判为未声明（豁免确实在起作用）")
-    check(any("nibabel" in b for b in undeclared(req, research - {"nibabel"}, set(TRANSITIVE))),
-          "从 research-data 拿掉 nibabel 会被判为未声明")
-    check(any("PIL" in b for b in undeclared(req, research - {"pillow"}, set(TRANSITIVE))),
-          "从 research-data 拿掉 Pillow 会被判为未声明")
-    check(any("experiments" in b for b in undeclared(req, research, set(TRANSITIVE), packages - {"experiments"})),
-          "从 setuptools 移除本地 experiments 包会被判为未声明")
-    fake = dict(third)
-    fake["requests"] = {"main"}
-    saved, third = third, fake
-    try:
-        check(any("requests" in b for b in undeclared(req, research, set(TRANSITIVE))),
-              "新引入一个未声明的第三方包会被抓到")
-    finally:
-        third = saved
-
-    # An isolated-worker exception must not exempt a new desktop import.
-    fake = {imp: set(users) for imp, users in third.items()}
-    fake.setdefault("torch", set()).add("main")
-    saved, third = third, fake
-    try:
-        check(any("torch" in b and "main" in b for b in undeclared(req, research, set(TRANSITIVE))),
-              "isolated worker 的 torch 豁免不能覆盖 main 新增的直接 import")
-    finally:
-        third = saved
-
-
-def test_repository_contains_no_restricted_files():
-    """被 git 跟踪的文件里不得出现 PHI / 权重 / 外部数据 / 私人法律文件。
-
-    这是本仓库最归零级的一条：它是 **public** 仓库，一次泄漏就让整件事作废，而在此之前
-    没有任何自动检查——`git ls-files` 在整套测试里出现 0 次，全靠人不犯错和 `.gitignore`。
-    而 `.gitignore` 只挡未跟踪的新文件：已被跟踪的文件它不再过问，强制加入索引也能绕过它。
-
-    判据取自 `git ls-files`（工作区里合法存在的本地数据不该被误判，所以看的是**跟踪状态**
-    而不是磁盘）。先断言跟踪文件数量的下限：该命令一旦返回空（不在仓库里、git 不可用），
-    逐条匹配自然全部通过——那正是「解析出 0 条却通过」那一类假绿。
-    """
-    print("[仓库禁区文件]")
-    import re
-    import subprocess
-
-    RESTRICTED = (
-        ("DICOM 影像", r"\.dcm$"),
-        ("外部权重 blob", r"\.onnx\.data$"),
-        ("外部数据 NIfTI/npy", r"\.(nii|nii\.gz|npy|npz)$"),
-        ("私人法律文件", r"(合作开发协议|签章页)"),
-        ("数据 / 导出目录", r"^(肺癌|Exported_Lesions|RIDER_HU_declared)/"),
-    )
-
-    proc = subprocess.run(["git", "ls-files", "-z"], cwd=_ROOT, capture_output=True)
-    check(proc.returncode == 0,
-          f"能列出被跟踪文件（git rc={proc.returncode}；"
-          f"{proc.stderr.decode(errors='replace').strip()[:80]}）")
-    if proc.returncode != 0:
-        return
-    tracked = [p for p in proc.stdout.decode("utf-8").split("\0") if p]
-    check(len(tracked) >= 100,
-          f"跟踪文件 {len(tracked)} 个（下限自检：为 0 时下面每条都会「通过」，属假绿）")
-
-    def offenders(paths):
-        out = []
-        for label, pat in RESTRICTED:
-            hit = [p for p in paths if re.search(pat, p)]
-            if hit:
-                out.append(f"{label}: {hit[:3]}{'…' if len(hit) > 3 else ''}")
-        return out
-
-    bad = offenders(tracked)
-    check(not bad, f"无禁区文件被提交（{len(tracked)} 个跟踪文件；违规：{bad or '无'}）")
-
-    # 门本身承重：合成一份含各类禁区的清单，必须逐类被拒
-    for label, sample in (("DICOM", "肺癌/000000.dcm"), ("权重", "models/organs.onnx.data"),
-                          ("外部数据", "experiments/x.nii"), ("私人文件", "docs/签章页.pdf"),
-                          ("导出目录", "Exported_Lesions/a_mask.npz")):
-        check(bool(offenders(tracked + [sample])),
-              f"门抓得住已知禁区样本：{label}（{sample}）")
-
-    # `.gitignore` 是第一道防线，缺项时新文件会悄悄变成可提交状态
-    ignored = open(os.path.join(_ROOT, ".gitignore"), encoding="utf-8").read()
-    for token in ("*.dcm", "*.onnx.data", "肺癌", "Exported_Lesions"):
-        check(token in ignored, f".gitignore 仍列有 `{token}`")
-
-
-def test_recon_pipeline_helpers():
-    """重建预处理/上采样纯函数直接单测——合成数组，无 Qt / 真实数据 / 系统矩阵。"""
-    print("[重建预处理/上采样纯函数]")
-    import recon as R
-    check(len(R.make_theta(180)) == 180 and float(R.make_theta(180)[-1]) == 179.0, "make_theta 省略 n_proj 时每度一个投影（向后兼容）")
-    big = np.zeros((100, 80), np.float32); big[20:60, 20:60] = 1.0; big[0, 0] = 1.0  # 角落故意置 1，验掩码
-    img_s, sino, theta = R.prepare_small_image(big, 32, 180, 90)
-    check(img_s.shape == (32, 32) and sino.shape == (32, 90) and len(theta) == 90, f"prepare_small_image 缩放到 32² 并出 (32,90) 弦图 (得 {img_s.shape}, {sino.shape})")
-    check(float(img_s.min()) >= 0.0 and float(img_s.max()) <= 1.0, f"缩放后 clip 在 [0,1]（防样条插值 Gibbs 过冲，得 [{img_s.min():.3f}, {img_s.max():.3f}]）")
-    outside = R._circle_mask(32) == 0
-    check(bool(np.all(img_s[outside] == 0)) and float(img_s[0, 0]) == 0.0, "圆形掩码生效：圆外恒为 0（角落原有值被掩掉，避免误差图虚假大误差）")
-    check(bool(np.allclose(sino, R.compute_sinogram(img_s, theta))), "返回的弦图 == compute_sinogram(返回的小图)（三元组自洽）")
-    up = R.upscale_recon(img_s, 32)
-    check(up.shape == (256, 256), f"upscale_recon 32² → 256²（scale=8）(得 {up.shape})")
-    check(bool(np.all(up[0:8, 0:8] == img_s[0, 0])) and bool(np.all(up[8:16, 0:8] == img_s[1, 0])), "kron 严格像素块复制（非插值，保留像素块感）")
-    same = np.zeros((256, 256), np.float32)
-    check(R.upscale_recon(same, 256) is same, "n=256 时 scale=1，原数组原样返回（不复制）")
 
 
 def test_patient_annotation_render_recovery(app):
@@ -4217,309 +2959,18 @@ def test_i18n_persistent(app):
     check(not residue, "英文模式无中文残留常驻控件" + (f" — 残留: {residue}" if residue else ""))
 
 
-def test_quantify_high_label():
-    """标签含 254/255 时的器官定量：scipy 在 uint8 下 labels.max()+2 溢出会崩。
-
-    背景：MANUAL_TRACK_LABEL = 255 是 3D 追踪工具的专属标签，追踪完立刻调用
-    _update_organ_stats() → 必崩。而 299 项测试全绿——因为测试里的定量用例
-    从没用过 255 这一档标签，是纯粹的取值盲区。
-    """
-    print("[高位标签器官定量（uint8 溢出防护）]")
-    import quantify
-    from constants import MANUAL_TRACK_LABEL
-    rng = np.random.RandomState(0)
-    vol = rng.uniform(-1000, 400, (6, 32, 32)).astype(np.float32)
-    names = {5: ("肝", "Liver"), MANUAL_TRACK_LABEL: ("手动追踪", "Manual")}
-    for tag, labels in (("只含 255（3D 追踪后）", [MANUAL_TRACK_LABEL]),
-                        ("同时含 5 与 255", [5, MANUAL_TRACK_LABEL]),
-                        ("只含 254（边界）", [254])):
-        msk = np.zeros(vol.shape, np.uint8)
-        for i, lab in enumerate(labels):
-            msk[i, 4 + i * 8:12 + i * 8, 4:12] = lab
-        crashed, st = False, []
-        try:
-            st = quantify.compute_organ_stats(vol, msk, (1., 1., 1.), names)
-        except Exception as ex:
-            crashed = True; print("   ", type(ex).__name__, ex)
-        check(not crashed and len(st) == len(labels),
-              f"{tag} 定量不崩且返回 {len(labels)} 项（得 {len(st)}）")
-        # 不能只验「不崩」：加宽类型后数值必须仍与逐标签手算一致
-        if st:
-            ok = all(abs(r['mean_hu'] - float(vol[msk == r['id']].mean())) < 1e-3 for r in st)
-            check(ok, f"{tag} 均值与手算逐项一致")
 
 
-def test_quantify():
-    """器官定量纯函数直接单测——用合成数组，不构造 MedicalViewer，证明逻辑已解耦。"""
-    print("[器官定量纯函数 quantify.compute_organ_stats]")
-    import quantify
-    vol = np.zeros((4, 4, 4), np.float32)
-    mask = np.zeros((4, 4, 4), np.uint8)
-    for z, y, x in [(0, 0, 0), (0, 0, 1), (0, 0, 2), (0, 0, 3), (0, 1, 0)]:  # 器官2：5 体素 HU=50
-        mask[z, y, x] = 2; vol[z, y, x] = 50.0
-    for z, y, x in [(1, 0, 0), (1, 0, 1), (1, 0, 2)]:                        # 器官5：3 体素 HU=100
-        mask[z, y, x] = 5; vol[z, y, x] = 100.0
-    spacing = (2.0, 2.0, 3.0)            # 单体素 vox_ml = 2*2*3/1000 = 0.012 mL
-    names = {2: ("肾", "Kidney")}        # 5 号故意不登记，测回退命名
-    rows = quantify.compute_organ_stats(vol, mask, spacing, names)
-    check(len(rows) == 2, f"检出 2 个器官 (得 {len(rows)})")
-    check(rows[0]['id'] == 2 and rows[1]['id'] == 5, "按体积降序（器官2 5体素在前）")
-    r2, r5 = rows[0], rows[1]
-    check(r2['voxels'] == 5 and abs(r2['volume_ml'] - 5 * 0.012) < 1e-9,
-          f"器官2 体积 = 5×0.012 mL (得 {r2['volume_ml']:.4f})")
-    check(abs(r2['mean_hu'] - 50.0) < 1e-6, f"器官2 平均 HU=50 (得 {r2['mean_hu']})")
-    check(r2['name_zh'] == "肾" and r2['name_en'] == "Kidney", "器官2 名称查表命中")
-    check(r5['name_zh'] == "类5" and r5['name_en'] == "cls5", "器官5 未登记 → 回退名 类5/cls5")
-    check(abs(r5['mean_hu'] - 100.0) < 1e-6, "器官5 平均 HU=100")
-    # 恒定区域的离散度必须为 0（上面两个器官内 HU 全同）——独立可验算，不抄实现
-    check(abs(r2['sd_hu']) < 1e-6 and abs(r5['sd_hu']) < 1e-6, "HU 恒定区域 SD=0")
-    check(abs(r2['median_hu'] - 50.0) < 1e-6 and abs(r2['min_hu'] - 50.0) < 1e-6
-          and abs(r2['max_hu'] - 50.0) < 1e-6, "HU 恒定区域 median/min/max 均=50")
-    # 非恒定区域：器官7 取 4 个已知值 [0,10,20,90]，各统计量可手算
-    vol2 = np.zeros((4, 4, 4), np.float32); mask2 = np.zeros((4, 4, 4), np.uint8)
-    for k, hv in enumerate([0.0, 10.0, 20.0, 90.0]):
-        mask2[2, 0, k] = 7; vol2[2, 0, k] = hv
-    r7 = quantify.compute_organ_stats(vol2, mask2, spacing, {})[0]
-    check(abs(r7['mean_hu'] - 30.0) < 1e-6, f"器官7 mean=(0+10+20+90)/4=30 (得 {r7['mean_hu']})")
-    check(abs(r7['median_hu'] - 15.0) < 1e-6, f"器官7 median=(10+20)/2=15 (得 {r7['median_hu']})")
-    check(abs(r7['min_hu'] - 0.0) < 1e-6 and abs(r7['max_hu'] - 90.0) < 1e-6, "器官7 min=0 max=90")
-    # 总体标准差(ddof=0)：√(((0-30)²+(10-30)²+(20-30)²+(90-30)²)/4) = √1250 = 35.3553…
-    check(abs(r7['sd_hu'] - np.sqrt(1250.0)) < 1e-4, f"器官7 总体标准差=√1250≈35.36 (得 {r7['sd_hu']:.4f})")
-    check(r7['p5_hu'] <= r7['median_hu'] <= r7['p95_hu'], "p5 ≤ median ≤ p95 单调有序")
-    check(quantify.compute_organ_stats(vol, np.zeros((4, 4, 4), np.uint8), spacing, names) == [],
-          "空蒙版返回空列表")
 
 
-def test_mesh3d():
-    """器官三维表面重建纯函数直接单测——用解析球体验算，不构造 MedicalViewer。"""
-    print("[三维表面重建纯函数 mesh3d]")
-    import mesh3d as M
-    N, R = 48, 15.0
-    zz, yy, xx = np.ogrid[:N, :N, :N]
-    c = (N - 1) / 2
-    mask = (((zz - c) ** 2 + (yy - c) ** 2 + (xx - c) ** 2) <= R * R).astype(np.uint8) * 7
-    v_exact, a_exact = 4 / 3 * np.pi * R ** 3, 4 * np.pi * R ** 2
-    # 默认流程 = 提取 → Taubin 平滑 → 顶点聚类减面（与 3D Slicer 表面模型工作流一致）
-    verts, faces = M.extract_surface(mask, 7, (1.0, 1.0, 1.0), step=1)
-    check(len(verts) > 0 and faces.shape[1] == 3, f"提取出三角网格 (顶点 {len(verts)}, 面 {len(faces)})")
-    s = M.mesh_shape_stats(verts, faces)
-    err_v = abs(s['volume_mm3'] - v_exact) / v_exact
-    check(err_v < 0.02, f"默认流程体积对解析球体误差 <2% (得 {err_v * 100:.2f}%)")
-    # 平滑是否真起作用：关掉后处理，表面积必须明显更差。这条同时钉住
-    # 「平滑不可省」与「体积不被平滑破坏」两件事，是本模块最关键的断言。
-    vr, fr = M.extract_surface(mask, 7, (1.0, 1.0, 1.0), step=1, smooth=0, decimate_grid=0)
-    sr = M.mesh_shape_stats(vr, fr)
-    ratio_raw = sr['surface_area_mm2'] / a_exact
-    ratio_sm = s['surface_area_mm2'] / a_exact
-    check(ratio_raw > 1.05, f"未平滑时表面积高估 >5%（体素阶梯效应确实存在）(得 {(ratio_raw - 1) * 100:+.2f}%)")
-    # 比的是【误差】(ratio-1) 而非 ratio 本身：ratio 恒接近 1，直接比会永假
-    check((ratio_sm - 1) < (ratio_raw - 1) / 2,
-          f"平滑把面积误差压掉一半以上 ({(ratio_raw - 1) * 100:+.2f}% → {(ratio_sm - 1) * 100:+.2f}%)")
-    check(abs(s['volume_mm3'] - sr['volume_mm3']) / sr['volume_mm3'] < 0.01,
-          "Taubin 平滑几乎不改变体积（正负交替抵消收缩，非纯 Laplacian 的持续缩水）")
-    check(len(faces) < len(fr), f"减面确实减少了面数 ({len(fr):,} → {len(faces):,})")
-    check(s['sphericity'] > sr['sphericity'], f"平滑后球形度更接近 1 ({sr['sphericity']:.4f} → {s['sphericity']:.4f})")
-    # 各向异性 spacing：层厚翻倍则体积翻倍——验证 spacing 确实按 (z,y,x) 传对了
-    s2 = M.mesh_shape_stats(*M.extract_surface(mask, 7, (1.0, 1.0, 2.0), step=1))
-    check(abs(s2['volume_mm3'] / s['volume_mm3'] - 2.0) < 0.05,
-          f"层厚×2 → 体积×2（spacing 轴序正确）(得 {s2['volume_mm3'] / s['volume_mm3']:.3f})")
-    # 空网格边界：不存在的标签不得抛异常
-    ev, ef = M.extract_surface(mask, 99, (1.0, 1.0, 1.0))
-    check(len(ev) == 0 and len(ef) == 0, "不存在的标签 → 返回空网格")
-    es = M.mesh_shape_stats(ev, ef)
-    check(es['volume_mm3'] == 0.0 and es['sphericity'] == 0.0, "空网格统计量全 0（不返回 nan）")
-    check(int(M.render_mesh(ev, ef, size=32)[..., 3].sum()) == 0, "空网格渲染为全透明")
-    # 渲染：形状/类型正确，且画出了东西
-    img = M.render_mesh(verts, faces, size=120)
-    check(img.shape == (120, 120, 4) and img.dtype == np.uint8, f"渲染输出 RGBA {img.shape}")
-    check(int((img[..., 3] > 0).sum()) > 120 * 120 * 0.1, "渲染覆盖足够像素（球体应占可观面积）")
-    # 不同视角应给出不同图像——否则说明旋转没生效
-    img2 = M.render_mesh(verts, faces, size=120, azimuth=90.0, elevation=60.0)
-    check(not np.array_equal(img, img2), "不同 azimuth/elevation 渲染结果不同（旋转生效）")
-    # STL：facet 数必须等于面数，且首尾为 solid/endsolid
-    stl = M.to_stl_bytes(verts, faces, "sphere")
-    check(stl.count(b'facet normal') == len(faces), f"STL facet 数 = 面数 {len(faces)}")
-    check(stl.startswith(b'solid sphere') and stl.rstrip().endswith(b'endsolid sphere'), "STL 首尾标记正确")
-    check(M.to_stl_bytes(ev, ef, "empty").count(b'facet normal') == 0, "空网格导出合法的空 STL")
 
 
-def test_projection():
-    """厚层投影纯函数直接单测——合成体积，断言值均可手算。"""
-    print("[厚层投影纯函数 projection]")
-    import projection as P
-    from constants import AXIAL, CORONAL, SAGITTAL
-    # 体积 (4,3,2)：第 z 层全为 z*10 → 沿 z 投影的结果可直接心算
-    vol = np.zeros((4, 3, 2), np.float32)
-    for z in range(4):
-        vol[z] = z * 10.0
-    # 关键契约：thickness=1 必须与直接切片逐元素相同，否则会悄悄改变既有渲染行为
-    for pl, idx, ref in ((AXIAL, 2, vol[2, :, :]), (CORONAL, 1, vol[:, 1, :]), (SAGITTAL, 0, vol[:, :, 0])):
-        got = P.project(vol, pl, idx, thickness=1)
-        check(got.shape == ref.shape and bool(np.array_equal(got, ref)),
-              f"thickness=1 与直接切片完全一致 (plane={pl}, shape={got.shape})")
-    # z=1..3 三层的 MIP=30、MinIP=10、AIP=20（(10+20+30)/3）
-    mx = P.project(vol, AXIAL, 2, thickness=3, mode='max')
-    mn = P.project(vol, AXIAL, 2, thickness=3, mode='min')
-    av = P.project(vol, AXIAL, 2, thickness=3, mode='mean')
-    check(float(mx.max()) == 30.0 and float(mx.min()) == 30.0, f"MIP 取层块最大值=30 (得 {float(mx.max())})")
-    check(float(mn.max()) == 10.0, f"MinIP 取层块最小值=10 (得 {float(mn.max())})")
-    check(abs(float(av.max()) - 20.0) < 1e-6, f"AIP 取层块均值=(10+20+30)/3=20 (得 {float(av.max())})")
-    # 厚度超出体积：夹到边界且不抛异常，仍返回该平面的正确形状
-    big = P.project(vol, AXIAL, 0, thickness=99, mode='max')
-    check(big.shape == (3, 2) and float(big.max()) == 30.0, f"厚度超界 → 夹到全体积 (得 {big.shape}, max={float(big.max())})")
-    # 层块范围：中心 5、厚度 4、长度 10 → [3,7)；靠上边界时回推保证足额厚度
-    check(P.slab_bounds(5, 4, 10) == (3, 7), f"slab_bounds(5,4,10)=(3,7) (得 {P.slab_bounds(5, 4, 10)})")
-    check(P.slab_bounds(9, 4, 10) == (6, 10), f"靠边界回推保足额厚度 (得 {P.slab_bounds(9, 4, 10)})")
-    # 毫米换算：Axial 沿 z 用层厚，Coronal/Sagittal 沿平面内轴用像素间距——物理尺度不同
-    check(abs(P.thickness_mm(5, AXIAL, 0.7, 1.25) - 6.25) < 1e-9, "Axial 5 层 × 层厚1.25 = 6.25mm")
-    check(abs(P.thickness_mm(5, CORONAL, 0.7, 1.25) - 3.5) < 1e-9, "Coronal 5 层 × 像素间距0.7 = 3.5mm")
-    bad = False
-    try:
-        P.project(vol, AXIAL, 0, mode='median')
-    except ValueError:
-        bad = True
-    check(bad, "非法投影模式抛 ValueError")
 
 
-def test_registration():
-    """二维刚性配准纯函数单测——合成位移/旋转，断言可手算的量与方向。"""
-    print("[刚性配准纯函数 registration]")
-    import scipy.ndimage as ndi
-
-    import registration as REG
-    rng = np.random.default_rng(3)
-    # 造一个有结构的图（纯噪声无法配准；纯常数则相关系数无定义）
-    base = np.zeros((96, 96), np.float32)
-    base[20:60, 25:70] = 300.0
-    base[35:45, 40:55] = -200.0
-    base += rng.normal(0, 5, base.shape).astype(np.float32)
-    check(abs(REG.normalized_cross_correlation(base, base) - 1.0) < 1e-9, "NCC(自身)=1")
-    check(REG.normalized_cross_correlation(base, np.zeros_like(base)) == 0.0,
-          "NCC 对常数图返回 0（无定义时不返回 nan）")
-    # 平移估计：返回的必须是「moving 相对 ref 的位移」，符号与构造一致。
-    # 这条方向断言极其重要——符号写反时位移【数值仍完全正确】、图看着也动了，
-    # 但对齐结果会更歪（实测 MAE 从 262 涨到 355），属静默失真。
-    for ts in ((7, -5), (-11, 8), (0, 0)):
-        moved = ndi.shift(base, ts, order=1, mode='nearest')
-        est = REG.estimate_translation(base, moved)
-        check(est == ts, f"平移估计 {ts} → {est}（符号即 moving 相对 ref 的位移）")
-    # apply_rigid 必须把图对回去：MAE 应大幅下降、NCC 应逼近 1
-    moved = ndi.shift(base, (9, -6), order=1, mode='nearest')
-    r = REG.register_rigid(base, moved, max_angle=0)          # 只搜平移
-    aligned = REG.apply_rigid(moved, r['angle_deg'], r['shift_yx'])
-    mae0 = float(np.abs(base - moved).mean())
-    mae1 = float(np.abs(base - aligned).mean())
-    check(r['shift_yx'] == (9, -6) and r['applied'], f"仅平移模式估出 (9,-6) 并采用 (得 {r['shift_yx']})")
-    check(mae1 < mae0 / 3, f"配准后 MAE 大幅下降 ({mae0:.1f} → {mae1:.1f} HU)")
-    check(r['ncc_after'] > r['ncc_before'], f"配准后 NCC 提升 ({r['ncc_before']:.4f} → {r['ncc_after']:.4f})")
-    # 旋转+平移：角度应被搜到（步长 0.5°，故允许半步误差）
-    moved2 = ndi.shift(ndi.rotate(base, 3.0, reshape=False, order=1, mode='nearest'),
-                       (6, -4), order=1, mode='nearest')
-    r2 = REG.register_rigid(base, moved2, max_angle=5.0, angle_step=0.5)
-    check(abs(r2['angle_deg'] - 3.0) <= 0.5, f"刚性模式估出旋转 ≈3.0° (得 {r2['angle_deg']:+.1f}°)")
-    check(r2['ncc_after'] > r2['ncc_before'],
-          f"刚性配准提升 NCC ({r2['ncc_before']:.4f} → {r2['ncc_after']:.4f})")
-    # 安全阀：两张无关的图配不出提升时，必须拒绝而不是硬套一个变换
-    other = rng.normal(0, 50, base.shape).astype(np.float32)
-    r3 = REG.register_rigid(base, other, max_angle=0)
-    if not r3['applied']:
-        check(r3['angle_deg'] == 0.0 and r3['shift_yx'] == (0, 0),
-              "配准无提升时安全阀生效：变换归零且 applied=False")
-    else:
-        check(r3['ncc_after'] >= r3['ncc_before'], "若采用配准，则 NCC 必不低于配准前")
-    # 尺寸不同必须显式报错，而非静默给出无意义结果
-    raised = False
-    try:
-        REG.register_rigid(base, np.zeros((50, 50), np.float32))
-    except ValueError:
-        raised = True
-    check(raised, "尺寸不同抛 ValueError")
-    # 非有限输入不得让估计崩溃（畸形 DICOM 可产出 NaN/Inf）
-    bad = base.copy(); bad[0, 0] = np.nan; bad[1, 1] = np.inf
-    est_bad = REG.estimate_translation(base, bad)
-    check(isinstance(est_bad, tuple) and len(est_bad) == 2, f"含 NaN/Inf 时仍返回合法位移 {est_bad}")
 
 
-def test_followup():
-    """随访对比定量纯函数直接单测——合成切片，不构造 MedicalViewer。断言值均可手算。"""
-    print("[随访对比定量纯函数 followup]")
-    import followup as F
-    # 可比性守卫：形状不同必须拒绝，而不是强行 resize 制造「看起来能比」的假象
-    ok, why = F.can_compare(np.zeros((4, 4), np.float32), np.zeros((4, 5), np.float32))
-    check(not ok and "尺寸不同" in why, f"矩阵尺寸不同 → 拒绝比较 ({why})")
-    ok, _ = F.can_compare(np.zeros((4, 4), np.float32), np.zeros((4, 4), np.float32))
-    check(ok, "同形切片 → 可比")
-    # 差值统计：prev 全 0，cur 为 [0,10,20,90] → 差值即 cur 本身，各量可手算
-    prev = np.zeros((2, 2), np.float32)
-    cur = np.array([[0.0, 10.0], [20.0, 90.0]], np.float32)
-    s = F.compare_slices(cur, prev)
-    check(abs(s['mean_diff'] - 30.0) < 1e-6, f"mean_diff=(0+10+20+90)/4=30 (得 {s['mean_diff']})")
-    check(abs(s['mae'] - 30.0) < 1e-6, f"mae=30（差值全非负，等于 mean_diff）(得 {s['mae']})")
-    check(abs(s['rmse'] - np.sqrt((0 + 100 + 400 + 8100) / 4)) < 1e-4,
-          f"rmse=√((0+100+400+8100)/4)=√2150≈46.37 (得 {s['rmse']:.4f})")
-    check(abs(s['sd_diff'] - np.sqrt(1250.0)) < 1e-4, f"sd_diff=√1250≈35.36 (得 {s['sd_diff']:.4f})")
-    check(abs(s['max_abs'] - 90.0) < 1e-6, "max_abs=90")
-    # 完全相同的两张切片：差值恒为 0，相关系数为 1
-    same = np.array([[1.0, 2.0], [3.0, 4.0]], np.float32)
-    s2 = F.compare_slices(same, same)
-    check(s2['mean_diff'] == 0 and s2['mae'] == 0 and s2['rmse'] == 0, "相同切片 → 差值统计全为 0")
-    check(abs(s2['corr'] - 1.0) < 1e-9, f"相同切片 → 相关系数=1 (得 {s2['corr']})")
-    # 有符号性：cur 比 prev 低时 mean_diff 必须为负（正=密度升高的约定）
-    s3 = F.compare_slices(np.zeros((2, 2), np.float32), np.full((2, 2), 50.0, np.float32))
-    check(s3['mean_diff'] == -50.0, f"当前低于既往 → mean_diff 为负 (得 {s3['mean_diff']})")
-    # 常数切片方差为 0，相关系数无定义 → 必须返回 nan 而非崩溃或给出假值
-    check(np.isnan(s3['corr']), "常数切片 → 相关系数返回 nan（无定义，不编造）")
-    # 差值渲染：0 差异全透明；正负分属暖/冷色；饱和阈值处不透明度最高
-    rgba = F.diff_to_rgba(np.array([[0.0, 300.0], [-300.0, 0.0]], np.float32), clip_hu=200.0)
-    check(rgba.shape == (2, 2, 4) and rgba.dtype == np.uint8, f"差值图 RGBA 形状/类型 (得 {rgba.shape})")
-    check(int(rgba[0, 0, 3]) == 0 and int(rgba[1, 1, 3]) == 0, "零差异处完全透明")
-    check(int(rgba[0, 1, 0]) > int(rgba[0, 1, 2]) and int(rgba[1, 0, 2]) > int(rgba[1, 0, 0]),
-          "正差值偏暖色、负差值偏冷色（超阈值已 clip）")
-    # 非有限输入防御：畸形 DICOM（异常 RescaleSlope / 损坏像素）可产出 NaN/±Inf HU。
-    # 不中和的话统计量整片变 nan 并直接显示到界面（"Δnan 绝对差 nan"），
-    # 差值图转 uint8 更是未定义行为——会把"无法计算"渲染成看似真实的颜色。
-    for nm, bad in (("NaN", np.nan), ("+Inf", np.inf), ("-Inf", -np.inf)):
-        a = np.zeros((3, 3), np.float32); a[0, 0] = bad
-        st = F.compare_slices(a, np.zeros((3, 3), np.float32))
-        finite = all(np.isfinite(v) for k, v in st.items() if k != 'corr')
-        check(finite, f"切片含 {nm} → 差值统计仍全为有限值 (mean_diff={st['mean_diff']:.1f})")
-    img_bad = F.diff_to_rgba(np.array([[np.nan, np.inf], [-np.inf, 0.0]], np.float32))
-    check(img_bad.dtype == np.uint8 and img_bad.shape == (2, 2, 4),
-          "差值图对 NaN/±Inf 输入仍产出合法 uint8 RGBA")
 
 
-def test_lung_fallback():
-    """AI 数学降级纯函数直接单测——合成体积，不构造推理线程/MedicalViewer。"""
-    print("[AI 数学降级纯函数 segmentation.segment_lungs_fallback]")
-    import segmentation
-    from constants import LUNG_FALLBACK_LABEL
-    vol = np.zeros((6, 12, 12), np.float32)   # 全软组织 HU=0（非空气）
-    vol[2:4, 4:8, 4:8] = -900.0               # 内部肺区（不触边界）：2×4×4=32 体素空气
-    vol[0, 0, 0] = -1000.0                     # 体外空气（触边界角）：应被剔除
-    mask = segmentation.segment_lungs_fallback(vol)
-    check(mask.dtype == np.uint8 and mask.shape == vol.shape, "返回 uint8 同形状蒙版")
-    got = int((mask == LUNG_FALLBACK_LABEL).sum())
-    check(got == 32, f"内部肺区被标 32 体素 (得 {got})")
-    check(mask[0, 0, 0] == 0, "体外空气（触边界）被剔除")
-    check(int(segmentation.segment_lungs_fallback(np.zeros((4, 8, 8), np.float32)).sum()) == 0,
-          "无空气体积返回全零")
-
-    # 【降级失败必须冒泡到守卫】此前本函数 except Exception → 返回全零蒙版，于是
-    # ai_engine._run 的顶层守卫永远收不到异常：它 emit 的是 finished(全零)，界面显示
-    # 「检出 0 个器官」——正是那道守卫的 docstring 声称已杜绝的「把失败谎报成成功」。
-    # 这里直接断言纯函数会抛：吞异常一旦回归，此处立刻失败。
-    import scipy.ndimage as _ndi
-    _orig_label = _ndi.label
-    _ndi.label = lambda *a, **k: (_ for _ in ()).throw(MemoryError("注入：连通域 OOM"))
-    try:
-        raised = False
-        try:
-            segmentation.segment_lungs_fallback(vol)
-        except MemoryError:
-            raised = True
-        check(raised, "内部失败时向上抛异常（而非吞成全零蒙版交给 UI）")
-    finally:
-        _ndi.label = _orig_label
 
 
 def test_undo_restores_confidence():
@@ -4704,27 +3155,6 @@ def test_anisotropic_pixel_spacing(app):
           f"  网格体积 {vol:.0f} 对解析值 {exact:.0f} 在 10% 内（行列距混用会得 128 或 1152）")
 
 
-def test_mpr_geometry():
-    """MPR 坐标几何纯函数直接单测——纯整数/数组运算，无 Qt / MedicalViewer。"""
-    print("[MPR 坐标几何纯函数 mpr_geometry]")
-    import mpr_geometry as g
-    from constants import AXIAL, CORONAL, SAGITTAL
-    shape = (40, 200, 300)   # (Z, Y, X)
-    cur = (10, 20, 30)       # (z, y, x)
-    check(g.hover_to_voxel(AXIAL, 50, 60, cur, shape) == (10, 60, 50), "Axial 悬停 (px,py)->(x,y)，z 不变")
-    check(g.hover_to_voxel(CORONAL, 50, 15, cur, shape) == (24, 20, 50),
-          "Coronal 上方从 superior slice 映射：z=Z-1-py")
-    check(g.hover_to_voxel(SAGITTAL, 70, 15, cur, shape) == (24, 70, 30),
-          "Sagittal 上方从 superior slice 映射：z=Z-1-py")
-    check(g.hover_to_voxel(AXIAL, 999, 999, cur, shape) == (10, 199, 299), "越界裁剪到体积上界")
-    check(g.hover_to_voxel(AXIAL, -5, -5, cur, shape) == (10, 0, 0), "负坐标裁剪到 0")
-    check(g.voxel_to_crosshair(AXIAL, 10, 20, 30, shape) == (30, 20), "Axial 十字线 (x,y)")
-    check(g.voxel_to_crosshair(CORONAL, 10, 20, 30, shape) == (30, 29),
-          "Coronal 十字线 z 映射到上 S / 下 I 的 screen y")
-    check(g.voxel_to_crosshair(SAGITTAL, 10, 20, 30, shape) == (20, 29),
-          "Sagittal 十字线 z 映射到上 S / 下 I 的 screen y")
-    check(g.nearest_slice([0, 5, 10, 15, 20], 12) == 2, "最近解剖切片 = 索引2 (z=10)")
-    check(g.nearest_slice([0, 5, 10, 15, 20], 100) == 4, "超出范围取最末切片")
 
 
 def test_dicom_landmark_orientation(app):
@@ -5123,105 +3553,8 @@ def test_projection_ui(v, app):
     app.processEvents(); v.update_display(); app.processEvents()
 
 
-def test_mask_cache_guard():
-    """分割蒙版磁盘缓存的恢复守卫纯函数直接单测——无 Qt / 真实数据。
-
-    缓存按 PatientID 命名，只比 shape 会把同一患者另一序列（随访/复扫，常同为 512²）
-    的蒙版静默套到当前序列上，器官定量随之给出错误体积。故必须同时匹配 UID、shape 和
-    geometry/order fingerprint；legacy cache 缺 fingerprint 时 fail closed。"""
-    print("[分割蒙版缓存守卫纯函数 annotation_lab.mask_cache_matches]")
-    import annotation_lab as al
-    shp, fp_a, fp_b = (233, 512, 512), "a" * 64, "b" * 64
-    try:
-        ok, why = al.mask_cache_matches("1.2.840.A", shp, fp_a,
-                                        "1.2.840.A", shp, fp_a)
-    except TypeError:
-        ok, why = False, "旧接口尚未接收 fingerprint"
-    check(ok and why == "", "同 UID/shape/fingerprint → 恢复缓存")
-    if ok:
-        ok, why = al.mask_cache_matches("1.2.840.A", shp, fp_a,
-                                        "1.2.840.A", shp, fp_b)
-        check(not ok and "fingerprint" in why.lower(),
-              "同 UID/shape 但 slice-order fingerprint 不同 → 拒绝")
-        ok, why = al.mask_cache_matches("1.2.840.A", shp, "",
-                                        "1.2.840.A", shp, fp_a)
-        check(not ok and "fingerprint" in why.lower(),
-              "legacy cache 缺 fingerprint → 默认拒绝，不凭用户确认猜测")
-        ok, why = al.mask_cache_matches("1.2.840.A", shp, fp_a,
-                                        "1.2.840.B", shp, fp_a)
-        check(not ok and "SeriesInstanceUID" in why,
-              "同患者另一序列（shape 相同、UID 不同）→ 拒绝")
-        ok, why = al.mask_cache_matches("1.2.840.A", (233, 512, 512), fp_a,
-                                        "1.2.840.A", (200, 512, 512), fp_a)
-        check(not ok and "shape" in why, "shape 不匹配 → 拒绝")
-
-    # 轴向契约是独立的一道守卫：AI 左右/前后方向修复前落盘的蒙版在面内两轴上镜像，
-    # 而它的 UID、shape 与 geometry fingerprint 三项都不会因此改变，上面那组守卫
-    # 全部会放行它。故必须单独记录契约并判定。
-    ok, why = al.mask_axis_contract_ok(al.MASK_AXIS_CONTRACT)
-    check(ok and why == "", "轴向契约一致 → 允许恢复")
-    ok, why = al.mask_axis_contract_ok("")
-    check(not ok and "契约" in why,
-          "缓存未记录轴向契约（方向修复前的产物）→ fail closed")
-    ok, why = al.mask_axis_contract_ok(None)
-    check(not ok, "轴向契约为 None → fail closed")
-    ok, why = al.mask_axis_contract_ok("dicom-cols-left/v1")
-    check(not ok and "契约不同" in why, "轴向契约版本不同 → 拒绝")
-    check(al.MASK_AXIS_CONTRACT, "轴向契约常量非空，可写入 npz 并回读")
 
 
-def test_geometry_fingerprint_contract():
-    """cache/annotation fingerprint 必须稳定绑定有序 SOP、geometry 与 volume shape。"""
-    print("[cache geometry/order fingerprint：deterministic SHA-256]")
-    from types import SimpleNamespace
-
-    import dicom_geometry as dg
-
-    def one(sop, z):
-        return SimpleNamespace(
-            SOPInstanceUID=sop,
-            SeriesInstanceUID="1.2.3",
-            ImageOrientationPatient=(1, 0, 0, 0, 1, 0),
-            ImagePositionPatient=(0, 0, z),
-            PixelSpacing=(0.7, 0.9),
-        )
-
-    fn = getattr(dg, 'series_fingerprint', None)
-    check(callable(fn), "geometry 模块提供 deterministic series_fingerprint")
-    if callable(fn):
-        a = [one("1.2.3.1", 0), one("1.2.3.2", 1), one("1.2.3.3", 2)]
-        same = [one("1.2.3.1", 0), one("1.2.3.2", 1), one("1.2.3.3", 2)]
-        reordered_identity = [one("1.2.3.2", 0), one("1.2.3.1", 1), one("1.2.3.3", 2)]
-        fp = fn(a, (3, 8, 9))
-        check(fp == fn(same, (3, 8, 9)) and len(fp) == 64
-              and all(c in "0123456789abcdef" for c in fp),
-              "相同输入跨对象得到同一 64-char SHA-256")
-        check(fp != fn(reordered_identity, (3, 8, 9)),
-              "同 UID/shape 但 SOP→slice 绑定改变时 fingerprint 改变")
-        check(fp != fn(a, (3, 9, 8)), "volume shape 改变时 fingerprint 改变")
-        # 【为什么必须逐项单独变异几何】上面三条只动 SOP 顺序与 volume shape。把
-        # iop/ipp/pixel_spacing 整体从 payload 里删掉（几何指纹完全失效），这三条
-        # **依然全部通过**——实测确认。而 fingerprint 存在的理由恰恰是「同一序列
-        # 几何改变时 UID 与 shape 可以完全不变」，那一半此前零覆盖。故三个几何字段
-        # 各自单独变一次，且必须各自都能改变 fingerprint；合并成一次变异不行，那样
-        # 只要任一字段仍在 payload 里就能过。
-        z_respaced = [one("1.2.3.1", 0), one("1.2.3.2", 2), one("1.2.3.3", 4)]
-        check(fp != fn(z_respaced, (3, 8, 9)),
-              "仅 IPP 改变（z 间距 1→2mm，SOP 顺序与 shape 不变）→ fingerprint 改变")
-        coronal = [SimpleNamespace(SOPInstanceUID=d.SOPInstanceUID,
-                                   SeriesInstanceUID=d.SeriesInstanceUID,
-                                   ImageOrientationPatient=(1, 0, 0, 0, 0, -1),
-                                   ImagePositionPatient=d.ImagePositionPatient,
-                                   PixelSpacing=d.PixelSpacing) for d in a]
-        check(fp != fn(coronal, (3, 8, 9)),
-              "仅 IOP 改变（轴位→冠状，SOP 顺序与 shape 不变）→ fingerprint 改变")
-        respaced = [SimpleNamespace(SOPInstanceUID=d.SOPInstanceUID,
-                                    SeriesInstanceUID=d.SeriesInstanceUID,
-                                    ImageOrientationPatient=d.ImageOrientationPatient,
-                                    ImagePositionPatient=d.ImagePositionPatient,
-                                    PixelSpacing=(1.0, 1.0)) for d in a]
-        check(fp != fn(respaced, (3, 8, 9)),
-              "仅 PixelSpacing 改变（0.7×0.9→1.0×1.0，其余不变）→ fingerprint 改变")
 
 
 def test_mpr_linkage(app):
@@ -5879,155 +4212,8 @@ def test_wheel_and_cine(app):
         app.processEvents()
 
 
-def test_spacing_resample():
-    """nnU-Net 的 spacing 重采样契约：该做时做、不该做时不做、做完必须回到原网格。
-
-    实测依据（experiments/seg_spacing.py）：spacing 偏离训练值一倍即掉 13% Dice，
-    故这一步不是可选优化。三条不做的路径各有理由，也一并钉住：
-    spacing 未知（猜不得）、已足够接近（插值反而有损）、放大后会 OOM（宁可失配也别崩）。
-    用假 session 顶替 ONNX，不加载 119MB 权重。
-    """
-    print("[spacing 重采样（nnU-Net 推理契约）]")
-    import ai_engine
-    saved = ai_engine._get_session
-
-    class _Fake:
-        def get_inputs(self):
-            return [type('I', (), {'name': 'x'})()]
-
-        def run(self, _, feed):
-            b = feed['x']
-            o = np.zeros((1, 25, b.shape[2], b.shape[3], b.shape[4]), np.float32)
-            o[0, 5] = 40.0
-            return [o]
-
-    ai_engine._get_session = lambda p: _Fake()
-    try:
-        Z, H, W = 40, 60, 60
-        vol = np.full((Z, H, W), -500.0, np.float32)
-
-        def make(sp):
-            e = ai_engine.AutoAIEngineThread(vol, lambda *a: None, spacing=sp)
-            return e, e._plan_resample()
-
-        # 决策层：三条「不做」的路径
-        check(make(None)[1] is None, "spacing 未知 → 不重采样（不基于猜测做插值）")
-        check(make((1.5, 1.52, 1.48))[1] is None, "已在 1.5mm 的 5% 内 → 不重采样（免去无谓插值损失）")
-        check(make((0.0, 1.0, 1.0))[1] is None, "spacing 含非法值 → 不重采样")
-        # 上限保护：直接把阈值临时压到测试体积之下，测的是判定逻辑本身而非某个具体数值。
-        # 真实场景中它很少触发——重采样到固定 1.5mm 后体素数只由扫描 FOV 决定
-        # （胸腹 CT 约 400mm³ → 恒约 19M），与原始 spacing 无关；能超限的是全身长扫描。
-        sv = ai_engine._MAX_RESAMPLED_VOXELS
-        ai_engine._MAX_RESAMPLED_VOXELS = 1000
-        try:
-            check(make((3.0, 3.0, 3.0))[1] is None, "放大后超出体素上限 → 跳过重采样而不是 OOM")
-        finally:
-            ai_engine._MAX_RESAMPLED_VOXELS = sv
-
-        # RIDER 的真实几何：0.712891mm in-plane / 1.25mm 层厚，应当触发且是缩小
-        e, plan = make((1.25, 0.712891, 0.712891))
-        check(plan is not None, "RIDER 几何触发重采样")
-        f, shp = plan
-        check(int(np.prod(shp)) < Z * H * W,
-              f"细 spacing 重采样是缩小：{Z*H*W} → {int(np.prod(shp))} 体素（更快更省内存）")
-        exp_h = round(H * 0.712891 / 1.5)
-        check(shp[1] == exp_h, f"缩放按物理尺寸算（H {H}→{shp[1]}，期望 {exp_h}）")
-
-        # 端到端：输出必须回到原网格，否则回调的 shape 校验会丢弃整次推理
-        e._run_body()
-        check(e.confidence is not None and e.confidence.shape == (Z, H, W),
-              f"置信度回到原网格 {None if e.confidence is None else e.confidence.shape}")
-        check(e.resampled_from is not None and e.resampled_from[0] == (Z, H, W),
-              "引擎记录了本次确实做过重采样，供 UI 如实告知")
-
-        got = {}
-        e2 = ai_engine.AutoAIEngineThread(vol, lambda m, t: got.update(mask=m),
-                                          spacing=(1.25, 0.712891, 0.712891))
-        e2._run_body()
-        m = got.get('mask')
-        check(m is not None and m.shape == (Z, H, W),
-              f"标签图回到原网格 {None if m is None else m.shape}")
-        check(m is not None and bool((m == 5).all()), "标签值在往返缩放中未被插值破坏")
-
-        # 代价必须可见：边界在 1.5mm 网格上决定，映射回细分辨率后是阶梯状。
-        # 用一个球形结构实测台阶长度，钉住「这不是纯赚」这个事实。
-        class _Ball:
-            def get_inputs(self):
-                return [type('I', (), {'name': 'x'})()]
-
-            def run(self, _, feed):
-                b = feed['x']
-                d, h, w = b.shape[2], b.shape[3], b.shape[4]
-                zz, yy, xx = np.ogrid[:d, :h, :w]
-                ball = ((zz - d / 2) ** 2 + (yy - h / 2) ** 2 + (xx - w / 2) ** 2) < (min(d, h, w) / 3) ** 2
-                o = np.zeros((1, 25, d, h, w), np.float32)
-                o[0, 0] = 10.0; o[0, 5][ball] = 40.0
-                return [o]
-
-        ai_engine._get_session = lambda p: _Ball()
-        got2 = {}
-        e3 = ai_engine.AutoAIEngineThread(vol, lambda m_, t: got2.update(m=m_),
-                                          spacing=(0.75, 0.75, 0.75))   # 缩放正好 2 倍
-        e3._run_body()
-        mm = got2['m']
-        mid = mm[mm.shape[0] // 2]
-        rows = np.where((mid == 5).any(1))[0]
-        if len(rows) > 3:
-            firsts = [np.where(mid[r] == 5)[0][0] for r in rows]
-            from itertools import groupby
-            plateau = float(np.median([len(list(g)) for _, g in groupby(firsts)]))
-            check(plateau >= 1.5,
-                  f"边界按重采样网格量化，台阶中位 {plateau:.1f} 像素（2× 缩放 → 预期约 2）")
-    finally:
-        ai_engine._get_session = saved
 
 
-def test_phantom():
-    """内置 Shepp-Logan 模体：解析生成的正确性，以及与 skimage 参考实现的结构一致性。
-
-    钉住取的是 **Toft 修订版**而非 1974 原版——原版病灶对比度仅 0.01，几乎不可见，
-    且研究一（recon_study.py）用的就是 skimage 的修订版；两边若各用一版，
-    实验室与实验报出的 RMSE / 对比度数字不可比。
-    """
-    print("[内置 Shepp-Logan 模体]")
-    import recon as R
-    for n in (32, 64, 128, 256):
-        p = R.shepp_logan(n)
-        check(p.shape == (n, n) and p.dtype == np.float32, f"n={n}: 形状/类型 {p.shape} {p.dtype}")
-        check(0.0 <= float(p.min()) and float(p.max()) <= 1.0,
-              f"n={n}: 值域 [{p.min():.2f}, {p.max():.2f}] ⊂ [0,1]，与切片归一化同口径")
-        # 圆形掩码：四角必须为 0，否则误差图会在角落显示虚假大误差
-        check(float(p[0, 0]) == 0.0 and float(p[0, -1]) == 0.0 and float(p[-1, -1]) == 0.0,
-              f"n={n}: 圆掩码已施加（四角为 0）")
-    try:
-        R.shepp_logan(1)
-        check(False, "尺寸过小时应抛 ValueError")
-    except ValueError:
-        check(True, "尺寸过小时抛 ValueError 而非产出畸形数组")
-
-    p = R.shepp_logan(256)
-    lv = np.unique(np.round(p[p > 0], 3))
-    has = lambda x: bool(np.isclose(lv, x, atol=2e-3).any())  # noqa: E731  float32 尾数，需容差
-    # 修订版的净灰度：脑实质 0.2、病灶 0.3、颅骨 1.0（0.1/0.4 为病灶与外圈的叠加处）
-    check(has(1.0) and has(0.2) and has(0.3),
-          f"呈现修订版灰度层级 {[round(float(x), 3) for x in lv]}")
-    check(not has(0.02), "不是 1974 原版的 0.02 低对比度（那一版肉眼近乎不可见）")
-
-    try:
-        from scipy import ndimage as _nd
-        from skimage.data import shepp_logan_phantom
-        ref = _nd.zoom(shepp_logan_phantom().astype(np.float32), 256 / 400, order=1)
-        ref = np.clip(ref, 0, 1) * R._circle_mask(256)
-        a, b = p - p.mean(), ref - ref.mean()
-        ncc = float((a * b).sum() / np.sqrt((a * a).sum() * (b * b).sum()))
-        # 剩余差异来自参考实现是 400² 位图再插值，本实现为解析生成（边界更锐）
-        check(ncc > 0.94, f"与 skimage 参考的归一化互相关 NCC={ncc:.4f} > 0.94")
-    except ImportError:
-        # 【跳过不计为 PASS】check(True) 会把「没跑」记成一条通过，而 PASS 数是对外
-        # 公布的证据。scikit-image 是 requirements.txt 锁定的产品依赖，缺席属环境异常
-        # 而非正常分支，故只打印、不计数（同 test_dl_recon_guard 的处理）。
-        print("    skimage 参考不可用（scikit-image 已在 requirements 锁定，缺席属异常），"
-              "本轮跳过互相关比对")
 
 
 def test_phantom_recon_flow(app):
@@ -6083,118 +4269,6 @@ def test_phantom_recon_flow(app):
         app.processEvents()
 
 
-def test_confidence_map():
-    """置信度：softmax 最大类概率的正确性、量化误差、以及数学降级路径必须为 None。
-
-    用手工构造的 logits 验证数值，不加载 organs.onnx、不跑真实推理。
-    钉住的契约：给了 conf 才有 conf 列，没给则该键必须缺席——数学降级没有概率输出，
-    此处若填一个默认值，下游会把它当成模型的置信度。
-    """
-    print("[逐体素置信度 softmax max-prob]")
-    import quantify
-
-    # 手工 logits：三个体素分别是「极确信」「两类难分」「均匀不确信」
-    n_cls = 25
-    lg = np.zeros((n_cls, 1, 1, 3), np.float32)
-    lg[3, 0, 0, 0] = 50.0                       # 一类独大 → prob≈1
-    lg[3, 0, 0, 1] = lg[7, 0, 0, 1] = 10.0      # 两类持平 → prob≈0.5
-    # 第三个体素全 0 → 25 类均匀 → prob=1/25=0.04
-
-    # 与 ai_engine 中完全一致的算法（in-place 减 max 再 exp，max-prob = 1/Σ）
-    o = lg.copy()
-    o -= o.max(0, keepdims=True)
-    np.exp(o, out=o)
-    conf = 1.0 / o.sum(0)
-    exp = [1.0, 0.5, 1.0 / n_cls]
-    for k, want in enumerate(exp):
-        check(abs(float(conf[0, 0, k]) - want) < 1e-3,
-              f"体素{k} max-prob={float(conf[0, 0, k]):.4f}（期望 {want:.4f}）")
-    check(float(conf.min()) > 0 and float(conf.max()) <= 1.0 + 1e-6,
-          "置信度落在 (0, 1] 内")
-
-    u8 = (conf * 255.0).astype(np.uint8)
-    back = u8.astype(np.float32) / 255.0
-    check(float(np.abs(back - conf).max()) <= 1.0 / 255.0,
-          f"uint8 量化误差 ≤ 1/255（实测 {float(np.abs(back - conf).max()):.5f}）")
-
-    # 定量表：给了 conf 才有列，没给必须缺席
-    vol = np.full((2, 4, 4), 50.0, np.float32)
-    mk = np.zeros((2, 4, 4), np.uint8); mk[0, :2, :2] = 5
-    cf = np.full((2, 4, 4), 204, np.uint8)       # 204/255 = 0.8
-    names = {5: ("肝", "Liver")}
-    r_no = quantify.compute_organ_stats(vol, mk, (1, 1, 1), names)
-    r_yes = quantify.compute_organ_stats(vol, mk, (1, 1, 1), names, cf)
-    check('mean_conf' not in r_no[0], "不传 conf：定量行里没有 mean_conf 键")
-    check('mean_conf' in r_yes[0] and abs(r_yes[0]['mean_conf'] - 0.8) < 1e-2,
-          f"传了 conf：mean_conf={r_yes[0].get('mean_conf', float('nan')):.3f}（期望 0.800）")
-    # 形状不符必须被拒，而不是崩或算出错位的数
-    r_bad = quantify.compute_organ_stats(vol, mk, (1, 1, 1), names, np.zeros((3, 4, 4), np.uint8))
-    check('mean_conf' not in r_bad[0], "conf 形状不符时该列缺席，不静默错位")
-
-    # conf==0 是「无模型置信度」哨兵（手动追踪 / 画笔改过的体素）。
-    # 审计发现的真实缺陷：手动追踪层曾被报出 conf=0.80——那其实是模型对该处
-    # 【原本那个器官】的置信度，与用户手画的东西毫无关系。
-    from constants import MANUAL_TRACK_LABEL as MTL
-    mk2 = np.zeros((2, 4, 4), np.uint8); mk2[0, :2, :2] = 5; mk2[1, :2, :2] = MTL
-    cf2 = np.full((2, 4, 4), 204, np.uint8); cf2[1, :2, :2] = 0
-    nm2 = {5: ("肝", "Liver"), MTL: ("手动追踪", "Manual")}
-    r2 = {r['id']: r for r in quantify.compute_organ_stats(vol, mk2, (1, 1, 1), nm2, cf2)}
-    check('mean_conf' not in r2[MTL], "手动追踪层不报置信度（模型对它没有判断）")
-    check('mean_conf' in r2[5], "同一蒙版里的模型器官照常报置信度")
-
-    mk3 = np.zeros((2, 4, 4), np.uint8); mk3[0] = 5
-    cf3 = np.full((2, 4, 4), 204, np.uint8); cf3[0, :2, :] = 0    # 一半被画笔改过
-    r3 = quantify.compute_organ_stats(vol, mk3, (1, 1, 1), {5: ("肝", "Liver")}, cf3)[0]
-    check(abs(r3['conf_cover'] - 0.5) < 1e-6,
-          f"conf_cover 报出模型判定体素占比（{r3['conf_cover']:.2f}，期望 0.50）")
-    check(abs(r3['mean_conf'] - 0.8) < 1e-2, "均值只统计模型体素，不被哨兵 0 拉低")
-
-    # 端到端跑一遍引擎的滑窗路径：用假 session 顶替 ONNX，不加载 119MB 权重。
-    # 重点验证 in-place 改写 out 不炸（真实 ORT 输出实测 writeable=True，此处用可写数组同构）
-    import ai_engine
-    saved = ai_engine._get_session
-    Z, H, W = 40, 30, 20                     # 非 32 倍数，同时覆盖 z/y/x 三个方向的 pad
-
-    class _FakeSess:
-        def get_inputs(self):
-            return [type('I', (), {'name': 'input_image'})()]
-
-        def run(self, _, feed):
-            b = feed['input_image']
-            d, h, w = b.shape[2], b.shape[3], b.shape[4]
-            o = np.zeros((1, n_cls, d, h, w), np.float32)
-            # 沿 x 铺三种已知的 softmax 情形，让引擎的置信度公式被真正钉住：
-            # 处处 label 5 胜出（保持既有 argmax 断言成立），但胜出幅度不同。
-            #   x%3==0 一类独大  -> max-prob≈1.0
-            #   x%3==1 与 7 号并列 -> max-prob=0.5（并列时 argmax 取小者，仍是 5）
-            #   x%3==2 幅度趋零   -> max-prob≈1/25=0.04
-            o[0, 5, :, :, 0::3] = 40.0
-            o[0, 5, :, :, 1::3] = 40.0
-            o[0, 7, :, :, 1::3] = 40.0
-            o[0, 5, :, :, 2::3] = 1e-6
-            return [o]
-
-    ai_engine._get_session = lambda p: _FakeSess()
-    try:
-        eng = ai_engine.AutoAIEngineThread(np.zeros((Z, H, W), np.float32), lambda *a: None)
-        seg = eng._run_onnx_multiorgan(np.zeros((Z, H, W), np.float32))
-        check(seg is not None and seg.shape == (Z, H, W), f"滑窗输出形状 {None if seg is None else seg.shape}")
-        check(eng.confidence is not None and eng.confidence.shape == (Z, H, W),
-              "引擎把 confidence 作为实例属性带出，形状与标签图一致")
-        check(eng.confidence.dtype == np.uint8, f"confidence 为 uint8（{eng.confidence.dtype}）")
-        # 三档取值直接断言引擎产出的 uint8，而不是测试自己再算一遍 softmax。
-        # 旧版在测试里复刻了 `1.0 / out.sum(0)`，于是把 ai_engine 的公式改成
-        # `1.0 / out.sum(0) ** 2` 时全部 495 项仍然通过——形同虚设。
-        got = [int(eng.confidence[Z // 2, H // 2, x]) for x in (0, 1, 2)]
-        want = [255, 127, 10]                # 一类独大 / 二类并列 / 均匀
-        check(got == want,
-              f"置信度三档与 softmax max-prob 一致：实得 {got}，期望 {want}"
-              "（1.0 / 0.5 / 0.04 量化到 uint8）")
-        check(int(eng.confidence.max()) == 255 and int(eng.confidence.min()) >= 1,
-              f"置信度落在 [1,255]，0 留作哨兵（min={int(eng.confidence.min())}）")
-        check(bool((seg == 5).all()), "标签图取到 argmax 所指类别")
-    finally:
-        ai_engine._get_session = saved
 
 
 def test_zero_grade_guards(app, m):
@@ -6261,391 +4335,33 @@ def test_zero_grade_guards(app, m):
           "横断面标注正常入库（守卫未误伤）")
 
 
-def test_withdrawn_claims_stay_withdrawn():
-    """已撤回的结论不得回潮，且文档引用的地板值必须与产物一致。
-
-    由来：研究一有两条结论被实测推翻——「ART 在所有剂量下最鲁棒」（实为 5:100 轮
-    的算力失衡所致，各自取最优时 SIRT 全胜）与「≈180 视角后收益递减 ⇒ 剂量够了」
-    （实为重建链路的离散化地板）。这两句在五个文件里出现过，改一处漏一处的风险很高，
-    而且「悄悄改回去」不会被任何现有断言拦住。故锁成断言。
-
-    纯文本 + 已入库 CSV，无 Qt / 无真实数据。
-    """
-    import csv as _csv
-    import json as _json
-    import re
-    print("[已撤回结论的回潮防护]")
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    docs = ["README.md", "README.zh-CN.md", "docs/preprint_recon.md",
-            "docs/technical_report.md", "experiments/README.md"]
-    texts = {}
-    for rel in docs:
-        p = os.path.join(root, rel)
-        if os.path.exists(p):
-            texts[rel] = open(p, encoding="utf-8").read()
-    # 同上：只比 len(texts)==len(docs) 是自指，清单被清空时会假绿。
-    check(len(docs) >= 5 and len(texts) == len(docs),
-          f"五份文档齐备（清单 {len(docs)} 份，实得 {len(texts)}；少于 5 份即判失败）")
-
-    # ① 两条已撤回结论不得以无限定的形式出现。
-    #    【为什么从精确短语改成语义类别】原黑名单是 r"ART is the most robust" 一类的
-    #    精确短语，而 technical_report.md 的实际措辞是 "(ART) is the most robust"
-    #    （中间隔着右括号）、"constrained iteration is the most robust"（主语根本不
-    #    出现 ART）、"achieves the lowest RMSE"。三种同义改写全部绕开黑名单，断言实
-    #    测命中 0 条、一路绿灯，而那五处撤回本体从未进过该文件。精确短语锁不住改写。
-    #    (a) ART 排名：可由就地限定语救活（说清是在固定迭代数下），故放行条件较宽。
-    banned_rank = [r"is (the )?most robust", r"是已测方法中最鲁棒", r"各剂量最鲁棒",
-                   r"achieves the lowest RMSE", r"best \(ART\)",
-                   # 「ART is cleanest」写成「ART is **the** cleanest」就绕开了——
-                   # 这一处正是在加固本断言的同一轮里第二次被同款改写漏掉的，故一律
-                   # 用可选冠词，并把「推荐选 ART」这类祈使句也纳入。
-                   r"ART is (the )?cleanest", r"choose a constrained iterative method \(ART\)",
-                   r"(prefer|choose|use|select) ART\b"]
-    excuse_rank = (r"withdraw|Withdraw|撤回|~~"
-                   r"|under the fixed iteration counts|at the fixed iteration counts")
-    #    (b) 「≈180 视角后收益递减 ⇒ 剂量够了」：这是结论本身被推翻，没有任何限定语
-    #    能救，只有明写撤回才放行。放行条件**不能**包含「地板/不足以证明剂量够」之类
-    #    的措辞——experiments/README.md 曾在同一行里先撤回再复述，若按那样放行，
-    #    最典型的自相矛盾行反而会被自己的前半句豁免。
-    banned_dose = [r"basis for [\"\u201c]?enough is enough",
-                   r"[\"\u201c]diminishing-returns[\"\u201d] operating point",
-                   r"[\"\u201c]enough is enough[\"\u201d] (dose|acquisition)"]
-    excuse_dose = r"withdraw|Withdraw|撤回|~~|earlier revisions read"
-    hits = []
-    for rel, t in texts.items():
-        for i, line in enumerate(t.splitlines(), 1):
-            for pats, exc in ((banned_rank, excuse_rank), (banned_dose, excuse_dose)):
-                if any(re.search(b, line) for b in pats) and not re.search(exc, line):
-                    hits.append(f"{rel}:{i}")
-                    break
-    check(not hits, f"无未加撤回标注/限定的已撤回结论（违规 {len(hits)}：{hits[:5]}）")
-
-    # ② 地板值必须与 exp_a_metric_floor.csv 的实测最小值一致
-    fp = os.path.join(root, "experiments", "results", "exp_a_metric_floor.csv")
-    check(os.path.exists(fp), "exp_a_metric_floor.csv 存在")
-    if os.path.exists(fp):
-        with open(fp, encoding="utf-8-sig") as f:
-            vals = [float(r["rmse_in_circle"]) for r in _csv.DictReader(f)]
-        floor = min(vals)
-        check(len(vals) >= 4, f"地板扫描至少 4 个视角档（实得 {len(vals)}）")
-        # 判据不是「完全不变」（浮点与插值噪声在 1e-6 量级），而是两件事同时成立：
-        #   (a) 最高三档彼此相差 < 0.1%，(b) 不再单调下降（末档不低于前一档）。
-        # 后者是关键——仍在单调下降说明还没到底，那才是「剂量不足」。
-        top3 = vals[-3:]
-        spread = (max(top3) - min(top3)) / min(top3)
-        check(spread < 1e-3, f"最高三档相对离散度 {spread:.2e} < 0.1%（已触底）")
-        check(vals[-1] >= vals[-2] - 1e-9,
-              f"末档不再低于前一档（{vals[-2]:.6f} → {vals[-1]:.6f}），即已停止下降")
-        quoted = f"{floor:.5f}"
-        where = [r for r, t in texts.items() if quoted in t]
-        check(len(where) >= 2,
-              f"地板值 {quoted} 至少在两份文档中被引用（实得 {len(where)}：{where}）")
-
-    # ③ 聚类 CI 产物必须存在，且教师那档的簇数足够
-    cp = os.path.join(root, "experiments", "results", "cluster_ci.json")
-    check(os.path.exists(cp), "cluster_ci.json 存在（聚类口径的置信区间）")
-    if os.path.exists(cp):
-        cj = _json.load(open(cp, encoding="utf-8"))
-        t = cj.get("seg3d_teacher_dice.csv", {})
-        check(t.get("n_cases", 0) >= 10 and t.get("clustered_ci_reliable") is True,
-              f"教师档簇数足够、聚类区间可用（n_cases={t.get('n_cases')}）")
 
 
-def test_model_checksums():
-    """models/CHECKSUMS.sha256 必须与实际文件一致，且与 ARCHITECTURE 表格逐行对应。
-
-    由来：权重身份此前只有一句「TotalSegmentator v2」，第三方无法证明自己拿到的
-    119MB 权重就是产出本仓库全部 Dice 的那一份。补了 CHECKSUMS.sha256 之后，新的
-    腐烂方式是「换了权重却忘了改摘要」或「文档表格里的缩写摘要与清单对不上」。
-
-    第一版断言只检查「文档里每个缩写摘要都能在清单里找到」，**交换表格里两个单元格
-    仍然会通过**——这正是审查指出的漏洞。现在改为按表格行绑定：organs 那一行的
-    摘要必须是 organs 的，recon_dl 那一行的必须是 recon_dl 的。
-
-    数据无关：两个 .onnx 图已入库；.data 权重与 .pt checkpoint 不入库，缺席时只跳过
-    其文件哈希，清单与文档的对应关系仍然照查（CHECKSUMS.sha256 本身是入库的）。
-    """
-    import hashlib
-    import re
-
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    manifest = os.path.join(root, "models", "CHECKSUMS.sha256")
-    check(os.path.exists(manifest), "models/CHECKSUMS.sha256 存在")
-
-    entries = {}
-    for line in open(manifest, encoding="utf-8").read().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        m = re.match(r"^([0-9a-f]{64})\s+(\S+)$", line)
-        check(m is not None, f"清单行格式合法：{line[:60]}")
-        if m:
-            check(m.group(2) not in entries, f"{m.group(2)} 在清单中只出现一次")
-            entries[m.group(2)] = m.group(1)
-
-    expected = {
-        "models/organs.onnx", "models/organs.onnx.data",
-        "models/recon_dl_v20.onnx", "models/recon_dl_v20.onnx.data",
-        "experiments/results/recon_dl_w20.pt",
-        "experiments/results/seg3d_w4d3.pt", "experiments/results/seg3d_w4d3_ckpt.pt",
-        "experiments/results/seg3d_w8.pt", "experiments/results/seg3d_w8d3.pt",
-        "experiments/results/seg3d_w8d3_ckpt.pt",
-    }
-    check(set(entries) == expected,
-          f"清单恰好覆盖十个模型产物（多/缺：{set(entries) ^ expected or '无'}）")
-    check(len(set(entries.values())) == len(entries), "十个摘要互不相同（否则行绑定无意义）")
-
-    hashed = 0
-    for rel, digest in sorted(entries.items()):
-        path = os.path.join(root, rel)
-        if not os.path.exists(path):
-            continue
-        h = hashlib.sha256()
-        with open(path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-        check(h.hexdigest() == digest, f"{rel} 实际 SHA-256 与清单一致")
-        hashed += 1
-    check(hashed >= 2, f"至少校验了两个入库的 .onnx 图（实际 {hashed}）")
-
-    # —— 逐行绑定 ARCHITECTURE 的摘要表格 ——
-    # 表格形如：| SHA-256 (graph, committed) | `<abbr>` | `<abbr>` |
-    # 左列是 organs.onnx，右列是 recon_dl_v20.onnx；两行分别对应 .onnx 与 .onnx.data。
-    arch = open(os.path.join(root, "docs", "ARCHITECTURE.md"), encoding="utf-8").read()
-
-    def abbrev_row(label):
-        """取出该行的两个缩写摘要，按 (organs 列, recon_dl 列) 返回。"""
-        m = re.search(r"^\|\s*" + re.escape(label) + r"[^|]*\|([^|]*)\|([^|]*)\|",
-                      arch, re.M)
-        if not m:
-            return None
-        cells = []
-        for cell in (m.group(1), m.group(2)):
-            a = re.search(r"`([0-9a-f]{8})[…\.]{1,3}([0-9a-f]{6})`", cell)
-            cells.append(a.groups() if a else None)
-        return cells
-
-    bindings = [
-        ("SHA-256 (graph, committed)",
-         ["models/organs.onnx", "models/recon_dl_v20.onnx"]),
-        ("SHA-256 (`.data`, **not** committed)",
-         ["models/organs.onnx.data", "models/recon_dl_v20.onnx.data"]),
-    ]
-    for label, files in bindings:
-        cells = abbrev_row(label)
-        check(cells is not None and all(cells),
-              f"ARCHITECTURE 表格「{label[:22]}」行解析出两个缩写摘要（None 说明本测试定位写错）")
-        if not cells or not all(cells):
-            continue
-        for (head, tail), rel in zip(cells, files, strict=True):
-            want = entries[rel]
-            check(want.startswith(head) and want.endswith(tail),
-                  f"表格中 {rel} 对应的摘要 {head}…{tail} 与清单一致（交换单元格会在此失败）")
 
 
-def test_performance_artifact_contract():
-    """Performance run 必须留下机器、配置、耗时、峰值内存和完整模型 hash。"""
-    print("[Performance provenance artifact]")
-    import copy
-    import hashlib
-    import json
-    import tempfile
-
-    from experiments.performance_artifact import (
-        build_performance_artifact,
-        validate_performance_artifact,
-        write_performance_artifact,
-    )
-
-    with tempfile.TemporaryDirectory() as td:
-        graph = os.path.join(td, "fake.onnx")
-        weights = graph + ".data"
-        with open(graph, "wb") as f:
-            f.write(b"graph")
-        with open(weights, "wb") as f:
-            f.write(b"external weights")
-
-        artifact = build_performance_artifact(
-            script="experiments/fake_bench.py",
-            mode="contract-test",
-            project_root=_ROOT,
-            model_files=[graph, weights],
-            configuration={"provider": "CPUExecutionProvider", "n_rep": 3},
-            wall_time_seconds=12.5,
-            peak_memory_gib=1.25,
-            peak_memory_method="test fixture",
-        )
-        check(validate_performance_artifact(artifact) is artifact,
-              "完整 performance artifact 通过 schema 校验")
-        check(set(artifact) >= {"machine", "configuration", "measurements", "model"},
-              "artifact 含 machine / configuration / measurements / model")
-        check(artifact["measurements"]["wall_time_seconds"] == 12.5
-              and artifact["measurements"]["peak_memory_gib"] == 1.25,
-              "wall time 与 peak memory 使用机器可读数值")
-        hashes = {x["name"]: x["sha256"] for x in artifact["model"]["files"]}
-        check(hashes == {
-            "fake.onnx": hashlib.sha256(b"graph").hexdigest(),
-            "fake.onnx.data": hashlib.sha256(b"external weights").hexdigest(),
-        }, "ONNX graph 与 external data 分别绑定 SHA-256")
-        check(len(artifact["model"]["combined_sha256"]) == 64,
-              "模型组合摘要存在（不会把 graph hash 冒充完整权重身份）")
-
-        out = os.path.join(td, "run.json")
-        write_performance_artifact(out, artifact)
-        loaded = json.load(open(out, encoding="utf-8"))
-        check(loaded == artifact, "artifact 原子写入后可无损读取")
-
-        bad = copy.deepcopy(artifact)
-        del bad["machine"]
-        try:
-            validate_performance_artifact(bad)
-            rejected = False
-        except ValueError:
-            rejected = True
-        check(rejected, "已知坏 artifact（缺 machine）会被拒绝")
 
 
-def test_doc_code_consistency():
-    """文档不得声称与代码相反的事实，也不得写下未被实验支持的等价性判断。
 
-    这条测试的由来：曾经在同一个提交里，README 写着 recon_dl.py「never calls
-    torch.manual_seed」，而那一行正是该提交加进去的——先写描述旧状态的文档、再改
-    代码、然后没有回头核对。通读发现不了这种矛盾，因为两份文件不会被同时读到。
-    锁成断言之后，改一边忘另一边就会当场失败。
 
-    只查能机械判定的部分：关键词与代码事实的对应关系。它不能证明语义一致，也不
-    声称能——语义仍要人读。纯文本比对，不依赖 Qt 与真实数据，进 SKIP_REAL_DATA 子集。
-    """
-    print("[文档与代码一致性 doc/code consistency]")
-    import re
+def test_workstation_ui_architecture_contract():
+    """Run the component contracts as part of the unified GUI gate."""
+    import importlib
+    import io
+    import unittest
 
-    def rd(rel):
-        with open(os.path.join(_ROOT, rel), encoding='utf-8') as f:
-            return f.read()
-
-    import ast
-
-    def calls_manual_seed(src):
-        """AST 判定是否真的调用了 torch.manual_seed(...)。
-
-        不用字符串搜索：注释、docstring、乃至本测试自己引用这个名字的地方都含有
-        同样的字面量，一旦有人把调用删掉只留注释，字符串搜索会继续报「有」。
-        """
-        for node in ast.walk(ast.parse(src)):
-            if isinstance(node, ast.Call):
-                f = node.func
-                if (isinstance(f, ast.Attribute) and f.attr == 'manual_seed'
-                        and isinstance(f.value, ast.Name) and f.value.id == 'torch'):
-                    return True
-        return False
-
-    recon_dl = rd('experiments/recon_dl.py')
-    seg3d_train = rd('experiments/seg3d_train.py')
-    docs = {n: rd(n) for n in ('README.md', 'README.zh-CN.md', 'experiments/README.md',
-                               'experiments/recon_dl.py', 'docs/technical_report.md',
-                               'CHANGELOG.md')}
-
-    # ① 文档关于 torch.manual_seed 的说法必须与代码事实一致——【两个方向都要拦】。
-    #    初版只拦了「代码有、文档说没有」，而注释里却写着「反之亦然」，于是这个
-    #    专门用来防「注释说了代码没做的事」的测试，自己就是那样一处。
-    dl_seeded = calls_manual_seed(recon_dl)
-    denies = [n for n, t in docs.items()
-              if re.search(r'never calls?\s+`?torch\.manual_seed|从未调用\s*`?torch\.manual_seed', t)]
-    # 【覆盖范围有限，如实说明】这里匹配的是【目前文档里实际用过的】几种措辞，
-    # 不是「任何声称已加入种子的说法」。换一种写法就可能漏——所以本测试只声称
-    # 「覆盖已知措辞的双向检查」，不声称锁死了全部文档表述。
-    affirms = [n for n, t in docs.items()
-               if re.search(r'gained\s+`?torch\.manual_seed|加入\s*`?torch\.manual_seed'
-                            r'|now takes `seed=0` and pins|RNG was pinned|pinned only after'
-                            r'|RNG 是在.*才固定', t)]   # 不含 AST-detected：
-    # 那是在介绍检查机制，不是在声称调用当前存在——把它算作肯定陈述，会让
-    # 「将来合法删除 seed 并同步了所有事实文档」的情形反被这条断言判为违规。
-    check(not (dl_seeded and denies),
-          f"recon_dl 有 manual_seed 时无文档声称它没有（违规: {denies or '无'}）")
-    # 只在断言真被触发时才列文件名：前件为假时列出来会让一条 PASS 看着像有问题。
-    _bad = affirms if not dl_seeded else []
-    check(not _bad, "recon_dl 无 manual_seed 时无文档声称已加入"
-                    + (f"（违规: {_bad}）" if _bad else "（当前代码确有调用，此向不适用）"))
-
-    # ①b 变异自检：把真实调用注释掉之后，AST 判定必须翻转为 False，而字符串搜索
-    #     仍会报 True。没有这一条，「AST 比字符串搜索强」就只是注释里的一句声称。
-    mutated = recon_dl.replace('    torch.manual_seed(seed)\n',
-                               '    # torch.manual_seed(seed)\n')
-    check(mutated != recon_dl and not calls_manual_seed(mutated)
-          and 'torch.manual_seed' in mutated,
-          "变异自检：注释掉调用后 AST 翻转为 False，而字符串搜索仍为 True")
-
-    # ② 加种子后从未重跑比对过，因此不得出现「统计上等价」这类判断。
-    #    否定用法也一并禁止——与其给检查器开例外，不如换一种说法。
-    equiv = [n for n, t in docs.items()
-             if 'statistically equivalent' in t or '统计上相当' in t]
-    check(not equiv, f"无未经重跑支持的等价性措辞（违规: {equiv or '无'}）")
-
-    # ③ seed-fixed 只能用于训练侧 RNG 确实固定、且产物也产自固定之后的那条线。
-    #    研究四(seg3d_train)满足；研究三(recon_dl)的已提交产物早于补种子，不满足。
-    check(calls_manual_seed(seg3d_train), "seg3d_train 确有 manual_seed 调用（研究四标 seed-fixed 才成立）")
-    bad = [n for n in ('README.md', 'README.zh-CN.md')
-           for ln in docs[n].split('\n')
-           if 'recon_dl' in ln and ('seed-fixed' in ln or '种子固定' in ln)]
-    check(not bad, f"能力表未把研究三标成 seed-fixed（违规 {len(bad)} 行）")
-
-    # ④ packaging inventory、root 产品模块、实际 local imports 与公开架构清单同源核对。
-    #    不锁 LOC：行数随正常维护频繁变化，不能让每加一行都迫使公开文档改动。
-    pyproject = rd('pyproject.toml')
-    module_block = re.search(r'py-modules\s*=\s*\[(.*?)\]', pyproject, re.S)
-    declared = set(re.findall(r'"([a-z_0-9]+)"', module_block.group(1))) if module_block else set()
-    actual = {os.path.splitext(name)[0] for name in os.listdir(_ROOT)
-              if re.fullmatch(r'[a-z_0-9]+\.py', name)}
-
-    local_imports = set()
-    qt_importers = set()
-    for module in actual:
-        tree = ast.parse(rd(f'{module}.py'))
-        roots = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                roots.update(alias.name.split('.')[0] for alias in node.names)
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                roots.add(node.module.split('.')[0])
-        local_imports.update(roots & actual)
-        if 'PySide6' in roots:
-            qt_importers.add(module)
-
-    # constants.py 无 Qt，但属于常量表，不计入“compute modules”。
-    qt_free_compute = actual - qt_importers - {'constants'}
-    arch = rd('docs/ARCHITECTURE.md')
-    block = arch.split('—— Qt-free compute modules')[1]
-    block = block.split('\n', 1)[1].split('——')[0]   # 跳过分隔行自身（它首尾都有 ——）
-    listed = re.findall(r'^([a-z_0-9]+)\.py\s{2,}', block, re.M)
-    listed = [m for m in listed if m != 'constants']          # 常量表不算计算模块
-    check(len(listed) >= 5, f"模块清单解析出 {len(listed)} 条（<5 说明是本测试的定位写错了）")
-    count_match = re.search(r'\b(\d+) Qt-free compute modules', arch)
-    claimed = int(count_match.group(1)) if count_match else None
-
-    def inventory_errors(declared_modules, listed_modules, claimed_count):
-        errors = []
-        if declared_modules != actual:
-            errors.append(f"pyproject delta={sorted(declared_modules ^ actual)}")
-        missing_imports = local_imports - declared_modules
-        if missing_imports:
-            errors.append(f"local imports absent from wheel={sorted(missing_imports)}")
-        if set(listed_modules) != qt_free_compute:
-            errors.append(f"ARCHITECTURE delta={sorted(set(listed_modules) ^ qt_free_compute)}")
-        if claimed_count != len(qt_free_compute):
-            errors.append(f"claimed={claimed_count}, actual Qt-free compute={len(qt_free_compute)}")
-        return errors
-
-    inventory_bad = inventory_errors(declared, listed, claimed)
-    check(not inventory_bad,
-          f"pyproject/root imports/ARCHITECTURE inventory 一致（问题: {inventory_bad or '无'}）")
-    check(len(declared) == len(actual) and len(qt_free_compute) == claimed,
-          f"当前 candidate inventory：{len(declared)} top-level modules / "
-          f"{len(qt_free_compute)} Qt-free compute modules")
-
-    # known-bad 自检只改 synthetic set；不触碰 tracked pyproject/Markdown。
-    mutated_errors = inventory_errors(declared - {'dicom_geometry'}, listed, claimed)
-    check(any('dicom_geometry' in error for error in mutated_errors),
-          "known-bad inventory：synthetic 移除 dicom_geometry 会被 checker 拒绝")
+    tests_directory = os.path.join(_ROOT, 'tests')
+    sys.path.insert(0, tests_directory)
+    try:
+        module = importlib.import_module('test_workstation_ui_architecture')
+        suite = unittest.defaultTestLoader.loadTestsFromModule(module)
+        output = io.StringIO()
+        result = unittest.TextTestRunner(stream=output, verbosity=2).run(suite)
+        print(output.getvalue().rstrip())
+        check(result.testsRun >= 7 and result.wasSuccessful(),
+              f'workstation_ui 架构契约通过（{result.testsRun} 项）')
+    finally:
+        if sys.path and sys.path[0] == tests_directory:
+            sys.path.pop(0)
 
 
 def test_vs_seg_t1_adapter_contract():
@@ -11236,13 +8952,14 @@ def main_run():
     test_compare_physical_grid_chain(app)
     test_spatial_landmark_roundtrips(app)
     test_signed_dicom_orientation_chain(app)
+    test_workstation_ui_architecture_contract()
     test_vs_seg_t1_adapter_contract()
     test_vs_seg_t1_worker_protocol_contract()
     test_vs_seg_t1_supervisor_lifecycle()
     test_vs_seg_t1_metric_contract()
     test_runner_catches_qt_slot_exceptions()
-    test_raw_display_window_limits()
-    test_ct_preview_rescale_contract()
+    compute_contracts.test_raw_display_window_limits(check)
+    compute_contracts.test_ct_preview_rescale_contract(check)
     for test in (test_window_control_feedback, test_raw_window_and_mode_feedback,
                  test_ct_window_preview_without_hu,
                  test_full_ui_state_audit, test_drawing_context_audit,
@@ -11276,49 +8993,49 @@ def main_run():
                   test_matrix_recon_ui, test_crop_and_legend, test_compare_entry, test_panel_scroll,
                   test_mpr_linkage):
             t(app)
-        test_spacing_resample()  # 假 session，不加载权重
-        test_patient_space_geometry_contract()
-        test_phantom()        # 纯解析生成，无需 app
-        test_confidence_map() # 手工 logits，不加载模型
+        compute_contracts.test_spacing_resample(check)  # 假 session，不加载权重
+        compute_contracts.test_patient_space_geometry_contract(check)
+        compute_contracts.test_phantom(check)        # 纯解析生成，无需 app
+        compute_contracts.test_confidence_map(check) # 手工 logits，不加载模型
         test_model_card()     # 纯字符串组装，无需 app / 真实数据
         test_model_card_fallback()  # 产物缺失/损坏时的回退，无需 app
         test_label_palette()  # 纯数据校验，无需 app / 真实数据
-        test_quantify()      # 纯函数单测，无需 app / 真实数据
-        test_quantify_high_label()
-        test_lung_fallback()
-        test_followup()
-        test_registration()
-        test_projection()
-        test_mesh3d()
+        compute_contracts.test_quantify(check)      # 纯函数单测，无需 app / 真实数据
+        compute_contracts.test_quantify_high_label(check)
+        compute_contracts.test_lung_fallback(check)
+        compute_contracts.test_followup(check)
+        compute_contracts.test_registration(check)
+        compute_contracts.test_projection(check)
+        compute_contracts.test_mesh3d(check)
         test_undo_restores_confidence()
         test_model_card_bad_fields()
         test_stale_ai_cannot_overwrite_restored_mask()
         test_anisotropic_pixel_spacing(app)
-        test_mpr_geometry()
+        compute_contracts.test_mpr_geometry(check)
         test_dicom_landmark_orientation(app)
-        test_mask_cache_guard()
-        test_geometry_fingerprint_contract()
-        test_recon_numerics()          # 重建数值正确性：解析模体，无 Qt / 真实数据
-        test_asdpocs_numerics()        # ASD-POCS/TV 正则化：合成小系统，无 Qt / 真实数据
+        compute_contracts.test_mask_cache_guard(check)
+        compute_contracts.test_geometry_fingerprint_contract(check)
+        compute_contracts.test_recon_numerics(check)          # 重建数值正确性：解析模体，无 Qt / 真实数据
+        compute_contracts.test_asdpocs_numerics(check)        # ASD-POCS/TV 正则化：合成小系统，无 Qt / 真实数据
         test_recon_iter_options_contract()  # 迭代档位与方法的绑定：纯逻辑，无 Qt
         test_cluster_ci_artifact_safety()  # 覆写已提交产物的 fail-closed / 原子写：临时目录，无 Qt
         test_hu_declaration_tool_contract()  # HU 声明工具的差异面白名单与判据 fail-closed：合成 DICOM，无 Qt
         test_hu_declaration_tool_roundtrip()  # HU 声明工具的通过路径与 CLI 分支：合成 CT，无 Qt
-        test_public_wording_gate()         # 公开口径语义门：纯文本，无 Qt
-        test_markdown_emphasis_renders()   # Markdown 强调渲染门：纯文本，无 Qt
-        test_ordering_claims_hold_on_recompute()  # 排序/极值断言与产物对账：CSV + 纯 stdlib
-        test_dependency_declaration_complete()  # 第三方 import 与 requirements 对账：纯 stdlib
-        test_repository_contains_no_restricted_files()  # 禁区文件未被提交：git + 纯 stdlib
+        repository_contracts.test_public_wording_gate(check)         # 公开口径语义门：纯文本，无 Qt
+        repository_contracts.test_markdown_emphasis_renders(check)   # Markdown 强调渲染门：纯文本，无 Qt
+        repository_contracts.test_ordering_claims_hold_on_recompute(check)  # 排序/极值断言与产物对账：CSV + 纯 stdlib
+        repository_contracts.test_dependency_declaration_complete(check)  # 第三方 import 与 requirements 对账：纯 stdlib
+        repository_contracts.test_repository_contains_no_restricted_files(check)  # 禁区文件未被提交：git + 纯 stdlib
         test_compare_registration_label_truth()  # 配准状态如实标注：合成数组，无真实数据
         test_3d_track_failure_is_visible()       # 3D 追踪失败可区分：合成体数据，无真实数据
-        test_dl_recon_guard()
-        test_recon_pipeline_helpers()
-        test_sampling_density()       # 纯 recon.make_theta，无 Qt / 真实数据
+        compute_contracts.test_dl_recon_guard(check)
+        compute_contracts.test_recon_pipeline_helpers(check)
+        compute_contracts.test_sampling_density(check)       # 纯 recon.make_theta，无 Qt / 真实数据
         test_zero_grade_guards(app, m)  # 归零级守卫：合成数据，无真实数据依赖
-        test_withdrawn_claims_stay_withdrawn()  # 撤回结论防回潮：纯文本 + 已入库 CSV
-        test_model_checksums()        # 权重摘要清单与文档一致：纯文本 + 已入库 .onnx
-        test_performance_artifact_contract()  # 性能产物 provenance 合约：纯 stdlib + 临时文件
-        test_doc_code_consistency()   # 文档与代码一致性：纯文本，无 Qt / 真实数据
+        repository_contracts.test_withdrawn_claims_stay_withdrawn(check)  # 撤回结论防回潮：纯文本 + 已入库 CSV
+        repository_contracts.test_model_checksums(check)        # 权重摘要清单与文档一致：纯文本 + 已入库 .onnx
+        repository_contracts.test_performance_artifact_contract(check)  # 性能产物 provenance 合约：纯 stdlib + 临时文件
+        repository_contracts.test_doc_code_consistency(check)   # 文档与代码一致性：纯文本，无 Qt / 真实数据
     else:
         test_real_ct_annotation_project(app)
         v = _real_ct_test_viewer(app)
@@ -11335,7 +9052,7 @@ def main_run():
         test_roi(v, app)
         test_mpr_ruler_spacing(v, app)
         test_mpr_aniso_aspect(v, app)
-        test_sampling_density()
+        compute_contracts.test_sampling_density(check)
         test_compare(v, app)
         test_cine_keyboard(v, app)
         test_compliance(v, app)
@@ -11375,7 +9092,7 @@ def main_run():
         test_label_palette()
         test_model_card()
         test_model_card_fallback()
-        test_confidence_map()
+        compute_contracts.test_confidence_map(check)
         test_probe_hu(app)
         test_wheel_and_cine(app)
         test_matrix_recon_ui(app)
@@ -11383,47 +9100,47 @@ def main_run():
         test_compare_entry(app)
         test_panel_scroll(app)
         test_mpr_linkage(app)
-        test_spacing_resample()
-        test_patient_space_geometry_contract()
-        test_phantom()
+        compute_contracts.test_spacing_resample(check)
+        compute_contracts.test_patient_space_geometry_contract(check)
+        compute_contracts.test_phantom(check)
         test_phantom_recon_flow(app)
-        test_quantify()
-        test_quantify_high_label()
-        test_lung_fallback()
-        test_followup()
-        test_registration()
-        test_projection()
-        test_mesh3d()
+        compute_contracts.test_quantify(check)
+        compute_contracts.test_quantify_high_label(check)
+        compute_contracts.test_lung_fallback(check)
+        compute_contracts.test_followup(check)
+        compute_contracts.test_registration(check)
+        compute_contracts.test_projection(check)
+        compute_contracts.test_mesh3d(check)
         test_undo_restores_confidence()
         test_model_card_bad_fields()
         test_stale_ai_cannot_overwrite_restored_mask()
         test_anisotropic_pixel_spacing(app)
-        test_mpr_geometry()
+        compute_contracts.test_mpr_geometry(check)
         test_dicom_landmark_orientation(app)
-        test_mask_cache_guard()
-        test_geometry_fingerprint_contract()
-        test_recon_numerics()          # 重建数值正确性：解析模体，无 Qt / 真实数据
-        test_asdpocs_numerics()        # ASD-POCS/TV 正则化：合成小系统，无 Qt / 真实数据
+        compute_contracts.test_mask_cache_guard(check)
+        compute_contracts.test_geometry_fingerprint_contract(check)
+        compute_contracts.test_recon_numerics(check)          # 重建数值正确性：解析模体，无 Qt / 真实数据
+        compute_contracts.test_asdpocs_numerics(check)        # ASD-POCS/TV 正则化：合成小系统，无 Qt / 真实数据
         test_recon_iter_options_contract()  # 迭代档位与方法的绑定：纯逻辑，无 Qt
         test_cluster_ci_artifact_safety()  # 覆写已提交产物的 fail-closed / 原子写：临时目录，无 Qt
         test_hu_declaration_tool_contract()  # HU 声明工具的差异面白名单与判据 fail-closed：合成 DICOM，无 Qt
         test_hu_declaration_tool_roundtrip()  # HU 声明工具的通过路径与 CLI 分支：合成 CT，无 Qt
-        test_public_wording_gate()         # 公开口径语义门：纯文本，无 Qt
-        test_markdown_emphasis_renders()   # Markdown 强调渲染门：纯文本，无 Qt
-        test_ordering_claims_hold_on_recompute()  # 排序/极值断言与产物对账：CSV + 纯 stdlib
-        test_dependency_declaration_complete()  # 第三方 import 与 requirements 对账：纯 stdlib
-        test_repository_contains_no_restricted_files()  # 禁区文件未被提交：git + 纯 stdlib
+        repository_contracts.test_public_wording_gate(check)         # 公开口径语义门：纯文本，无 Qt
+        repository_contracts.test_markdown_emphasis_renders(check)   # Markdown 强调渲染门：纯文本，无 Qt
+        repository_contracts.test_ordering_claims_hold_on_recompute(check)  # 排序/极值断言与产物对账：CSV + 纯 stdlib
+        repository_contracts.test_dependency_declaration_complete(check)  # 第三方 import 与 requirements 对账：纯 stdlib
+        repository_contracts.test_repository_contains_no_restricted_files(check)  # 禁区文件未被提交：git + 纯 stdlib
         test_compare_registration_label_truth()  # 配准状态如实标注：合成数组，无真实数据
         test_3d_track_failure_is_visible()       # 3D 追踪失败可区分：合成体数据，无真实数据
-        test_dl_recon_guard()
-        test_recon_pipeline_helpers()
+        compute_contracts.test_dl_recon_guard(check)
+        compute_contracts.test_recon_pipeline_helpers(check)
         test_zero_grade_guards(app, m)  # 归零级守卫：合成数据，无真实数据依赖
-        test_withdrawn_claims_stay_withdrawn()  # 撤回结论防回潮：纯文本 + 已入库 CSV
-        test_model_checksums()        # 权重摘要清单与文档一致：纯文本 + 已入库 .onnx
-        test_performance_artifact_contract()  # 性能产物 provenance 合约：纯 stdlib + 临时文件
-        test_doc_code_consistency()   # 文档与代码一致性：纯文本，无 Qt / 真实数据
+        repository_contracts.test_withdrawn_claims_stay_withdrawn(check)  # 撤回结论防回潮：纯文本 + 已入库 CSV
+        repository_contracts.test_model_checksums(check)        # 权重摘要清单与文档一致：纯文本 + 已入库 .onnx
+        repository_contracts.test_performance_artifact_contract(check)  # 性能产物 provenance 合约：纯 stdlib + 临时文件
+        repository_contracts.test_doc_code_consistency(check)   # 文档与代码一致性：纯文本，无 Qt / 真实数据
         # 仅全套：需完整 git 历史，CI 浅克隆里没有 baseline object
-        test_readme_self_attestation()  # README diff 自证点：git + 纯 stdlib
+        repository_contracts.test_readme_self_attestation(check)  # README diff 自证点：git + 纯 stdlib
         v.close(); app.processEvents(); v._test_directory.cleanup()
     total, passed = len(_CHECKS), sum(_CHECKS)
     # 这一行是计数的权威口径：报测试数请用它，不要数日志里的 PASS 行。

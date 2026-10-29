@@ -17,8 +17,6 @@ import hashlib
 import json
 import math
 import os
-import shutil
-import tempfile
 import uuid
 from copy import deepcopy
 from datetime import datetime
@@ -34,9 +32,7 @@ from PySide6.QtCore import (
     QSignalBlocker,
     Qt,
     QThread,
-    QTimer,
     QUrl,
-    Signal,
 )
 from PySide6.QtGui import (
     QColor,
@@ -93,127 +89,24 @@ from tumor_model_admission import (
     candidate_mask_admission,
     default_vs_t1_candidate_identity_provider,
     product_execution_admission,
-    qualify_bound_candidate_mask,
 )
 from vs_seg_t1_adapter import (
-    prepare_vs_t1_image,
     qualify_vs_t1_request,
     qualify_vs_t1_source,
 )
 from vs_seg_t1_worker import (
-    attested_candidate_record,
     load_bound_candidate_npz,
-    save_bound_candidate_npz,
-    stage_vs_t1_worker_job,
-    verify_worker_candidate,
 )
-
-_MAX_RECENT_SESSION_BYTES = 64 * 1024
-
-
-def _parse_recent_session_hint(raw):
-    """解析并校验 QSettings 中的 recent_session JSON 提示（纯函数，无 Qt）。"""
-    if not isinstance(raw, str) or not raw.strip():
-        raise ValueError('No recent session hint is stored')
-    encoded = raw.encode('utf-8')
-    if len(encoded) > _MAX_RECENT_SESSION_BYTES:
-        raise ValueError('Recent session hint exceeds the 64 KiB limit')
-
-    def pairs_hook(pairs):
-        keys = [key for key, _ in pairs]
-        if len(keys) != len(set(keys)):
-            raise ValueError('Duplicate JSON keys in recent session hint')
-        return dict(pairs)
-
-    def bad_const(token):
-        raise ValueError(f'Non-finite JSON constant in recent session hint: {token}')
-
-    data = json.loads(raw, object_pairs_hook=pairs_hook, parse_constant=bad_const)
-    if not isinstance(data, dict) or type(data.get('schema')) is not int or data.get('schema') != 1:
-        raise ValueError('Unsupported recent session schema')
-    project_path = data.get('project_path')
-    if (not isinstance(project_path, str) or not os.path.isabs(project_path)
-            or not project_path.endswith('.miwproj')):
-        raise ValueError('Recent session project_path must be an absolute .miwproj path')
-    study_uid = data.get('study_uid')
-    document_id = data.get('document_id')
-    if not isinstance(study_uid, str) or not study_uid or not isinstance(document_id, str) or not document_id:
-        raise ValueError('Recent session study_uid and document_id are required')
-    saved_revision = data.get('saved_revision')
-    if type(saved_revision) is not int or saved_revision < 0:
-        raise ValueError('Recent session saved_revision must be a non-negative integer')
-    saved_at = data.get('saved_at', '')
-    if not isinstance(saved_at, str):
-        raise ValueError('Recent session saved_at must be a string')
-    source_dirs = data.get('source_dirs', [])
-    if (not isinstance(source_dirs, list) or len(source_dirs) > 64
-            or not all(isinstance(item, str) and os.path.isabs(item) for item in source_dirs)):
-        raise ValueError('Recent session source_dirs must be a bounded list of absolute paths')
-    dedup_dirs = []
-    for item in source_dirs:
-        norm = os.path.abspath(item)
-        if norm not in dedup_dirs:
-            dedup_dirs.append(norm)
-    active_series_uid = data.get('active_series_uid')
-    if active_series_uid is not None and (not isinstance(active_series_uid, str) or not active_series_uid):
-        raise ValueError('Recent session active_series_uid must be a non-empty string or null')
-    raw_states = data.get('series_states', {})
-    if not isinstance(raw_states, dict) or len(raw_states) > 256:
-        raise ValueError('Recent session series_states must be a bounded object')
-    series_states = {}
-    for sid, state in raw_states.items():
-        if not isinstance(sid, str) or not sid or not isinstance(state, dict):
-            raise ValueError('Invalid series_states entry in recent session hint')
-        cursor = state.get('cursor')
-        if cursor is not None:
-            if (not isinstance(cursor, list) or len(cursor) != 3
-                    or not all(type(c) is int and c >= 0 for c in cursor)):
-                raise ValueError('Recent session cursor must be 3 non-negative integers')
-        layer_id = state.get('active_layer_id')
-        if layer_id is not None and (not isinstance(layer_id, str) or not layer_id):
-            raise ValueError('Recent session active_layer_id must be a non-empty string')
-        series_states[sid] = {'cursor': cursor, 'active_layer_id': layer_id}
-    layout = data.get('layout', 0)
-    if type(layout) is not int or layout not in (0, 1, 2):
-        layout = 0
-    mpr = data.get('mpr', False)
-    if not isinstance(mpr, bool):
-        mpr = False
-    raw_planes = data.get('view_planes', {})
-    view_planes = {}
-    if isinstance(raw_planes, dict):
-        for k, v in raw_planes.items():
-            if k in ('1', '2', '3', '4') and type(v) is int and v in (AXIAL, CORONAL, SAGITTAL):
-                view_planes[int(k)] = v
-    return {
-        'schema': 1,
-        'project_path': os.path.abspath(project_path),
-        'study_uid': study_uid,
-        'document_id': document_id,
-        'saved_revision': saved_revision,
-        'saved_at': saved_at,
-        'source_dirs': dedup_dirs,
-        'active_series_uid': active_series_uid,
-        'series_states': series_states,
-        'layout': layout,
-        'mpr': mpr,
-        'view_planes': view_planes,
-    }
-
-
-class ProjectSaveWorker(QThread):
-    """只压缩不可变快照并写盘；结果由 finished 信号交回主线程。"""
-
-    def __init__(self, snapshot, path, generation, parent=None):
-        super().__init__(parent)
-        self.snapshot, self.path, self.generation = snapshot, path, generation
-        self.receipt, self.error = None, None
-
-    def run(self):
-        try:
-            self.receipt = save_project_snapshot(self.snapshot, self.path)
-        except Exception as exc:
-            self.error = str(exc)
+from workstation_ui.candidate_task import CandidateMaskWorker as CandidateMaskWorker
+from workstation_ui.mesh_preview import MeshPreviewDialog
+from workstation_ui.mesh_preview import MeshView as MeshView
+from workstation_ui.project_save import ProjectSaveCoordinator
+from workstation_ui.session_state import (
+    _MAX_RECENT_SESSION_BYTES as _MAX_RECENT_SESSION_BYTES,
+)
+from workstation_ui.session_state import (
+    _parse_recent_session_hint as _parse_recent_session_hint,
+)
 
 
 class SeriesRegistrationWorker(QThread):
@@ -230,117 +123,6 @@ class SeriesRegistrationWorker(QThread):
             self.result = series_registration.register_rigid_3d(self.moving, self.fixed, cancelled=self.cancelled.is_set)
         except Exception as exc:
             self.error = str(exc)
-
-
-class CandidateMaskWorker(QThread):
-    """在后台线程驱动受监督的独立子进程候选推理，并校验来源/几何/预处理/模型绑定。"""
-
-    def __init__(self, card, request, source, document_id, series_uid,
-                 source_binding, geometry_binding, generation, *,
-                 supervisor=None, job_dir=None, artifact_output_path=None, parent=None):
-        super().__init__(parent)
-        self.card = card
-        self.request = request
-        self.source = source
-        self.document_id = document_id
-        self.series_uid = series_uid
-        self.source_binding = deepcopy(source_binding)
-        self.geometry_binding = deepcopy(geometry_binding)
-        self.generation = int(generation)
-        self._supervisor = supervisor
-        self._owns_supervisor = supervisor is None
-        self._job_dir = os.path.abspath(os.fspath(job_dir)) if job_dir is not None else None
-        self._owns_job_dir = job_dir is None
-        self.artifact_output_path = (
-            os.path.abspath(os.fspath(artifact_output_path))
-            if artifact_output_path is not None else None
-        )
-        self.cancelled = Event()
-        self.bound_candidate = None
-        self.artifact_path = None
-        self.error = None
-        self.failed_gates = ()
-        self.termination_reason = None
-        self._handle = None
-
-    def cancel(self):
-        """只取消本任务自己的 handle；共享监督器上的其他任务不受影响。"""
-        self.cancelled.set()
-        handle = self._handle
-        if handle is not None:
-            try:
-                handle.cancel()
-            except Exception:
-                pass
-
-    def run(self):
-        work_dir = self._job_dir
-        temp_root = None
-        sup = self._supervisor
-        try:
-            if self.cancelled.is_set():
-                self.termination_reason = 'cancelled_by_ui'
-                return
-            decision = candidate_mask_admission(self.card)
-            if not decision.admitted:
-                raise CandidateAdmissionError(decision.failed_gates)
-            prepared = prepare_vs_t1_image(self.request, self.source)
-            if self.cancelled.is_set():
-                self.termination_reason = 'cancelled_by_ui'
-                return
-            if work_dir is None:
-                temp_root = tempfile.mkdtemp(prefix='mui-vs-worker-')
-                work_dir = os.path.join(temp_root, 'job')
-            else:
-                os.makedirs(os.path.dirname(work_dir), exist_ok=True)
-            staged_job = stage_vs_t1_worker_job(prepared, work_dir)
-            if self.cancelled.is_set():
-                self.termination_reason = 'cancelled_by_ui'
-                return
-            if sup is None:
-                raise ValueError('An explicit VSWorkerSupervisor is required for candidate execution')
-            handle = sup.start(
-                staged_job,
-                case_token=f'{self.document_id}:{self.series_uid}:{self.generation}',
-            )
-            self._handle = handle
-            if self.cancelled.is_set():
-                handle.cancel()
-            outcome = handle.wait()
-            self.termination_reason = outcome.status
-            if self.cancelled.is_set() or outcome.status != 'succeeded':
-                self.error = (
-                    outcome.failure_code
-                    or f'Candidate worker ended in status {outcome.status} (exit={outcome.exit_code})'
-                )
-                return
-            verified = verify_worker_candidate(staged_job, prepared, self.source)
-            bound = qualify_bound_candidate_mask(
-                self.card,
-                attested_candidate_record(staged_job, verified),
-                self.source,
-                request=self.request,
-                prepared=prepared,
-            )
-            if self.cancelled.is_set():
-                self.termination_reason = 'cancelled_by_ui'
-                return
-            if self.artifact_output_path is not None:
-                self.artifact_path = save_bound_candidate_npz(self.artifact_output_path, bound)
-            self.bound_candidate = bound
-        except CandidateAdmissionError as exc:
-            self.failed_gates = exc.failed_gates
-            self.error = str(exc)
-        except Exception as exc:
-            self.error = str(exc)
-        finally:
-            if self._owns_supervisor and sup is not None:
-                try:
-                    sup.shutdown(wait=True)
-                except Exception:
-                    pass
-            if temp_root and os.path.isdir(temp_root):
-                shutil.rmtree(temp_root, ignore_errors=True)
 
 
 class RegistrationReviewDialog(QDialog):
@@ -397,47 +179,6 @@ class RegistrationReviewDialog(QDialog):
         keep = QPushButton('Keep candidate' if english else '仅保留候选'); keep.clicked.connect(self.reject)
         accept = QPushButton('Reviewed all planes — adopt' if english else '已检查三面，采用'); accept.clicked.connect(self.accept)
         buttons.addWidget(keep); buttons.addWidget(accept)
-
-
-class MeshView(QLabel):
-    """可用鼠标拖动旋转的三维预览控件。
-
-    横向拖动改方位角、纵向拖动改俯仰角，灵敏度 0.5°/px（实测这个值在 360px 视图上
-    拖过半屏正好转半圈，手感接近常见的三维查看器）。俯仰角夹在 ±89°：到 ±90° 时
-    视线与旋转轴共线，方位角失去意义（万向节锁），画面会在拖动中突然翻转。
-
-    自身只负责「把像素位移换算成角度并发信号」，不碰网格与渲染——渲染策略
-    （拖动降质、松手提质）由弹窗持有，因为只有它知道两套网格。
-    """
-    rotated = Signal(float, float)   # (azimuth, elevation)，已累积的绝对角度
-    settled = Signal()               # 松开鼠标：可以做高质量重渲染了
-
-    def __init__(self, azimuth=30.0, elevation=20.0, parent=None):
-        super().__init__(parent)
-        self.azimuth, self.elevation = float(azimuth), float(elevation)
-        self._last = None
-        self.setCursor(Qt.OpenHandCursor)
-
-    def mousePressEvent(self, ev):
-        self._last = ev.position(); self.setCursor(Qt.ClosedHandCursor)
-
-    def mouseMoveEvent(self, ev):
-        if self._last is None: return
-        p = ev.position(); dx = p.x() - self._last.x(); dy = p.y() - self._last.y()
-        self._last = p
-        self.azimuth = (self.azimuth + dx * 0.5) % 360.0
-        self.elevation = max(-89.0, min(89.0, self.elevation - dy * 0.5))
-        self.rotated.emit(self.azimuth, self.elevation)
-
-    def mouseReleaseEvent(self, ev):
-        if self._last is None: return
-        self._last = None; self.setCursor(Qt.OpenHandCursor); self.settled.emit()
-
-    def set_angles(self, azimuth, elevation):
-        """由预设视角按钮调用：直接跳到指定角度（同样走 rotated → settled 两步）。"""
-        self.azimuth = float(azimuth) % 360.0
-        self.elevation = max(-89.0, min(89.0, float(elevation)))
-        self.rotated.emit(self.azimuth, self.elevation); self.settled.emit()
 
 
 def mask_cache_matches(saved_uid, saved_shape, saved_fingerprint,
@@ -1947,12 +1688,13 @@ class AnnotationMixin:
         self._series_source_dirs = {}
         self._recent_source_dirs = []
         self._last_restore_warnings = ()
-        self._last_save_error = ''
-        self._last_saved_at = ''
-        self._save_worker = None
-        self._save_pending = False
-        self._save_generation = 0
-        self._save_sync_wait = False
+        self._save_coordinator = ProjectSaveCoordinator(
+            capture_latest=self._capture_latest_project_save,
+            writer=lambda snapshot, path: save_project_snapshot(snapshot, path),
+            status_changed=self._refresh_project_status,
+            on_saved=self._on_current_project_saved,
+            parent=self,
+        )
         self._leaving_document = False
         self._registration_worker = None
         self._registration_generation = 0
@@ -1961,12 +1703,71 @@ class AnnotationMixin:
         self._last_candidate_error = ''
         self._last_candidate_version = None
         self.candidate_identity_provider = default_vs_t1_candidate_identity_provider
-        self._autosave_idle = QTimer(self); self._autosave_idle.setSingleShot(True)
-        self._autosave_idle.setInterval(2000)
-        self._autosave_max = QTimer(self); self._autosave_max.setSingleShot(True)
-        self._autosave_max.setInterval(30000)
-        self._autosave_idle.timeout.connect(self._start_project_save)
-        self._autosave_max.timeout.connect(self._start_project_save)
+
+    def _capture_latest_project_save(self):
+        doc = self.study_document
+        self._remember_active_series()
+        return capture_project_snapshot(doc), (doc.project_path or self._project_path_for_study(doc.study_uid))
+
+    def _on_current_project_saved(self, document):
+        self._mask_cache_clear_requested = False
+        self._record_recent_session(document)
+
+    @property
+    def _autosave_idle(self):
+        return self._save_coordinator.idle
+
+    @property
+    def _autosave_max(self):
+        return self._save_coordinator.maximum
+
+    @property
+    def _save_worker(self):
+        return self._save_coordinator.worker
+
+    @_save_worker.setter
+    def _save_worker(self, value):
+        self._save_coordinator.worker = value
+
+    @property
+    def _save_pending(self):
+        return self._save_coordinator.pending
+
+    @_save_pending.setter
+    def _save_pending(self, value):
+        self._save_coordinator.pending = value
+
+    @property
+    def _save_generation(self):
+        return self._save_coordinator.generation
+
+    @_save_generation.setter
+    def _save_generation(self, value):
+        self._save_coordinator.generation = value
+
+    @property
+    def _save_sync_wait(self):
+        return self._save_coordinator.sync_wait
+
+    @_save_sync_wait.setter
+    def _save_sync_wait(self, value):
+        self._save_coordinator.sync_wait = value
+
+    @property
+    def _last_save_error(self):
+        return self._save_coordinator.last_error
+
+    @_last_save_error.setter
+    def _last_save_error(self, value):
+        self._save_coordinator.last_error = value
+
+    @property
+    def _last_saved_at(self):
+        return self._save_coordinator.last_saved_at
+
+    @_last_saved_at.setter
+    def _last_saved_at(self, value):
+        self._save_coordinator.last_saved_at = value
 
     def _record_source_directory(self, path, sources):
         if not path:
@@ -2070,7 +1871,7 @@ class AnnotationMixin:
                     self._series_source_dirs = {}
                     self._recent_source_dirs = []
                 self.study_document.on_change = None
-            self._save_generation += 1
+        self._save_coordinator.bind(document)
         self.study_document = document
         document.on_change = self._on_document_changed
         self._last_save_error = ''
@@ -2078,76 +1879,18 @@ class AnnotationMixin:
         self._refresh_registration_controls()
 
     def _on_document_changed(self, document):
-        if document is not self.study_document:
-            return
-        self._refresh_project_status()
-        if (not self._autosave_enabled or self._leaving_document
-                or document.revision == document.saved_revision
-                or not document.study_uid or not any(r.source_binding for r in document.series.values())):
-            return
-        self._autosave_idle.start()
-        if not self._autosave_max.isActive():
-            self._autosave_max.start()
+        self._save_coordinator.document_changed(
+            document, autosave_enabled=self._autosave_enabled,
+            leaving_document=self._leaving_document)
 
     def _start_project_save(self):
-        self._autosave_idle.stop(); self._autosave_max.stop()
-        doc = self.study_document
-        if doc is None:
-            return False
-        if self._save_worker is not None:
-            self._save_pending = True
-            return True
-        try:
-            self._remember_active_series()
-            snapshot = capture_project_snapshot(doc)
-            path = doc.project_path or self._project_path_for_study(doc.study_uid)
-            worker = ProjectSaveWorker(snapshot, path, self._save_generation, self)
-            self._save_worker = worker; self._save_pending = False
-            self._last_save_error = ''
-            worker.finished.connect(self._on_save_worker_finished)
-            worker.start()
-            self._refresh_project_status()
-            return True
-        except (OSError, ValueError, TypeError, AttributeError, MemoryError) as exc:
-            self._last_save_error = str(exc); self._save_pending = False
-            self._refresh_project_status()
-            return False
+        return self._save_coordinator.start()
 
     def _on_save_worker_finished(self):
-        worker = self.sender()
-        if worker is not self._save_worker:
-            return
-        self._save_worker = None
-        doc = self.study_document
-        current = (doc is not None and worker.generation == self._save_generation
-                   and worker.snapshot.manifest['document_id'] == doc.document_id)
-        pending = self._save_pending; self._save_pending = False
-        if current:
-            if worker.error is not None:
-                self._last_save_error = worker.error
-            elif worker.receipt is not None:
-                receipt = worker.receipt
-                doc.project_path = receipt.path
-                doc.saved_revision = receipt.revision
-                doc.saved_at = receipt.saved_at
-                self._last_saved_at = receipt.saved_at; self._last_save_error = ''
-                if doc.revision == receipt.revision:
-                    self._mask_cache_clear_requested = False
-                    self._autosave_idle.stop(); self._autosave_max.stop()
-                    if (receipt.document_id == doc.document_id
-                            and receipt.revision == worker.snapshot.manifest['revision'] == doc.revision):
-                        self._record_recent_session(doc)
-        self._refresh_project_status()
-        worker.deleteLater()
-        if pending and doc is not None and (not current or not worker.error) and not self._save_sync_wait:
-            self._start_project_save()
+        self._save_coordinator.finished(self.sender())
 
     def _wait_project_worker(self):
-        worker = self._save_worker
-        if worker is not None:
-            loop = QEventLoop(self)
-            worker.finished.connect(loop.quit)
-            loop.exec()
+        self._save_coordinator.wait_worker()
 
     def _save_project_sync(self):
         doc = self.study_document
@@ -2315,8 +2058,7 @@ class AnnotationMixin:
             doc.project_path = target
             doc.saved_revision = -1
             # 旧 worker 仍可完成旧路径，但其回执不得将用户新选路径改回去。
-            self._save_generation += 1
-            self._save_pending = self._save_worker is not None
+            self._save_coordinator.invalidate_path()
             self._on_document_changed(doc)
         self._refresh_project_status()
         return True
@@ -2734,78 +2476,9 @@ class AnnotationMixin:
         nm = next((r['name_en'] if e else r['name_zh'] for r in self._organ_stats if r['id'] == lid),
                   ("Manual annotation" if e else "手动标注") if lid == MANUAL_TRACK_LABEL else f"label {lid}")
         rgb = (int(LABEL_LUT[lid][0]), int(LABEL_LUT[lid][1]), int(LABEL_LUT[lid][2]))
-        dlg = QDialog(self)
-        dlg.setWindowTitle(f"3D · {nm}")
-        dlg.setStyleSheet(_DIALOG_STYLE)
-        lay = QVBoxLayout(dlg)
-
-        # 拖动降质、松手提质：实测完整网格渲染约 100–140ms/帧，拖动时会明显顿挫；
-        # 再减一档面到 grid=16（约 2000 面、~55ms）拖起来才跟手。松开鼠标后立刻用
-        # 完整网格重渲染一帧，所以静止时看到的始终是全精度画面。
-        # 这只影响预览显示——形状特征与 STL 导出一律用完整网格 verts/faces。
-        dv, df = mesh3d.decimate_vertex_clustering(verts, faces, grid=16)
-        SZ = 360
-        view = MeshView(azimuth=30.0, elevation=20.0)
-        view.setFixedSize(SZ, SZ)
-        view.setStyleSheet("background:#0D1117; border:1px solid #30363D;")
-        lb_ang = QLabel(); lb_ang.setStyleSheet(f"color:{_DIALOG_FG_MUTED}; font-size:10px;")
-
-        def paint(v, f):
-            arr = np.ascontiguousarray(mesh3d.render_mesh(v, f, size=SZ, azimuth=view.azimuth,
-                                                          elevation=view.elevation, rgb=rgb))
-            h, w = arr.shape[:2]
-            view.setPixmap(QPixmap.fromImage(
-                QImage(arr.data, w, h, w * 4, QImage.Format_RGBA8888).copy()))
-            lb_ang.setText(("Azimuth %.0f° · Elevation %.0f° — drag to rotate" if e else
-                            "方位角 %.0f° · 俯仰角 %.0f° —— 按住拖动可旋转")
-                           % (view.azimuth, view.elevation))
-
-        # 防重入：鼠标移动事件比一帧渲染密得多，不设闸门会积压成越拖越卡的事件队列。
-        # 丢弃渲染中到达的中间帧不影响正确性——下一帧用的是控件里最新的绝对角度。
-        busy = {'v': False}
-        def on_rotate(_az, _el):
-            if busy['v']: return
-            busy['v'] = True
-            try: paint(dv, df)
-            finally: busy['v'] = False
-        view.rotated.connect(on_rotate)
-        view.settled.connect(lambda: paint(verts, faces))
-
-        row = QHBoxLayout(); row.addWidget(view); row.addStretch()
-        col = QVBoxLayout()
-        col.addWidget(QLabel("View" if e else "视角"))
-        for label_zh, label_en, az, el in (("前", "Ant", 90, 0), ("后", "Post", 270, 0),
-                                           ("左", "Left", 180, 0), ("右", "Right", 0, 0),
-                                           ("上", "Sup", 90, 89), ("斜", "Oblique", 30, 20)):
-            b = QPushButton(label_en if e else label_zh); b.setFixedWidth(74)
-            b.clicked.connect(lambda _=False, a=az, elv=el: view.set_angles(a, elv))
-            col.addWidget(b)
-        col.addStretch(); row.addLayout(col)
-        lay.addLayout(row)
-        lay.addWidget(lb_ang)
-        paint(verts, faces)
-        # 形状特征：体积可信；表面积/球形度受 marching cubes 阶梯效应系统性影响，
-        # 故在界面上直接标注"相对比较用"，避免被当作绝对几何量引用。
-        txt = (f"Surface {stats['surface_area_mm2'] / 100:.1f} cm² · "
-               f"Volume {stats['volume_mm3'] / 1000:.1f} mL · "
-               f"Sphericity {stats['sphericity']:.3f} · "
-               f"{stats['n_faces']:,} faces" if e else
-               f"表面积 {stats['surface_area_mm2'] / 100:.1f} cm² · "
-               f"体积 {stats['volume_mm3'] / 1000:.1f} mL · "
-               f"球形度 {stats['sphericity']:.3f} · "
-               f"{stats['n_faces']:,} 面片")
-        lb_s = QLabel(txt); lb_s.setStyleSheet(f"color:{_DIALOG_FG};"); lay.addWidget(lb_s)
-        note = QLabel("Pipeline: marching cubes → Taubin smoothing → decimation. On an analytic "
-                      "sphere: volume within 0.1%, surface area within ~1.3%."
-                      if e else
-                      "流程：marching cubes → Taubin 平滑 → 减面。解析球体验算：体积误差 0.1% 以内，"
-                      "表面积误差约 1.3%。")
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color:{_DIALOG_FG_MUTED}; font-size:10px;")
-        lay.addWidget(note)
-        btn = QPushButton("Export STL" if e else "导出 STL")
-        btn.clicked.connect(lambda: self._export_stl(nm, verts, faces))
-        lay.addWidget(btn)
+        dlg = MeshPreviewDialog(verts, faces, stats, name=nm, rgb=rgb,
+                                english=e, export_callback=self._export_stl,
+                                style=_DIALOG_STYLE, parent=self)
         dlg.exec()
 
     def _export_stl(self, nm, verts, faces):
