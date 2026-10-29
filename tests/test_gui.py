@@ -8193,6 +8193,37 @@ def test_candidate_mask_identity_regression(app):
           f"P3 身份/绑定/生命周期回归 {sum(p3._CHECKS)}/{len(p3._CHECKS)} 全部通过")
 
 
+def test_stl_export_destination_failure(app):
+    """Regular-file export destination must warn without changing the mesh or working mask."""
+    import tempfile
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        viewer = m.MedicalViewer(autosave=False)
+        try:
+            destination = Path(temp_dir) / 'occupied'
+            destination.write_text('keep', encoding='utf-8')
+            viewer.export_dir = str(destination)
+            viewer.anonymize = False
+            viewer.dicom_datasets = [SimpleNamespace(PatientID='SYNTH')]
+            viewer.volume_mask = np.ones((2, 2, 2), dtype=np.uint8)
+            before = viewer.volume_mask.copy()
+            verts = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
+            faces = np.array([[0, 1, 2]], dtype=np.int32)
+            verts_before, faces_before = verts.copy(), faces.copy()
+            with patch.object(QMessageBox, 'warning') as warning, patch.object(QMessageBox, 'information') as info:
+                viewer._export_stl('Liver', verts, faces)
+            check(warning.call_count == 1 and not info.called
+                  and np.array_equal(viewer.volume_mask, before)
+                  and np.array_equal(verts, verts_before) and np.array_equal(faces, faces_before)
+                  and destination.read_text(encoding='utf-8') == 'keep',
+                  'STL 目标路径为普通文件时提示失败，不抛异常、不改网格来源蒙版或原文件')
+        finally:
+            viewer.close(); app.processEvents()
+
+
 def test_viewer_working_mask_npz_export(app):
     import tempfile
     from pathlib import Path
@@ -8901,6 +8932,7 @@ def main_run():
     test_series_metadata_link()
     test_viewer_working_mask_npz_export(app)
     test_candidate_mask_identity_regression(app)
+    test_stl_export_destination_failure(app)
     test_viewer_recent_session_restore(app)
     test_viewer_save_directory_collision(app)
     test_viewer_partial_project_preservation(app)

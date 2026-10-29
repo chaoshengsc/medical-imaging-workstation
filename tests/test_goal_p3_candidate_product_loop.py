@@ -730,8 +730,10 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
 
             # 3.45 界面入口：缺身份依据时拒绝；提供已准入模型卡与请求时只读接入
             check(
-                hasattr(viewer, 'btn_load_candidate') and viewer.btn_load_candidate.isEnabled(),
-                '连接来源序列后“载入候选分割结果”按钮可用',
+                hasattr(viewer, 'btn_load_candidate') and not viewer.btn_load_candidate.isEnabled()
+                and ('序列证据' in viewer.btn_load_candidate.toolTip()
+                     or 'sequence evidence' in viewer.btn_load_candidate.toolTip()),
+                '默认 provider 拒绝未确认序列时，候选按钮禁用并说明证据缺失',
             )
             layers_before = set(viewer.study_document.series[viewer.active_series_uid].layers)
             with patch.object(QMessageBox, 'warning', return_value=QMessageBox.Ok) as warn:
@@ -751,8 +753,41 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
                 test_card, _attest(ui_restored, ui_req), ui_src, request=ui_req, prepared=ui_prepared)
             ui_npz = root / 'ui_candidate.npz'
             save_bound_candidate_npz(ui_npz, ui_bound)
+            provider_calls = []
+            provider_state = {'identity': (test_card, ui_req)}
+            def ui_provider(source):
+                provider_calls.append(source)
+                return provider_state['identity']
+            viewer.candidate_identity_provider = ui_provider
+            check(viewer.btn_load_candidate.isEnabled() and len(provider_calls) == 1,
+                  '切换到合格 provider 后按钮立即启用')
+            for _ in range(3):
+                viewer._refresh_mask_io_controls()
+            check(len(provider_calls) == 1,
+                  '同一 provider、来源和绑定反复刷新只查询一次 UI 可用性')
+            provider_state['identity'] = None
+            with patch.object(QMessageBox, 'warning', return_value=QMessageBox.Ok) as warn:
+                refused_on_click = not viewer.load_candidate_mask_from_dialog(str(ui_npz))
+            check(refused_on_click and warn.called and not viewer.btn_load_candidate.isEnabled()
+                  and set(viewer.study_document.series[viewer.active_series_uid].layers) == layers_before,
+                  '按钮曾可用时点击仍重新查询 provider；身份撤销后拒绝并更新禁用状态')
             viewer.candidate_identity_provider = lambda source: (test_card, ui_req)
-            ok = viewer.load_candidate_mask_from_dialog(str(ui_npz))
+            check(viewer.btn_load_candidate.isEnabled(), 'provider 切换后按钮重新检查并启用')
+            ui_record = viewer.study_document.series[viewer.active_series_uid]
+            original_binding = ui_record.source_binding
+            ui_record.source_binding = None
+            viewer._refresh_mask_io_controls()
+            check(not viewer.btn_load_candidate.isEnabled(), '来源绑定失效后按钮立即禁用')
+            ui_record.source_binding = original_binding
+            viewer._refresh_mask_io_controls()
+            check(viewer.btn_load_candidate.isEnabled(), '恢复来源绑定后重新查询并启用')
+            viewer.candidate_identity_provider = lambda source: (_ for _ in ()).throw(RuntimeError('provider failed'))
+            check(not viewer.btn_load_candidate.isEnabled() and '检查失败' in viewer.btn_load_candidate.toolTip(),
+                  'provider 异常转为禁用提示，不让 UI 刷新崩溃')
+            viewer.candidate_identity_provider = lambda source: (test_card, ui_req)
+            with patch('annotation_lab.QFileDialog.getOpenFileName', return_value=(str(ui_npz), '')):
+                viewer.btn_load_candidate.click()
+            ok = len(set(viewer.study_document.series[viewer.active_series_uid].layers) - layers_before) == 1
             new_layers = set(viewer.study_document.series[viewer.active_series_uid].layers) - layers_before
             check(
                 ok and len(new_layers) == 1
@@ -760,6 +795,16 @@ def test_qt_async_worker_lifecycle_and_race_controls() -> None:
                 '提供模型卡与请求身份后，界面入口把候选载入为只读图层',
             )
             viewer.candidate_identity_provider = None
+            check(not viewer.btn_load_candidate.isEnabled()
+                  and ('未配置' in viewer.btn_load_candidate.toolTip()
+                       or 'No candidate identity provider' in viewer.btn_load_candidate.toolTip()),
+                  'provider 为 None 时按钮禁用并给出配置原因')
+            viewer.toggle_language()
+            check('No candidate identity provider' in viewer.btn_load_candidate.toolTip(),
+                  '切换英文时，缓存的候选不可用提示同步改为英文')
+            viewer.toggle_language()
+            check('未配置' in viewer.btn_load_candidate.toolTip(),
+                  '切回中文时，候选不可用提示同步改为中文')
 
             # 3.5 运行中关闭窗口
             sup_close = _make_test_supervisor(root / 'sup4', slow_script)

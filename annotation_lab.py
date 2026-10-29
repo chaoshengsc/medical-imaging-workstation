@@ -416,11 +416,19 @@ class AnnotationMixin:
         if hasattr(self, 'btn_load_candidate'):
             self.btn_load_candidate.setText(
                 'Load candidate segmentation (.npz)' if e else '载入候选分割结果 (.npz)')
-            self.btn_load_candidate.setEnabled(bool(clinical and connected))
-            self.btn_load_candidate.setToolTip(
-                'Load a bound candidate artifact as a read-only layer for review. Requires an admitted model card and confirmed sequence-evidence request.'
-                if e else
-                '把带来源绑定的候选产物载入为只读图层供复核；需要已准入的模型卡与已确认的序列证据请求，缺任一项即拒绝。')
+            if not clinical:
+                self._candidate_availability_cache = None
+                candidate_ready, candidate_reason = False, (
+                    'Switch to single-series Clinical Mode first.' if e else '请先切回单序列临床阅片模式。')
+            elif not connected:
+                self._candidate_availability_cache = None
+                candidate_ready, candidate_reason = False, (
+                    'Connect and verify the matching DICOM source series first.' if e
+                    else '请先连接并验证匹配的原始 DICOM 序列。')
+            else:
+                candidate_ready, candidate_reason = self._candidate_identity_availability(record)
+            self.btn_load_candidate.setEnabled(candidate_ready)
+            self.btn_load_candidate.setToolTip(candidate_reason)
         if not clinical:
             reason = ('Switch to single-series Clinical Mode to export or import a working mask.'
                       if e else '请切回单序列临床阅片模式后再导出或导入工作蒙版。')
@@ -445,6 +453,57 @@ class AnnotationMixin:
                 'Validate and import a standalone .npz working mask into the selected working layer (Ctrl+Z undoable).'
                 if e else
                 '校验并将独立 .npz 工作蒙版导入当前工作图层（支持 Ctrl+Z 撤销）。')
+
+    @property
+    def candidate_identity_provider(self):
+        return getattr(self, '_candidate_identity_provider', None)
+
+    @candidate_identity_provider.setter
+    def candidate_identity_provider(self, provider):
+        self._candidate_identity_provider = provider
+        self._candidate_availability_cache = None
+        if hasattr(self, 'btn_load_candidate') and hasattr(self, 'study_document'):
+            self._refresh_mask_io_controls()
+
+    def _candidate_identity_availability(self, record):
+        """Memoize only button state; loading always rechecks the provider and artifact."""
+        from copy import deepcopy
+
+        provider = self.candidate_identity_provider
+        source = record.source
+        doc = self.study_document
+        key = (provider, source, record, deepcopy(record.source_binding),
+               deepcopy(record.geometry_binding), doc, self.active_series_uid, self.is_english)
+        cache = getattr(self, '_candidate_availability_cache', None)
+        if (cache is not None and all(cache[0][i] is key[i] for i in (0, 1, 2, 5))
+                and cache[0][3:5] == key[3:5] and cache[0][6:] == key[6:]):
+            return cache[1]
+        e = self.is_english
+        if not callable(provider):
+            result = (False, 'No candidate identity provider is configured.' if e
+                      else '未配置候选身份提供者；无法确认模型卡和序列证据。')
+        else:
+            try:
+                identity = provider(source)
+                if not (isinstance(identity, tuple) and len(identity) == 2
+                        and identity[0] is not None and identity[1] is not None):
+                    result = (False, 'No admitted model card and confirmed sequence evidence are available for this series.' if e
+                              else '当前序列没有已准入的模型卡和已确认的序列证据；候选载入不可用。')
+                else:
+                    card, request = identity
+                    card_ok = candidate_mask_admission(card).admitted
+                    request_ok = qualify_vs_t1_request(request, source).qualified
+                    if card_ok and request_ok:
+                        result = (True, 'Load a source-bound candidate .npz as a read-only review layer.' if e
+                                  else '将来源绑定的候选 .npz 载入为只读复核图层。')
+                    else:
+                        result = (False, 'Model card or sequence evidence does not qualify for candidate review.' if e
+                                  else '模型卡或序列证据未通过候选复核资格校验。')
+            except Exception:
+                result = (False, 'Candidate identity check failed; verify the source evidence and provider.' if e
+                          else '候选身份检查失败；请核查来源证据和提供者。')
+        self._candidate_availability_cache = (key, result)
+        return result
 
     def export_working_mask(self, path=None):
         """将当前选中的工作图层导出为独立单文件 .npz；提示完整路径与格式契约。"""
@@ -620,6 +679,8 @@ class AnnotationMixin:
         if not (isinstance(identity, tuple) and len(identity) == 2 and identity[0] is not None
                 and identity[1] is not None):
             self._last_candidate_error = 'model card or request identity unavailable'
+            self._candidate_availability_cache = None
+            self._refresh_mask_io_controls()
             QMessageBox.warning(
                 self, title,
                 'Refused: no admitted model card and confirmed sequence-evidence request are available. '
@@ -2486,16 +2547,17 @@ class AnnotationMixin:
         e = self.is_english
         ed = getattr(self, 'export_dir',
                      os.path.join(os.path.dirname(os.path.abspath(__file__)), "Exported_Lesions"))
-        os.makedirs(ed, exist_ok=True)
-        tag = self._export_tag() if self.anonymize else self._safe_name(
-            str(getattr(self.dicom_datasets[0], 'PatientID', 'Unknown')))
-        fp = self._unique_export_path(ed, f"{tag}_{self._safe_name(nm)}.stl")
         try:
+            os.makedirs(ed, exist_ok=True)
+            tag = self._export_tag() if self.anonymize else self._safe_name(
+                str(getattr(self.dicom_datasets[0], 'PatientID', 'Unknown')))
+            safe_name = self._safe_name(nm)
+            fp = self._unique_export_path(ed, f"{tag}_{safe_name}.stl")
             with open(fp, 'wb') as f:
-                f.write(mesh3d.to_stl_bytes(verts, faces, self._safe_name(nm)))
+                f.write(mesh3d.to_stl_bytes(verts, faces, safe_name))
             QMessageBox.information(self, "Success" if self.is_english else "成功",
-                                    (f"Saved: {os.path.basename(fp)}" if self.is_english
-                                     else f"已保存：{os.path.basename(fp)}"))
+                                    (f"Saved: {fp}" if self.is_english
+                                     else f"已保存：{fp}"))
         except Exception as ex:
             QMessageBox.warning(self, "Export Failed" if e else "导出失败", str(ex))
 

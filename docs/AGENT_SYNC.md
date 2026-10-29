@@ -108,7 +108,30 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-ARCH-20261029-01（首轮组合式架构重构与测试分组完成）
+### 当前执行状态：MUI-JOURNEY-20261030-01（步骤1、2完成；步骤3继续）
+
+Feedback for review
+Commit: 本节与 `fix: align candidate availability and handle STL export failures` 同提交。
+Scope completed: 按用户批准的三步计划完成用户流程验收及集中修复；调度与唯一收尾写入者为Codex父会话，UI实现者已释放写入权。下一步继续模型入口/证据纠错，不扩大架构。
+
+发现与修复：
+1. 真实恢复MRI的标注、Undo、工作mask NPZ、保存退出/重开已实际运行并截图。恢复用VS-SEG-002/003属于默认候选身份拒绝集合，不再显示可用的候选载入按钮；提示说明缺核验依据。可用性memo只影响UI，键核provider/source/record/doc对象、来源/几何绑定副本、series和语言；点击仍重新查询provider并校验候选产物，未缓存授权或降低准入。外部证据在同一绑定下改变时按钮可短暂过时，实际载入仍拒绝失效身份，可重载序列刷新。
+2. STL目录创建、标签和文件路径生成原在try外，export_dir若是普通文件会未捕获FileExistsError；现统一进入错误提示路径，成功显示完整保存位置，原网格导出不变。
+3. 新UI memo初稿漏语言键：新增中→英提示回归在修复前确实exit1失败；补语言键后通过。首轮完整GUI1628/1628不包含该后加反例，单独保留；最终全GUI已在语言修复后再跑通过。四窗全Axial最初由探针只setChecked未触发clicked造成，不是产品故障；修正为实际按钮click后，三正交平面显示正常，未改MPR逻辑。
+
+Validation（父代理本轮实际执行，exit0除明确标注的反例）：
+- `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py`：最终 **1628/1628**，`Annotation_Projects/journey-20261030/gui-final.log`。
+- `QT_QPA_PLATFORM=offscreen PYTHONPATH=tests:. ...python` 调用 `test_goal_p4_vs_seg_audit.test_real_pkg_p4_00_vs_seg_203_ui_closed_loop()`：**18/18**。默认真实provider载入已有203真实候选（8449体素、readonly、type unknown）→显式采用/Undo→单像素画笔与橡皮→实际3D旋转/STL→NPZ→保存→跨进程直接 `python main.py` 恢复→连续3步Undo；没有任何新forward。`real-203-candidate-journey.log`。
+- P3 Qt异步与按钮生命周期测试：新增语言反例 `language-regression-before.log` **exit1，英文提示断言失败**；同一命令修复后 `language-regression-after.log` **exit0**。实现者另执行P3前三组3/3、mesh/NPZ7/7、202默认入口及导出错误检查通过；parent最终全GUI覆盖相关门。
+- 离屏Qt视觉探针：实际MRI鼠标点击标注49体素→Undo→再次编辑→NPZ→保存/退出/自动恢复通过；1280×800与1000×650截图已目视检查，`fixed/report.json`与PNG保留。初始探针/截图也保留，不冒充原生屏幕/人类可用性全面验收；固定导出、消息弹窗自动答复，未占用用户前台。
+- 全仓Ruff与git diff检查通过；各原始失败、截图及log保留本机忽略证据目录，不上传影像/mask/权重。
+
+Independent review: critical_reviewer只读确认可用性memo未成为准入依据、实际点击仍重验、STL原几何/网格检查保留；语言键小增量无阻断。policy1.4.1固定角色（reviewer sol/medium、senior_builder与critical_reviewer sol/high）按配置请求，实际运行元数据未知，重试0，父模型未改。
+Known limits: 无GUI肿瘤模型启动按钮，产品执行/病灶类型门仍关闭；缓存候选通过不等于新模型效果验证。203产物使用历史已执行结果，本轮零新forward、零训练、零下载。三瘤种与数据源混杂的45例队列尚未训练，不能宣称可靠瘤种识别。
+Decision requested: 无新增权限请求。
+Next safe task: 按AGENTS提交/私有备份核refs后，立即推进同一计划步骤3：修正旧P5/OOD审计中017“Glioma模板名=病理”的错误、过期病例覆盖及已消耗的7例授权建议；保存旧原始回执及旧派生报告，另址产出校正证据，并更正240 HD95说明性摘要的笔误。不得借纠错重跑模型或训练。
+
+### 历史：MUI-ARCH-20261029-01（首轮组合式架构重构与测试分组完成）
 
 Feedback for review
 Commit: 本节与 `refactor: isolate workstation save lifecycle and split regression contracts` 同提交。
