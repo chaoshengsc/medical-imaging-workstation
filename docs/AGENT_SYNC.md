@@ -108,7 +108,33 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-JOURNEY-20261030-03（三步本轮执行完成，模型识别总目标仍未完成）
+### 当前执行状态：MUI-GLIOMA-INPUT-PREFLIGHT-20261030-01（预检封存与共享强度门修复完成；新前向未就绪）
+
+Feedback for review
+Commit: 本节与 `fix: align research MR intensity checks and preserve input preflight failures` 同提交。
+Scope completed: 用户在三步完成后要求继续，执行固定三例的零前向输入预检；保留实际几何失败，修复研究适配器与产品强度合同的差异，未更改模型/几何准入。父Codex唯一收尾写入者；所有子代理已释放写入权。起点 `bbe62d3c3056062351cfe6871a65c48aa5649dbd` 已私有备份。
+
+输入与观察：
+- 固定ReMIND-002/008/010，均为45例metadata中的开发/train病例，不是新的独立最终测试。先核官方临床/manifest/cohort pins，再将实际ROI原始文件SHA与冻结cohort相符，以其安全元数据中的MR/SEG ZIP摘要核实际档案；受界限保护的临时解压MR，检查患者/Study/Series/SOP唯一性、帧数和增强T1描述与manifest相符。参考SEG/ROI不进入MR预处理；未存整个准备张量，解压目录已清理。
+- 原始预检基线为本轮rescale补丁之前的bbe62d3：**分母3，1 PASS / 1 FAILED / 1 NOT_RUN**，顺序不替换/不重试。002实际MR准备通过，shape CXYZ=[1,216,256,192]，非对称标记的轴变换往返通过；192/192片未记录rescale标签，按现有产品合同使用缺失默认1/0并明确记为缺失，未捏造显式标签。其SEG历史直网格失败及物理NN研究映射另记，不把图像通过当参考轮廓正式同源。
+- 008在原bounded_mr_grid_fit失败：364片头SpacingBetweenSlices=1mm、SliceThickness=0.5mm，IPP法向相邻中位约0.4999997mm，真实字段矛盾由独立只读header核查确认。维持拒绝；010按fail-stop未运行，不算通过/零激活。无任何model forward、训练、GPU、新下载或模型效果指标。
+- 2026-10-30只读查阅 [DICOM PS3.3 Image Plane Module](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.6.2.html)：SpacingBetweenSlices定义为相邻片中心间距，SliceThickness是名义片厚，两者不能混称。标准定义并未替本病例证明应忽略哪个矛盾字段，故未据此放宽门。
+- 原report SHA `02a4709807e410b46334ce12b7bc4eed0891b64f11bc29512b0945aa0762d0b4`，原脚本SHA `73ce70f0ecb1bb0b0b79b8dad1d9d9de44c47ec54778a677d48f3c652525adf1`，小型JSON/log/脚本封存到 `Annotation_Projects/glioma-input-preflight-20261030/`。监护为本次顺序child PID单进程RSS采样16GiB停止线、120秒/例、CPU线程1，不是进程组监护或硬内存限制，也不是可重用的模型执行安全边界；临时脚本child入口仅供诊断，不作为未来模型运行器。
+
+发现与修复：
+- 独立合法5×7×9 MR坏例（有效bounded proof、有限原始像素）显示研究路径接收末片slope2.0/NaN/空intercept，而产品路径拒绝。共享研究入口现在在SeriesVolume构造后、归一化前调用产品 `_identity_mr_rescale_digest`，将 `VSInputRejected.failed_gates` 原样转换为 `ResearchInputRejected`；显式恒等与缺标签1/0默认仍通过。**没有修改bounded几何门或重试真实三例。** 可选reference SEG参数的文档改为准确的“仅检查文件存在”，不宣称检查了前景或来源。
+- 原marker helper仅自有正逆变换，父代理补实际 `restore_research_mask` 返回路径：用002已记录的shape/permutation/flips重放231体素非对称标记，逐位相同；错flip产生不同结果、错shape被拒。`actual-restore-supplement.json`明确仅synthetic元数据回放，无新MR准备/SEG/模型读取，原1/1/1分母不变。
+
+Validation：
+- 父代理最终 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py` **1629/1629、exit0**，同目录 `gui-final.log`，现有adapter hook实际执行新增组内6项测试，含三种拒绝坏例与两种有效控制。
+- 实现者修复前反例红（研究错误接受），修复后 `tests/test_vs_seg_t1_adapter.py` **6/6**、相关P4/OOD无前向检查**20/20**、Ruff和diff检查通过；无真实三例重跑。父代理实际restore补件exit0。
+- 独立critical只读复核确认源头ZIP/ROI绑定、原报告未改、002实际返回路径补件有效、008真实拒绝保留，最小rescale修复和回归无阻断；未在审查中重新跑真实病例。固定角色按policy1.4.1请求，runtime模型/强度未知，重试0，父会话模型未改。
+
+Known limits / unfinished: 三例输入没有3/3就绪；新增真实前向仍NOT_AUTHORIZED。尚未独立判定三名胶质瘤患者是否同时无VS，不能将日后候选激活直接称确定假阳性率；n=3开发探针不能打开特异度、产品自动运行或病灶类型门。旧7例授权已消耗，原始权重字节未在本次预检重新验证，45例分类队列仍未训练且来源/类别混杂。
+Decision requested: 当前不申请执行输入未就绪的模型批次。
+Next safe task: 提交并按AGENTS私有备份全部本地分支/标签，核refs。后续只读核查008原始空间元数据、官方转换/读入路径及独立几何一致性，形成可审查的研究输入合同选择；不静默删SpacingBetweenSlices、改容差或跳过失败病例。若能证明新的处理合同，另立新预检和明确前向资源/次数申请，不能把本轮1/1/1改成3/3。
+
+### 历史：MUI-JOURNEY-20261030-03（三步本轮执行完成，模型识别总目标仍未完成）
 
 Feedback for review
 Commit: 本节与 `fix: correct P5 pathology evidence and preserve sealed audit reports` 同提交。

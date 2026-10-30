@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from pydicom.uid import MRImageStorage, generate_uid
@@ -24,9 +26,11 @@ from tumor_model_admission import (
 )
 from vs_seg_t1_adapter import (
     VSInputRejected,
+    _identity_mr_rescale_digest,
     prepare_vs_t1_image,
     restore_vs_t1_mask,
 )
+from vs_seg_t1_research_adapter import ResearchInputRejected, prepare_research_dicom_bounded_input
 
 
 def _orientations():
@@ -119,6 +123,48 @@ def _source_xyz_from_model_index(model_index, prepared, source_shape_zyx):
 
 
 class VSSegT1AdapterTests(unittest.TestCase):
+    def test_bounded_research_dicom_rejects_nonidentity_and_malformed_mr_rescale(self):
+        base = _series(_orientations()["axial_lps"])
+        frames = list(base.datasets)
+        position = list(frames[1].ImagePositionPatient)
+        position[2] += 0.0001
+        frames[1] = replace_namespace(frames[1], ImagePositionPatient=tuple(position))
+        paths = [Path(f"/synthetic/slice-{index:03d}.dcm") for index in range(len(frames))]
+
+        def research_input(source_frames):
+            with patch('vs_seg_t1_research_adapter.pydicom.dcmread', side_effect=source_frames), patch(
+                'vs_seg_t1_research_adapter._sha256_of_file', return_value='a' * 64
+            ):
+                return prepare_research_dicom_bounded_input(paths)
+
+        valid = SeriesVolume.from_datasets(frames, allow_bounded_mr_grid=True)
+        self.assertIsNotNone(valid.bounded_geometry_proof_json)
+        self.assertTrue(np.isfinite(valid.volume).all())
+        self.assertEqual(research_input(frames).source_shape_native, (5, 7, 9))
+
+        missing_tags = [SimpleNamespace(**{key: value for key, value in vars(frame).items()
+                                           if key not in ('RescaleSlope', 'RescaleIntercept')})
+                        for frame in frames]
+        self.assertEqual(research_input(missing_tags).source_shape_native, (5, 7, 9))
+
+        for slope, intercept, gate in (
+                (2.0, 0.0, 'unsupported_mr_rescale'),
+                (float('nan'), 0.0, 'dicom_rescale_metadata'),
+                (1.0, '', 'dicom_rescale_metadata')):
+            with self.subTest(slope=slope, intercept=intercept):
+                bad = frames.copy()
+                bad[-1] = replace_namespace(bad[-1], RescaleSlope=slope,
+                                            RescaleIntercept=intercept)
+                source = SeriesVolume.from_datasets(bad, allow_bounded_mr_grid=True)
+                self.assertIsNotNone(source.bounded_geometry_proof_json)
+                self.assertTrue(np.isfinite(source.volume).all())
+                with self.assertRaises(VSInputRejected) as product_error:
+                    _identity_mr_rescale_digest(source)
+                self.assertIn(gate, product_error.exception.failed_gates)
+                with self.assertRaises(ResearchInputRejected) as research_error:
+                    research_input(bad)
+                self.assertEqual(research_error.exception.failed_gates, (gate,))
+
     def test_image_only_ras_preprocessing_and_exact_mask_inverse(self):
         for name, directions in _orientations().items():
             with self.subTest(orientation=name):

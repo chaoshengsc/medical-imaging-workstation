@@ -18,7 +18,12 @@ import numpy as np
 import pydicom
 
 from study_data import SeriesVolume
-from vs_seg_t1_adapter import _LPS_TO_RAS, _reorient_to_ras
+from vs_seg_t1_adapter import (
+    _LPS_TO_RAS,
+    VSInputRejected,
+    _identity_mr_rescale_digest,
+    _reorient_to_ras,
+)
 
 
 class ResearchInputRejected(ValueError):
@@ -194,9 +199,10 @@ def prepare_research_dicom_bounded_input(
 
     Enforces:
     - Bounded MR grid fit valid with proof;
+    - Identity MR rescale metadata under the same contract as product preparation;
     - Finite float intensities;
     - Non-degenerate standard deviation;
-    - If reference SEG is provided, verify file existence and non-empty foreground.
+    - If reference SEG is provided, verify file existence only (not content or binding).
     """
     if isinstance(dicom_files, Path) and dicom_files.is_dir():
         dcm_list = sorted(dicom_files.glob("*.dcm"))
@@ -210,6 +216,10 @@ def prepare_research_dicom_bounded_input(
 
     datasets = [pydicom.dcmread(str(f)) for f in dcm_list]
     sv = SeriesVolume.from_datasets(datasets, allow_bounded_mr_grid=True)
+    try:
+        _identity_mr_rescale_digest(sv)
+    except VSInputRejected as exc:
+        raise ResearchInputRejected(exc.failed_gates) from exc
     if sv.affine is None or sv.bounded_geometry_proof_json is None:
         raise ResearchInputRejected(
             ("bounded_mr_geometry_invalid",),
