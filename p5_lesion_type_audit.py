@@ -11,11 +11,11 @@
 1. 现有本地模型/组件（KCL VS-Seg T1、Raidionics Meningioma v1.2 ONNX、NeuroVFM encoder+dx-mri、BiomedParse v2）
    各自具备什么能力、为什么当前全部不能直接作为逐病灶肿瘤类型识别器准入？
 2. 现有本地数据集（VS-Seg 46 例留出集 + 2 例训练重叠隔离集、BraTS 2024 MEN-RT 500 例归档 + 9 例解包核查子集、
-   ReMIND-017 1 例术前 3D T1c + SEG）具备什么空间与类别标签，缺哪几类数据？
+   ReMIND 临床胶质瘤 15 例与 ReMIND-017 临床脑膜瘤历史病例）具备什么空间与类别标签？
 3. 为什么 NeuroVFM 的 ClassifyThenAggregate 虽有 74 类 patch-level MLP（`mlp(media_mlp) -> [N_tokens, 74]`），
    但在整套检查 token 上池化只能产生 `study_signal`（且在 VS-SEG-002/003 上同时高分激活 schwannoma 与 meningioma），
    不能直接当作具体病灶类别？
-4. 下一阶段需要用户授权的具体验证包（PKG-P4-04A 跨瘤种 OOD 证伪包、PKG-P5-01A 掩膜受限 Token 探针核查包、
+4. 历史 PKG-P4-04A 已执行；后续仍需另行定义和授权的验证包（PKG-P5-01A 掩膜受限 Token 探针核查包、
    PKG-P5-02 冻结编码器 + 3D 病灶 ROI 多类加拒识头一次性开发训练方案）的病例、资源上限、指标与停止条件是什么？
 """
 
@@ -24,12 +24,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
 
 from annotation_state import AnnotationLayer
+from p5_remind_batch import p5_evidence_snapshot
 from study_data import read_series_directory
 from tumor_model_admission import (
     BIOMEDPARSE_CARD,
@@ -48,7 +51,8 @@ from tumor_model_admission import (
     qualify_vs_t1_source,
 )
 
-P5_READONLY_AUDIT_SCHEMA = 'mui-p5-lesion-type-readonly-audit-v1'
+P5_READONLY_AUDIT_SCHEMA = 'mui-p5-lesion-type-readonly-audit-v2'
+P5_CORRECTION_SCHEMA = 'mui-p5-model-evidence-corrections-v1'
 
 NEUROVFM_REPO_COMMIT = '9240021d4ef5c262b21cee5d219c2adf65f4d42f'
 NEUROVFM_ENCODER_SHA256 = '744cf058edf34be85118dd2b5410da6fa50dc0ebad648c73ead86eceb1398fc7'
@@ -124,7 +128,7 @@ def _sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def _audit_local_components(annotation_root: Path) -> list[dict]:
+def _audit_local_components(annotation_root: Path, evidence: dict) -> list[dict]:
     # 1. KCL VS-Seg T1
     vs_weights = annotation_root / 'vs-seg-t1-20260923' / 'UNet2d5_Att_Hard_T1_final.zip'
     import zipfile
@@ -147,6 +151,10 @@ def _audit_local_components(annotation_root: Path) -> list[dict]:
     raid_remind = json.loads(
         (raid_dir / 'remind017-real-cpu-20260927-01' / 'seg-reference-audit.json').read_text(encoding='utf-8')
     )
+    if (raid_remind['reference_mask']['label'] != evidence['remind_017']['seg_display_label']
+            or int(raid_remind['model_candidate']['foreground_voxels']) != 168
+            or abs(float(raid_remind['overlap']['dice']) - 0.5808695652173913) > 1e-12):
+        raise P5AuditError('Historical Raidionics ReMIND-017 result differs from pinned legacy evidence')
     if (not raid_zip.is_file()
             or raid_zip.stat().st_size != 68913186
             or raid_asset.get('archive_sha256') != RAIDIONICS_MENINGIOMA_ZIP_SHA256
@@ -205,20 +213,22 @@ def _audit_local_components(annotation_root: Path) -> list[dict]:
                 'brats_men_rt_6_case_zero_dice_cases': sum(
                     1 for c in raid_eval['cases'] if float(c['metrics']['dice']) == 0.0
                 ),
-                'remind_017_glioma_ood_case': {
-                    'reference_label': raid_remind['reference_mask']['label'],
-                    'predicted_foreground_voxels_on_glioma': int(raid_remind['model_candidate']['foreground_voxels']),
-                    'overlap_dice_with_glioma_seg': float(raid_remind['overlap']['dice']),
+                'remind_017_meningioma_case': {
+                    'clinical_histopathology': evidence['remind_017']['clinical_histopathology'],
+                    'clinical_who_grade': evidence['remind_017']['clinical_who_grade'],
+                    'seg_display_label': raid_remind['reference_mask']['label'],
+                    'predicted_foreground_voxels': int(raid_remind['model_candidate']['foreground_voxels']),
+                    'overlap_dice_with_seg': float(raid_remind['overlap']['dice']),
                     'finding': (
-                        'Raidionics Meningioma segmenter activated on a ReMIND-017 Glioma lesion '
-                        '(168 voxels, Dice 0.5809 with Glioma SEG), proving that a single-tumor '
-                        'binary segmenter cannot distinguish Meningioma from Glioma.'
+                        'Historical Raidionics candidate overlaps the ReMIND-017 SEG (168 voxels, '
+                        'Dice 0.5809). Pinned clinical histopathology is Atypical meningioma, WHO 2; '
+                        'the SEG display word Glioma is a template conflict and cannot prove glioma OOD.'
                     ),
                 },
             },
             'why_cannot_classify_lesion_type': (
                 'Outputs 2-channel binary segmentation (Background, Tumor) with no tumor-type head, '
-                'and empirically activates on non-meningioma tumors (ReMIND-017 glioma).'
+                'and its ReMIND-017 overlap is a meningioma case, not a glioma OOD test.'
             ),
             'lesion_type_admission': lesion_type_admission(RAIDIONICS_MENINGIOMA_CARD).admitted,
         },
@@ -296,7 +306,7 @@ def _audit_local_components(annotation_root: Path) -> list[dict]:
     ]
 
 
-def _audit_local_datasets(annotation_root: Path) -> dict:
+def _audit_local_datasets(annotation_root: Path, evidence: dict) -> dict:
     # 1. VS-Seg held-out 46 cases + 2 quarantined training-overlap cases
     vs_test_dir = annotation_root / 'vs-seg-test-20260923'
     vs_manifest = json.loads((vs_test_dir / 'manifest.json').read_text(encoding='utf-8'))
@@ -319,12 +329,6 @@ def _audit_local_datasets(annotation_root: Path) -> dict:
     )
 
     # 3. ReMIND-017 single case
-    rem_role = json.loads(
-        (raid_dir / 'remind017-real-cpu-20260927-01' / 'role-record.json').read_text(encoding='utf-8')
-    )
-    rem_seg = json.loads(
-        (raid_dir / 'remind017-real-cpu-20260927-01' / 'seg-reference-audit.json').read_text(encoding='utf-8')
-    )
 
     if (men_acq.get('actual_md5') != BRATS_MEN_RT_ZIP_MD5
             or men_acq.get('actual_bytes') != BRATS_MEN_RT_ZIP_BYTES
@@ -363,16 +367,19 @@ def _audit_local_datasets(annotation_root: Path) -> dict:
             ],
         },
         'glioma_cet1': {
-            'source': 'TCIA ReMIND-017 preoperative 3D T1c DICOM + DICOM SEG',
-            'format': 'DICOM MRI series (176 slices) + DICOM SEG (407 voxels)',
-            'cases_count': 1,
-            'series_uid': rem_role['series_uid'],
-            'seg_label': rem_seg['reference_mask']['label'],
+            'source': 'TCIA ReMIND glioma batch15 pinned clinical manifest',
+            'format': 'DICOM MRI/SEG research batch; masks require source binding and manual review',
+            'cases_count': evidence['glioma_manifest_cases'],
+            'data_stage': evidence['cohort_stage'],
+            'reference_mask_assisted': evidence['reference_mask_assisted'],
+            'source_label_confounding': evidence['source_label_confounding'],
             'known_limitations': [
-                'Only 1 local case on disk (N=1 is insufficient for training or statistical validation).',
-                'SEG label ("Glioma") has a documented metadata conflict note in seg-reference-audit.json.',
+                '15 clinical glioma cases are prepared; no classifier has been trained or validated for tumor-type generalization.',
+                '45-case cohort is reference-mask-assisted and source-label-confounded (source-only validation 15/15).',
+                'ReMIND-017 historical SEG display label conflicts with clinical meningioma histopathology.',
             ],
         },
+        'remind_017_clinical_meningioma': evidence['remind_017'],
         'negative_tumor_free_cet1': {
             'cases_count': 0,
             'status': 'missing_on_local_disk',
@@ -536,20 +543,20 @@ def _verify_result_identity_and_binding_contracts(annotation_root: Path) -> dict
     }
 
 
-def _build_p5_verification_packages() -> list[dict]:
+def _build_p5_verification_packages(evidence: dict) -> list[dict]:
     return [
         {
             'package_id': 'PKG-P4-04A',
-            'title': '跨瘤种 OOD 假阳性与类型未知保持核查包（本地已有 ReMIND-017 + 固定 6 例 BraTS-MEN-RT ceT1）',
+            'title': 'PKG-P4-04A 历史已完成的非 VS 脑膜瘤核查',
             'purpose': (
-                '在不下载新数据的前提下，利用本地已有的非 VS 脑肿瘤 ceT1 数据（1 例 ReMIND-017 胶质瘤 DICOM '
-                '+ 6 例已解包核查的 BraTS-MEN-RT 脑膜瘤 T1c NIfTI）评估冻结 KCL VS-Seg T1 的跨瘤种假阳性激活率，'
-                '并验证任何非空候选掩膜在系统中始终保持 type_status="unknown"（绝不标成 VS）。'
+                '历史单次授权已用完；7 例均为非 VS 脑膜瘤，不能据此声称胶质瘤 OOD 验证。'
             ),
-            'requires_user_authorization': True,
+            'status': evidence['p4_execution']['status'],
+            'authorization_consumed': True,
+            'requires_user_authorization': False,
             'authorized_in_current_turn': False,
             'cases': [
-                'ReMIND-017 (preop 3D T1c DICOM, 176 slices)',
+                'ReMIND-017 (clinical atypical meningioma WHO 2; historical SEG display Glioma)',
                 'BraTS-MEN-RT-0498-1 (sample-01)',
                 'BraTS-MEN-RT-0299-1 (sample-02)',
                 'BraTS-MEN-RT-0478-1 (sample-03)',
@@ -586,7 +593,7 @@ def _build_p5_verification_packages() -> list[dict]:
                 '检验本地已缓存的 NeuroVFM 编码器（744cf058...）与诊断头（e3db6eee...）在将输入/池化严格限制在'
                 '候选病灶掩膜对应的 3D patch tokens（而非整套检查 300+ 个背景外 token）时，能否消除整套检查池化'
                 '中 schwannoma 与 meningioma 同高分共激活的现象，并评估其在开发隔离集（2 例 VS 训练重叠病例 + '
-                '3 例已解包 BraTS-MEN-RT 脑膜瘤病例 + 1 例 ReMIND-017）上的逐病灶区分度。'
+                '3 例已解包 BraTS-MEN-RT 脑膜瘤病例 + 1 例 ReMIND-017 临床脑膜瘤）上的逐病灶区分度。'
             ),
             'requires_user_authorization': True,
             'authorized_in_current_turn': False,
@@ -596,7 +603,7 @@ def _build_p5_verification_packages() -> list[dict]:
                 'BraTS-MEN-RT-0298-1 (header-preflight sample-01, meningioma + GTV)',
                 'BraTS-MEN-RT-0260-1 (header-preflight sample-02, meningioma + GTV)',
                 'BraTS-MEN-RT-0406-1 (header-preflight sample-03, meningioma + GTV)',
-                'ReMIND-017 (preop 3D T1c + SEG)',
+                'ReMIND-017 (clinical atypical meningioma WHO 2; SEG display label conflicts)',
             ],
             'model_id': 'mlinslab-neurovfm-encoder-and-dx-mri',
             'model_version': NEUROVFM_REPO_COMMIT,
@@ -636,7 +643,7 @@ def _build_p5_verification_packages() -> list[dict]:
             'authorized_in_current_turn': False,
             'prerequisite_data_and_license_gates': [
                 'License gate: If commercial-free distribution is required, backbone must use Apache-2.0 / BSD / MIT weights (e.g., frozen KCL/Raidionics encoder features or scratch 3D ResNet-18 ROI classifier) rather than CC-BY-NC-SA-4.0 NeuroVFM weights.',
-                'Data gate: Local disk currently has multi-case 3D ceT1 + masks only for VS (48 cases) and Meningioma (500 cases in BraTS-MEN-RT zip), and only 1 Glioma case. A multi-class lesion classifier (VS vs Meningioma vs Glioma/Metastasis + Unknown abstention) requires either authorizing a fixed held-out split from local VS + BraTS-MEN-RT (for 2-class + OOD abstention) or authorizing download of a public preoperative Glioma/Metastasis ceT1 + mask cohort.',
+                'Data gate: 15 ReMIND clinical glioma cases and a 45-case cohort are prepared but untrained, reference-mask-assisted and source-label-confounded; source-only validation is 15/15. Independent tumor-type generalization is unproven.',
             ],
             'binding_contract': {
                 'result_identity': RESULT_IDENTITY_LESION_TYPE_PREDICTION,
@@ -659,10 +666,11 @@ def audit_p5_lesion_type_readonly(project_root: str | Path | None = None) -> dic
     if not annotation_root.is_dir():
         raise P5AuditError(f'Annotation_Projects directory not found under {root}')
 
-    components = _audit_local_components(annotation_root)
-    datasets = _audit_local_datasets(annotation_root)
+    evidence = p5_evidence_snapshot(root)
+    components = _audit_local_components(annotation_root, evidence)
+    datasets = _audit_local_datasets(annotation_root, evidence)
     contract_verification = _verify_result_identity_and_binding_contracts(annotation_root)
-    packages = _build_p5_verification_packages()
+    packages = _build_p5_verification_packages(evidence)
 
     return {
         'schema': P5_READONLY_AUDIT_SCHEMA,
@@ -670,7 +678,8 @@ def audit_p5_lesion_type_readonly(project_root: str | Path | None = None) -> dic
         'scope_boundaries_enforced': {
             'new_downloads_executed': False,
             'model_training_executed': False,
-            'real_model_inference_executed': False,
+            'real_model_inference_executed_this_invocation': False,
+            'historical_pkg_p4_04a_real_forward_executed': True,
             'lesion_type_admission_opened': False,
             'ui_fallback_for_all_current_candidates': '类型未知 / 类型待确认（原类型识别目标仍未完成）',
         },
@@ -678,20 +687,74 @@ def audit_p5_lesion_type_readonly(project_root: str | Path | None = None) -> dic
         'local_datasets_and_class_coverage': datasets,
         'result_identity_and_binding_verification': contract_verification,
         'next_verification_packages': packages,
+        'current_metadata_evidence': evidence,
     }
+
+
+def build_p5_correction_report(project_root: str | Path | None = None) -> dict:
+    """Build a lightweight correction; no image, model, training or full audit reads."""
+    root = Path(project_root).resolve() if project_root else Path(__file__).resolve().parent
+    evidence = p5_evidence_snapshot(root)
+    return {
+        'schema': P5_CORRECTION_SCHEMA,
+        'status': 'CORRECTIONS_ONLY_NOT_FULL_REAUDIT',
+        'evidence': evidence,
+        'corrected_claims': {
+            'remind_017': 'Clinical Atypical meningioma WHO 2; SEG display Glioma is conflicting template text. Raidionics 168 voxels / Dice 0.5808695652173913 does not demonstrate glioma OOD.',
+            'local_glioma': 'Pinned manifests record 15 clinically selected glioma cases and a 45-record cohort. Cohort stage is prepared but untrained, reference-mask-assisted, source-label-confounded; source-only validation is 15/15. This metadata read does not revalidate pixel assets.',
+            'pkg_p4_04a': 'Per pinned historical execution receipt, seven CPU forwards completed on seven non-VS meningioma cases. Single-run authorization consumed. No current executable command is supplied.',
+        },
+        'legacy_raw_evidence': {
+            name: evidence['sources'][name] for name in ('legacy_p5', 'legacy_ood', 'p4_execution')
+        },
+        'product_execution_admission_opened_by_this_correction': False,
+        'lesion_type_admission_opened_by_this_correction': False,
+        'not_revalidated_this_invocation': [
+            'DICOM and SEG source bytes or geometry',
+            'ROI pixel assets and source binding',
+            'current physical model weight bytes',
+            'model inference, training, clinical performance, and patient-level generalization',
+        ],
+        'limitations': [
+            'The pinned SEG reference receipt is historical metadata, not a new DICOM SEG decode; referenced-series and per-frame SOP links were not revalidated.',
+            'Raidionics 168 voxels and Dice 0.5808695652173913 describe fixed-mask overlap only, not specificity or patient validation.',
+            'Pinned manifest and cohort counts are metadata records, not a new physical availability check of every source image or mask.',
+        ],
+        'next_step': 'Define a new, separately reviewed small glioma OOD package; verify source labels, mask provenance, and authorization before any forward.',
+    }
+
+
+def write_new_audit_report(report: dict, path: Path) -> None:
+    """Create one report exclusively so a sealed historical or prior report is never replaced."""
+    if path.is_symlink() or path.exists() or any(p.is_symlink() for p in path.parents):
+        raise P5AuditError(f'Correction output already exists or is linked: {path}')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = (json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + '\n').encode()
+    with tempfile.NamedTemporaryFile(mode='wb', dir=path.parent, prefix='.p5-audit-', delete=False) as out:
+        tmp_path = Path(out.name)
+        try:
+            out.write(payload)
+            out.flush()
+            os.fsync(out.fileno())
+            try:
+                os.link(tmp_path, path)  # atomic publish, fails if the final name already exists
+            except FileExistsError as exc:
+                raise P5AuditError(f'Correction output already exists: {path}') from exc
+        finally:
+            tmp_path.unlink(missing_ok=True)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description='Run P5 read-only lesion-type audit.')
     parser.add_argument('--output', type=Path, default=None, help='Optional JSON output path.')
+    parser.add_argument('--corrections-only', action='store_true', help='Read only pinned small evidence; emit a new correction report.')
     args = parser.parse_args(argv)
 
-    report = audit_p5_lesion_type_readonly()
+    report = build_p5_correction_report() if args.corrections_only else audit_p5_lesion_type_readonly()
     serialized = json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False)
     if args.output is not None:
-        out_path = args.output.expanduser().resolve()
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(serialized + '\n', encoding='utf-8')
+        out_path = args.output.expanduser().absolute()
+        write_new_audit_report(report, out_path)
     print(serialized)
     return 0
 
@@ -707,6 +770,7 @@ __all__ = [
     'RAIDIONICS_MENINGIOMA_ONNX_SHA256',
     'RAIDIONICS_MENINGIOMA_ZIP_SHA256',
     'audit_p5_lesion_type_readonly',
+    'build_p5_correction_report',
     'main',
 ]
 

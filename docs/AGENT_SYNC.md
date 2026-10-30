@@ -2,7 +2,7 @@
 
 本文件是参与本项目的 Codex、Claude、Antigravity 的唯一协作状态。各方在同一台电脑、同一工作树中工作；任何一方开始前都必须先读取本文件、`git status --short` 和最近提交。
 
-## 当前调度与写入所有权（2026-10-29）
+## 当前调度与写入所有权（2026-10-30）
 
 - 用户本轮明确要求 Codex 接手调度与后续执行，保留原任务、代码和进度；不再依赖用户在两个应用之间复制交接。
 - 当前调度者及阶段收尾唯一写入者：本 Codex 父会话；维护及架构实现子代理均已明确释放写入权。共享工作树只能有一个写入者；实现子代理认领期间，父代理及其他代理只读。Claude / Antigravity 的旧交接不再代表写入认领，应先检查本节。
@@ -108,11 +108,35 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
-### 当前执行状态：MUI-JOURNEY-20261030-01（步骤1、2完成；步骤3继续）
+### 当前执行状态：MUI-JOURNEY-20261030-03（三步本轮执行完成，模型识别总目标仍未完成）
+
+Feedback for review
+Commit: 本节与 `fix: correct P5 pathology evidence and preserve sealed audit reports` 同提交。
+Scope completed: 三步计划按顺序执行，前两步已提交并备份 `8f0a172fc7384c7541e955a7cfd5b56a4786dc5c`；本提交完成步骤3的现有入口验收、过期P5/OOD证据纠错和统一测试门。父Codex为唯一收尾写入者，全部实现者已释放写入权。
+
+完成内容：
+1. **真实入口与限制**：本轮用已有203真实候选从正常按钮走完18/18闭环（含跨进程main.py恢复），零新forward。默认载入provider仅接收固定来源，恢复夹具002/003默认拒绝；VS candidate门为True、产品执行和病灶类型门为False。代码运行方法尚无GUI肿瘤推理按钮。NeuroVFM是检查级信号、专用二值分割目标名不是瘤种结论；当前45例分类队列未训练且来源/类别混杂，不升级任何门。
+2. **017病理与SEG来源分离**：`p5_remind_batch.p5_evidence_snapshot` 校验7个小来源固定SHA，临床表118221B/SHA `5c416ec4a4aa40247feee993af8af017e73ec3455fd05bab8c30ee03627343e8`读得017为Atypical meningioma、WHO2；SEG比较回执SHA `6ea8d3abe3488da6a9c66a2df918e8213dd802a2d9276271719ea1711d37e266`中的Glioma仅是历史显示词，不是病理。本轮不重新解码SEG或证明缺失的正式series/per-frame SOP引用。旧Raidionics 168体素/Dice0.5808695652173913保留为固定mask重叠，撤回“胶质瘤OOD假阳性证明”。
+3. **修正活跃审计**：P5 schema升级v2、OOD/可行性v3；当前glioma数量仅称固定manifest记录15例，45例cohort为参考mask辅助、未训练、来源与类别混杂、source-only验证15/15，未新增逐像素资产可用性或性能验证。7例旧CPU任务按固定历史回执记为完成、授权已消耗、7例非VS脑膜瘤探索病例，不再输出可复用旧授权的执行命令。旧原始回执及旧派生JSON保持原字节。
+4. **轻量纠错与输出保护**：`python p5_lesion_type_audit.py --corrections-only`只读7个小文件，状态 `CORRECTIONS_ONLY_NOT_FULL_REAUDIT`，明确未复验DICOM/SEG/ROI字节与几何、物理权重、推理/训练/临床性能。最终报告 `Annotation_Projects/journey-20261030/model-evidence-v2/p5_model_evidence_corrections_r3.json` SHA `73f75b2bafb14c377dcda82ae06fb7d50621d8a4622ee5daa5a71760ae7b8624`，父代理实际CLI返回字典与其相等。无后缀/r2是同轮内部修订，保留但不作为当前结论。P5两模式与OOD两处CLI统一同目录临时文件+fsync+独占hardlink原子发布，拒绝已存在/符号链接目标；普通单写者保护，不宣称抗并发敌对路径替换。
+5. **勘误**：历史MUI-AC-20261027-03的240 HD95说明性摘要误写0.410mm，已根据封存metrics改为1.23046875mm并加2026-10-30勘误；原始metrics/run及其他历史统计未改。
+
+Validation：
+- 父代理 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py`：**1629/1629检查、exit0**，`Annotation_Projects/journey-20261030/gui-step3-final.log`；包含6项合成证据纠错测试（错误病理/模板冒充、临床/manifest/cohort摘要篡改、授权与schema旧状态、父目录软链、已有输出与失败发布无残留、两条真实CLI输出路由拒绝）。这些测试不需要本机模型、病例或新forward，已加入CI同一入口。
+- 实现者合成6/6、P5/OOD受影响定点旧测试**28/28检查**、Ruff及diff检查通过；旧全审计的这些测试会读取本地静态源/部分影像，但没有forward。轻量纠错CLI是单独入口，不暗中运行旧全审计。
+- 父代理实际 `...python p5_lesion_type_audit.py --corrections-only` exit0，当前CLI与r3字典相等；`model-gates.json`来自本轮实际准入函数，VS/BiomedParse产品及类型门仍False。
+- 独立critical只读审查确认无阻断：7个pin实际相符；旧P5/OOD派生JSON、7例执行汇总与SEG原回执哈希不变；完整类型/空间限制和独占写入被保留。实际模型/强度无可信元数据，仍为未知；按policy1.4.1固定角色请求，无路由重试，父模型未改。
+
+Known limits / unfinished goals: 本轮三步的执行并不代表实现可靠多瘤种自动分割或具体病灶类型预测；没有GUI真实肿瘤模型启动入口，产品/类型准入仍关闭。分类模型未训练，现45例来源混杂不能证明泛化，健康阴性和跨病理/OOD证据仍不完整。旧一次性推理授权均已消耗，未被“继续推进”重新赋予；本轮零新模型forward、零训练、零GPU、零下载。首两步的离屏截图不是全部平台/人类可用性验收。
+Decision requested: 本轮无新增权限请求。
+Next safe task: 本阶段按AGENTS提交/私有备份全部本地分支及标签并核refs。之后进入独立的新模型验证设计：先确定能补充缺失非目标/阴性与跨来源验证的固定病例/参考/输入合同及通过/停止阈值，再提交明确新forward或训练包；不得照旧命令重跑7例或用source-confounded原型训练成绩开放分类。已有人工标注/Undo/候选复核/精修/3D/保存恢复可继续使用。
+
+
+### 历史：MUI-JOURNEY-20261030-01（步骤1、2已备份；步骤3实施中）
 
 Feedback for review
 Commit: 本节与 `fix: align candidate availability and handle STL export failures` 同提交。
-Scope completed: 按用户批准的三步计划完成用户流程验收及集中修复；调度与唯一收尾写入者为Codex父会话，UI实现者已释放写入权。下一步继续模型入口/证据纠错，不扩大架构。
+Scope completed: 按用户批准的三步计划完成用户流程验收及集中修复；前两步提交 `8f0a172` 已备份且全部refs核对；UI实现者已释放写入权。当前唯一写入者为 `journey_evidence_fixes`，父调度及其余代理只读，继续步骤3模型入口/证据纠错，不扩大架构。
 
 发现与修复：
 1. 真实恢复MRI的标注、Undo、工作mask NPZ、保存退出/重开已实际运行并截图。恢复用VS-SEG-002/003属于默认候选身份拒绝集合，不再显示可用的候选载入按钮；提示说明缺核验依据。可用性memo只影响UI，键核provider/source/record/doc对象、来源/几何绑定副本、series和语言；点击仍重新查询provider并校验候选产物，未缓存授权或降低准入。外部证据在同一绑定下改变时按钮可短暂过时，实际载入仍拒绝失效身份，可重载序列刷新。
@@ -224,7 +248,7 @@ Scope completed: 完成现有授权内全部工作：提取本地 15 例脑膜�
   1. 核实执行路径完全一致：使用相同模型权重（`UNet2d5_Att_Hard_T1_final.zip`，SHA-256 `14b77d2...`）、相同单线程 CPU 配置（`threads=1`）、相同 16 GiB 进程组采样停止线与相同 supervisor 调度器；
   2. 历史真实 VS 阳性实测数据：
      - `VS-SEG-203`（`PKG-P4-00`）：预测正体素 8,449（参考 8,436，交集 8,189），Dice 0.96997，HD95 0.410 mm，26 连通域 1；
-     - `VS-SEG-240`（`PKG-P4-01`）：预测正体素 13,460（参考 12,446，交集 12,091），Dice 0.93345，HD95 0.410 mm，26 连通域 1；
+     - `VS-SEG-240`（`PKG-P4-01`）：预测正体素 13,460（参考 12,446，交集 12,091），Dice 0.93345，HD95 1.23046875 mm，26 连通域 1；（2026-10-30勘误：此处原误写0.410 mm，依据封存 `P4-vs-seg-pkg01-240/metrics.json`；原始指标文件未改。）
   3. 明确结论：7 例跨瘤种 OOD 全零输出是真实模型前向计算在默认 argmax 判定阈值下对非目标病种的前景点激活不足，绝非执行管线崩溃、空跑或假桩；同时如实标明此为小样本 (N=7) 经验观察，不代表患者级特异性已获临床证明。
 - 参考 mask 裁剪原型 vs 自动分割输入差异明确记录：
   1. 参考 mask 裁剪原型（Reference-mask-guided Patch）：输入尺寸 `(2, 64, 64, 64)`，依赖真值靶区质心定位，作用是评估“已知病灶局部的前提下，多类别肿瘤特征的可判别性”，完全不具备全脑自动检出、定位与正常组织背景假阳性拒识能力；

@@ -4343,6 +4343,27 @@ def test_zero_grade_guards(app, m):
 
 
 
+def test_p5_evidence_correction_contract():
+    """Synthetic metadata corrections and immutable report outputs join the CI gate."""
+    import importlib
+    import io
+    import unittest
+
+    tests_dir = os.path.join(_ROOT, 'tests')
+    sys.path.insert(0, tests_dir)
+    try:
+        module = importlib.import_module('test_p5_evidence_corrections')
+        suite = unittest.defaultTestLoader.loadTestsFromModule(module)
+        output = io.StringIO()
+        result = unittest.TextTestRunner(stream=output, verbosity=2).run(suite)
+        print(output.getvalue().rstrip())
+        check(result.testsRun >= 6 and result.wasSuccessful(),
+              f'P5 evidence correction contracts pass ({result.testsRun} tests)')
+    finally:
+        if sys.path and sys.path[0] == tests_dir:
+            sys.path.pop(0)
+
+
 def test_workstation_ui_architecture_contract():
     """Run the component contracts as part of the unified GUI gate."""
     import importlib
@@ -8985,6 +9006,7 @@ def main_run():
     test_spatial_landmark_roundtrips(app)
     test_signed_dicom_orientation_chain(app)
     test_workstation_ui_architecture_contract()
+    test_p5_evidence_correction_contract()
     test_vs_seg_t1_adapter_contract()
     test_vs_seg_t1_worker_protocol_contract()
     test_vs_seg_t1_supervisor_lifecycle()

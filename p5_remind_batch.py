@@ -19,6 +19,12 @@ PATIENTS = tuple(f"ReMIND-{n:03d}" for n in CASES)
 CEILING = 1536 * 1024 * 1024
 CLINICAL_URL = "https://wiki.cancerimagingarchive.net/download/attachments/157288106/ReMIND%20Dataset%20Clinical%20Data%20September%202023.xlsx?api=v2"
 CLINICAL_SHA256 = "5c416ec4a4aa40247feee993af8af017e73ec3455fd05bab8c30ee03627343e8"
+P5_MANIFEST_SHA256 = "cb588eb1894301d4ce88ed1fe401a5f87cc25d2d7e1371029d1c57c8be8d3b5e"
+P5_COHORT_SHA256 = "616f3ba2bbeedaf50d7f8ee27c4dd453eea32436111a1849195a2fdb2473c218"
+P4_EXECUTION_SHA256 = "483d27679f73ed390b5978ff832ee0d060b8ffaeb5f89879870f5776a837a0bf"
+LEGACY_P5_SHA256 = "047883772be53c67b73f05911b3f2f0a31fc0bfe03feb8d133a7f46349fef5ab"
+LEGACY_OOD_SHA256 = "cf09d1e44e406de186e39c4163bf4c3770d6fb636040140d7976eba1201631d9"
+SEG_REFERENCE_RECEIPT_SHA256 = "6ea8d3abe3488da6a9c66a2df918e8213dd802a2d9276271719ea1711d37e266"
 QUERY_SHA256 = {"MR": "5388541438ff1c1065dd4ab55e93580342a4f6cdde2931bb9cd9ad722ae9af10", "SEG": "5dd6b82b7466cc6f0ce0e883f75e42a5a9522b30a9aaa920aa2ad97e00c69e28"}
 API_V4 = "https://services.cancerimagingarchive.net/nbia-api/services/v4"
 API_V1 = "https://services.cancerimagingarchive.net/nbia-api/services/v1"
@@ -101,6 +107,108 @@ def clinical_rows(xlsx: bytes) -> dict[str, dict[str, str]]:
                 raise ValueError(f"duplicate clinical patient {patient}")
             out[patient] = {"who_grade": vals.get("H", ""), "histopathology": vals.get("I", "")}
     return out
+
+
+def p5_evidence_snapshot(project_root: Path) -> dict:
+    """Validate small pinned metadata and historical receipts; never read images or weights."""
+    root = Path(project_root).resolve()
+    paths = {
+        "clinical": ("remind-glioma-batch15/metadata/clinical.xlsx", CLINICAL_SHA256),
+        "glioma_manifest": ("remind-glioma-batch15/manifest.json", P5_MANIFEST_SHA256),
+        "cohort": ("classification-prototype-45/cohort.json", P5_COHORT_SHA256),
+        "p4_execution": ("goal-20261024/P4-vs-seg-pkg04a-ood/pkg_p4_04a_execution_report.json", P4_EXECUTION_SHA256),
+        "legacy_p5": ("goal-20261024/P4-vs-seg-audit-01/p5_readonly_audit.json", LEGACY_P5_SHA256),
+        "legacy_ood": ("goal-20261024/P4-vs-seg-audit-01/ood_precheck_and_p5_feasibility.json", LEGACY_OOD_SHA256),
+        "seg_reference_receipt": ("research_model_artifacts/raidionics-meningioma-v12-95775129/remind017-real-cpu-20260927-01/seg-reference-audit.json", SEG_REFERENCE_RECEIPT_SHA256),
+    }
+    data = {}
+    sources = {}
+    for name, (rel, expected) in paths.items():
+        path = root / "Annotation_Projects" / rel
+        parent = path.parent
+        while parent != root:
+            if parent.is_symlink():
+                raise ValueError(f"P5 metadata source has linked parent: {name}")
+            parent = parent.parent
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 200_000:
+            raise ValueError(f"P5 metadata source missing, linked or oversized: {name}")
+        raw = path.read_bytes()
+        if sha256(raw) != expected:
+            raise ValueError(f"P5 metadata SHA-256 mismatch: {name}")
+        data[name] = raw
+        sources[name] = {"path": str(path.relative_to(root)), "sha256": expected}
+    clinical = clinical_rows(data["clinical"])
+    remind = clinical.get("ReMIND-017")
+    if remind != {"who_grade": "2", "histopathology": "Atypical meningioma"}:
+        raise ValueError("ReMIND-017 clinical pathology mismatch")
+    manifest = json.loads(data["glioma_manifest"])
+    cases = manifest.get("cases", [])
+    if (manifest.get("clinical_sha256") != CLINICAL_SHA256 or len(cases) != 15
+            or "ReMIND-017" in manifest.get("patients", [])
+            or any(c.get("patient_id") == "ReMIND-017" for c in cases)
+            or any(c.get("histopathology") not in {"Astrocytoma", "Oligodendroglioma", "Glioblastoma"} for c in cases)):
+        raise ValueError("P5 glioma manifest content mismatch")
+    cohort = json.loads(data["cohort"])
+    if (len(cohort.get("records", [])) != 45 or cohort.get("stage") != "data_prepared_not_trained"
+            or cohort.get("reference_mask_assisted") is not True
+            or cohort.get("source_label_confounding") is not True
+            or cohort.get("source_only_baseline", {}).get("correct") != 15
+            or cohort.get("source_only_baseline", {}).get("total") != 15):
+        raise ValueError("P5 cohort state mismatch")
+    execution = json.loads(data["p4_execution"])
+    legacy_p5 = json.loads(data["legacy_p5"])
+    legacy_ood = json.loads(data["legacy_ood"])
+    seg_receipt = json.loads(data["seg_reference_receipt"])
+    legacy_raid = next((c for c in legacy_p5.get("local_candidate_components", [])
+                        if c.get("component_id") == "raidionics-mri-meningioma-onnx-v12"), {})
+    legacy_case = (legacy_raid.get("exploratory_local_evidence", {})
+                   .get("remind_017_glioma_ood_case", {}))
+    seg_display = seg_receipt.get("reference_mask", {}).get("label")
+    if (legacy_p5.get("schema") != "mui-p5-lesion-type-readonly-audit-v1"
+            or legacy_ood.get("schema") != "mui-p5-ood-precheck-and-feasibility-v2"
+            or seg_display != "Glioma"
+            or legacy_case.get("reference_label") != seg_display
+            or seg_receipt.get("model_candidate", {}).get("foreground_voxels") != 168
+            or abs(seg_receipt.get("overlap", {}).get("dice", -1) - 0.5808695652173913) > 1e-12
+            or legacy_case.get("predicted_foreground_voxels_on_glioma") != 168
+            or abs(legacy_case.get("overlap_dice_with_glioma_seg", -1) - 0.5808695652173913) > 1e-12):
+        raise ValueError("legacy report schema or SEG display evidence mismatch")
+    if (execution.get("package_id") != "PKG-P4-04A"
+            or execution.get("cases_executed_count") != 7
+            or execution.get("real_forward_executed") is not True
+            or execution.get("all_cases_succeeded") is not True
+            or len(execution.get("cases", [])) != 7
+            or {c.get("case_id") for c in execution["cases"]} != {
+                "ReMIND-017", "BraTS-MEN-RT-0498-1", "BraTS-MEN-RT-0299-1",
+                "BraTS-MEN-RT-0478-1", "BraTS-MEN-RT-0422-1",
+                "BraTS-MEN-RT-0528-1", "BraTS-MEN-RT-0200-1",
+            }
+            or any(c.get("status") != "succeeded" or c.get("type_status") != "unknown" for c in execution["cases"])
+            or any(c.get("pathology") != "meningioma" for c in execution["cases"]
+                   if c.get("case_id") != "ReMIND-017")
+            or execution.get("product_execution_admission") is not False
+            or execution.get("lesion_type_admission") is not False):
+        raise ValueError("P4 execution receipt mismatch")
+    return {
+        "sources": sources,
+        "remind_017": {"clinical_histopathology": remind["histopathology"],
+                       "clinical_who_grade": remind["who_grade"],
+                       "seg_display_label": seg_display,
+                       "seg_label_role": "pinned historical SEG reference receipt display text; not clinical pathology or new DICOM decode"},
+        "glioma_manifest_cases": len(cases),
+        "cohort_records": len(cohort["records"]),
+        "cohort_stage": cohort["stage"],
+        "reference_mask_assisted": cohort["reference_mask_assisted"],
+        "source_label_confounding": cohort["source_label_confounding"],
+        "source_only_validation": cohort["source_only_baseline"],
+        "p4_execution": {"status": "HISTORICAL_COMPLETED_AUTHORIZATION_CONSUMED",
+                         "cases_executed_count": 7,
+                         "non_vs_meningioma_cases_count": 7,
+                         "glioma_cases_count": 0,
+                         "false_positive_activation_cases": execution["summary_metrics"]["cases_with_false_positive_activation"],
+                         "product_execution_admission": False,
+                         "lesion_type_admission": False},
+    }
 
 
 def select_manifest(clinical: dict, mr_rows: list, seg_rows: list, hashes: dict) -> dict:

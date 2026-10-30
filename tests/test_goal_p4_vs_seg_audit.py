@@ -1184,7 +1184,8 @@ def test_p5_readonly_audit_and_lesion_type_contracts() -> None:
     check(
         sb['new_downloads_executed'] is False
         and sb['model_training_executed'] is False
-        and sb['real_model_inference_executed'] is False
+        and sb['real_model_inference_executed_this_invocation'] is False
+        and sb['historical_pkg_p4_04a_real_forward_executed'] is True
         and sb['lesion_type_admission_opened'] is False
         and '类型待确认' in sb['ui_fallback_for_all_current_candidates'],
         'P5 边界严格执行：无新下载、无训练、无未授权推理、病灶类型准入门保持关闭、界面回退显示类型待确认',
@@ -1200,13 +1201,16 @@ def test_p5_readonly_audit_and_lesion_type_contracts() -> None:
         '现有 4 个本地/研究组件的 lesion_type_admission 全部为 False（单目标分割器或检查级信号）',
     )
 
-    # 验证 Raidionics 胶质瘤假阳性激活事实
-    raid_remind = comps['raidionics-mri-meningioma-onnx-v12']['exploratory_local_evidence']['remind_017_glioma_ood_case']
+    # 历史 SEG 显示词与固定临床病理冲突；不能把该重叠当作胶质瘤 OOD。
+    raid_remind = comps['raidionics-mri-meningioma-onnx-v12']['exploratory_local_evidence']['remind_017_meningioma_case']
     check(
-        raid_remind['reference_label'] == 'Glioma'
-        and raid_remind['predicted_foreground_voxels_on_glioma'] == 168
-        and abs(raid_remind['overlap_dice_with_glioma_seg'] - 0.5808695652173913) < 1e-12,
-        'Raidionics 脑膜瘤分割器在 ReMIND-017 胶质瘤上假阳性激活 168 体素（Dice 0.5809），证明专用分割器不能充当类型识别',
+        raid_remind['clinical_histopathology'] == 'Atypical meningioma'
+        and raid_remind['clinical_who_grade'] == '2'
+        and raid_remind['seg_display_label'] == 'Glioma'
+        and raid_remind['predicted_foreground_voxels'] == 168
+        and abs(raid_remind['overlap_dice_with_seg'] - 0.5808695652173913) < 1e-12
+        and 'cannot prove glioma OOD' in raid_remind['finding'],
+        'Raidionics 017 重叠数值保留；临床脑膜瘤病理优先于冲突 SEG 显示词，不支持胶质瘤 OOD 结论',
     )
 
     # 验证 NeuroVFM 检查级池化共激活与机制事实
@@ -1227,9 +1231,12 @@ def test_p5_readonly_audit_and_lesion_type_contracts() -> None:
     check(
         dsets['vestibular_schwannoma_cet1']['held_out_test_cases_count'] == 46
         and dsets['meningioma_cet1']['archive_total_cases'] == 500
-        and dsets['glioma_cet1']['cases_count'] == 1
+        and dsets['glioma_cet1']['cases_count'] == 15
+        and dsets['glioma_cet1']['data_stage'] == 'data_prepared_not_trained'
+        and dsets['glioma_cet1']['source_label_confounding'] is True
+        and dsets['remind_017_clinical_meningioma']['clinical_histopathology'] == 'Atypical meningioma'
         and dsets['negative_tumor_free_cet1']['cases_count'] == 0,
-        '本地数据集覆盖：VS 46 例留出集、脑膜瘤 500 例归档（NIfTI）、胶质瘤仅 1 例（ReMIND-017）、健康阴性 0 例',
+        '本地数据集覆盖：VS 46 留出、脑膜瘤 500 归档、胶质瘤 15 已准备未训练、健康阴性 0',
     )
 
     # 验证绑定契约与负向反例
@@ -1249,8 +1256,10 @@ def test_p5_readonly_audit_and_lesion_type_contracts() -> None:
         and 'PKG-P5-01A' in pkgs
         and 'PKG-P5-02' in pkgs
         and all(p['authorized_in_current_turn'] is False for p in pkgs.values())
-        and all(p['requires_user_authorization'] is True for p in pkgs.values()),
-        '明确定义 PKG-P4-04A（跨瘤种OOD证伪）、PKG-P5-01A（掩膜受限Token探针）与 PKG-P5-02（固定ROI多类头），且未经用户授权不得执行',
+        and pkgs['PKG-P4-04A']['status'] == 'HISTORICAL_COMPLETED_AUTHORIZATION_CONSUMED'
+        and pkgs['PKG-P4-04A']['authorization_consumed'] is True
+        and all(pkgs[p]['requires_user_authorization'] is True for p in ('PKG-P5-01A', 'PKG-P5-02')),
+        'PKG-P4-04A 历史执行已完成且单次授权已用完；P5 后续包仍未获授权',
     )
 
 
@@ -1259,13 +1268,17 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
     ood_res = audit_p4_ood_input_contracts(_ROOT)
     feas_res = audit_p5_classification_feasibility(_ROOT)
 
-    # 1. 验证 A: ReMIND-017 胶质瘤产品路径拒绝原因与研究路径无前向还原
-    remind = ood_res['candidate_cases_precheck']['remind_017_glioma']
+    # 1. ReMIND-017 临床脑膜瘤；研究空间适配检查仍成立。
+    remind = ood_res['candidate_cases_precheck']['remind_017']
     remind_prod = remind['product_admission_path']
     remind_res = remind['research_adaptation_path']
     remind_marker = remind_res['asymmetric_synthetic_marker_verification']
     check(
-        remind['tumor_type'] == 'glioma'
+        remind['tumor_type'] == 'meningioma'
+        and remind['clinical_histopathology'] == 'Atypical meningioma'
+        and remind['clinical_who_grade'] == '2'
+        and remind['reference_ground_truth']['label'] == 'Glioma'
+        and 'not clinical pathology' in remind['reference_ground_truth']['label_role']
         and remind['modality'] == 'MR'
         and remind['matrix_shape_zyx'] == [176, 256, 224]
         and remind_prod['status'] == 'REJECTED_BY_PRODUCT_ADMISSION'
@@ -1280,7 +1293,7 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
         and remind_marker['bit_identical_restoration'] is True
         and remind_marker['independent_of_ground_truth'] is True
         and remind['precheck_verdict'] == 'APPLICABLE_UNDER_RESEARCH_BOUNDED_MR_ADAPTER',
-        'ReMIND-017 胶质瘤预检：记录产品路径几何与序列拦截原因；研究路径无前向预处理与非对称合成标记空间还原 0 残差 bit-identical',
+        'ReMIND-017 临床脑膜瘤预检：产品路径拒绝；研究路径无前向空间还原仍为 0 残差 bit-identical',
     )
 
     # 2. 验证 A: BraTS-MEN-RT 6例脑膜瘤产品格式拒绝与研究适配路径无前向还原
@@ -1327,7 +1340,7 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
         '修正全零输出解释：全零仅为默认未校准阈值下的非激活，将模型性能、统计样本量与判定阈值严格列为待验证项',
     )
 
-    # 5. 验证 A: 真正可执行的 7 例运行包 PKG-P4-04A v2 规范与未捆绑授权申请清单
+    # 5. 历史 7 例运行包已执行，单次授权已消耗。
     pkg_a = ood_res['frozen_executable_package_specification']
     reqs = pkg_a['unbundled_future_authorization_requests']
     check(
@@ -1335,14 +1348,17 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
         and pkg_a['specification_version'] == 'v2'
         and len(pkg_a['cases']) == 7
         and pkg_a['authorized_in_current_turn'] is False
-        and pkg_a['requires_user_authorization'] is True
-        and 'vs_seg_t1_p4_audit.py' in pkg_a['executable_command']
+        and pkg_a['requires_user_authorization'] is False
+        and pkg_a['pipeline_status'] == 'HISTORICAL_COMPLETED_AUTHORIZATION_CONSUMED'
+        and 'executable_command' not in pkg_a
+        and len([c for c in pkg_a['cases'] if c['pathology'] == 'meningioma']) == 7
         and pkg_a['resource_limits']['threads'] == 1
         and pkg_a['resource_limits']['sampled_process_group_rss_stop_bytes'] == 16 * 1024**3
         and len(pkg_a['fail_stop_conditions']) == 3
-        and len(reqs) == 3
+        and len(reqs) == 2
+        and 'request_1_pkg_p4_04a_real_forward_inference' not in reqs
         and all(not r['currently_authorized'] for r in reqs.values()),
-        'PKG-P4-04A v2 真正可执行规范：给出完整命令行、7例受控用例、CPU单线程、16 GiB停止线与三项独立分项授权申请',
+        'PKG-P4-04A v2 保留历史 7 例规范与资源线，但不再提供可复用执行命令或待授权状态',
     )
 
     # 6. 验证 C: 分类数据来源混杂的处理方案（四支柱与方法学状态）
@@ -1370,11 +1386,15 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
         and gaps['meningioma']['grade_distribution']['WHO_Grade_1'] == 169
         and 'pre_postoperative_status' in gaps['meningioma']['missing_metadata']
         and 'gross_tumor_vs_gtv_boundary' in gaps['meningioma']['missing_metadata']
-        and gaps['glioma']['local_cases'] == 1
+        and gaps['glioma']['local_cases'] == 15
+        and gaps['glioma']['status'] == 'PREPARED_UNTRAINED_SOURCE_CONFOUNDED'
+        and gaps['glioma']['cohort_records'] == 45
+        and gaps['glioma']['source_only_validation']['correct'] == 15
+        and gaps['glioma']['source_label_confounding'] is True
         and gaps['brain_metastasis']['local_cases'] == 0
         and gaps['brain_metastasis']['status'] == 'BLOCKED_ABSENT_NO_DATA_SOURCE_IN_INITIAL_PHASE'
         and gaps['healthy_negative_controls']['local_cases'] == 0,
-        'C 数据缺口量化：TCIA VS引用确认、45例留出集禁用、脑膜瘤11.31GB归档缺术前后/纯肿瘤边界元数据、胶质瘤1例、转移瘤阻塞且未入闭集、阴性0例',
+        'C 数据缺口量化：45例 VS 留出禁用、脑膜瘤 GTV 边界局限、胶质瘤15例与45例 cohort 已准备但未训练且来源混杂',
     )
 
     # 8. 验证 C: 患者级划分方案（去重门与防泄漏复合键）、候选数据组合核查与固定 3D ROI 分类头
@@ -1404,12 +1424,13 @@ def test_p4_a_ood_precheck_and_p5_c_classification_feasibility():
         'C 患者级划分与分类可行性：跨来源强制去重门、三分类推荐闭集对齐（无转移瘤冒充）、患者/病灶级评价指标、双通道ROI分类头与开集拒识',
     )
 
-    # 9. 验证落盘文件校验
+    # 9. 旧落盘报告保持历史 v2；新函数输出 v3 不得覆写旧证据。
     json_path = _ROOT / 'Annotation_Projects' / 'goal-20261024' / 'P4-vs-seg-audit-01' / 'ood_precheck_and_p5_feasibility.json'
     check(
         json_path.is_file()
-        and json.loads(json_path.read_text(encoding='utf-8'))['schema'] == OOD_FEASIBILITY_SCHEMA,
-        'ood_precheck_and_p5_feasibility.json 落盘报告完整且 Schema 一致',
+        and json.loads(json_path.read_text(encoding='utf-8'))['schema'] == 'mui-p5-ood-precheck-and-feasibility-v2'
+        and OOD_FEASIBILITY_SCHEMA == 'mui-p5-ood-precheck-and-feasibility-v3',
+        '历史 OOD v2 报告保留；当前入口改为 v3，不把旧报告冒充新证据',
     )
 
     # 10. R1 真实共享适配入口验证：坏输入真拒绝与非对称素数标记可逆性

@@ -12,10 +12,10 @@
    - 7 例逐一通过实际研究适配路径的真实无前向预处理与空间还原检查，记录产品路径与研究路径的具体失败/通过原因；
    - 修正全零输出解释：明确全零输出仅为固定默认未校准阈值下的非激活现象，绝不直接等同于“解剖特异性已确证”；
    - 将性能（特异性/稳健性）、样本量（统计功效/置信区间）与阈值（判定边界/校准）列为待验证项；
-   - 给出真正可执行的 7 例运行包规范（受控用例、资源停止线、指标与无调参停止条件）。
+   - 保留已完成的 7 例历史运行包规范与执行来源；单次授权已消耗。
 2. C (固定 3D ROI 分类头方案 PKG-P5-02)：
    - 分类数据来源混杂的处理方案（物理空间各向同性重采样、强度域颅脑掩膜归一化、病灶周围背景掩蔽阻断快捷学习、多中心分层与开集能量拒识）；
-   - 分类数据缺口量化（VS 留出集保护禁用、脑膜瘤缺手术前后标识、胶质瘤缺样本、转移瘤与阴性完全缺失）；
+   - 分类数据缺口量化（VS 留出集保护禁用、脑膜瘤缺手术前后标识、胶质瘤 15 例已准备但来源类别混杂、转移瘤与阴性缺失）；
    - 患者级划分可行性设计（严格 Patient ID 隔离防泄漏、BraTS 500 例分层 60/20/20 划分）；
    - 随软件交付冻结权重，最终用户零训练交付。
 """
@@ -32,6 +32,8 @@ import nibabel as nib
 import numpy as np
 
 from dicom_geometry import analyze_series
+from p5_lesion_type_audit import write_new_audit_report
+from p5_remind_batch import p5_evidence_snapshot
 from study_data import read_series_directory
 from tumor_model_admission import qualify_vs_t1_source
 from vs_seg_t1_adapter import _reorient_to_ras
@@ -43,7 +45,7 @@ from vs_seg_t1_research_adapter import (
     verify_synthetic_marker_round_trip,
 )
 
-SCHEMA_VERSION = "mui-p5-ood-precheck-and-feasibility-v2"
+SCHEMA_VERSION = "mui-p5-ood-precheck-and-feasibility-v3"
 
 
 def verify_asymmetric_synthetic_marker_round_trip(
@@ -152,6 +154,7 @@ def _file_sha256(path: Path) -> str:
 
 def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
     """Execute real no-forward preprocessing and spatial restoration on all candidate OOD cases."""
+    evidence = p5_evidence_snapshot(project_root)
     research_dir = project_root / "Annotation_Projects" / "research_model_artifacts"
     raid_dir = research_dir / "raidionics-meningioma-v12-95775129"
     brats_dir = research_dir / "brats-men-rt-20260928"
@@ -159,7 +162,7 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
         raise FeasibilityAuditError("BraTS archive missing under brats_dir")
 
     # -------------------------------------------------------------------------
-    # 1. ReMIND-017 (Preoperative High-Grade Glioma ceT1 DICOM + SEG)
+    # 1. ReMIND-017 (clinical atypical meningioma WHO 2; SEG display text conflicts)
     # -------------------------------------------------------------------------
     remind_dicom_dir = raid_dir / "remind017-header-evidence" / "mr" / "dicom"
     remind_seg_file = raid_dir / "remind017-header-evidence" / "seg" / "source-seg.dcm"
@@ -195,7 +198,7 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
                 "导致 product DICOM loader 将 affine 置为 None。"
             ),
             (
-                "序列身份证据未确认：ReMIND-017 是胶质瘤病例，未收录于针对前庭神经鞘瘤的 "
+                "序列身份证据未确认：ReMIND-017 临床病理为脑膜瘤，未收录于针对前庭神经鞘瘤的 "
                 "CONFIRMED_VS_T1_SEQUENCE_EVIDENCE_MAP 清单中，被默认产品 provider 拦截。"
             ),
         ],
@@ -251,7 +254,9 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
 
     remind_precheck = {
         "case_id": "ReMIND-017",
-        "tumor_type": "glioma",
+        "tumor_type": "meningioma",
+        "clinical_histopathology": evidence["remind_017"]["clinical_histopathology"],
+        "clinical_who_grade": evidence["remind_017"]["clinical_who_grade"],
         "modality": remind_series.modality,
         "format": "DICOM (176 single-frame slices)",
         "source_study_uid": remind_role["study_uid"],
@@ -263,6 +268,7 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
             "format": "DICOM SEG",
             "file_sha256": _file_sha256(remind_seg_file),
             "label": remind_seg_audit["reference_mask"]["label"],
+            "label_role": "SEG display template conflict; not clinical pathology",
             "foreground_voxels": int(remind_seg_audit["reference_mask"]["foreground_voxels"]),
             "volume_ml": float(remind_seg_audit["reference_mask"]["volume_ml"]),
         },
@@ -425,7 +431,7 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
             "pending_item_2_sample_size": {
                 "category": "待验证项 · 统计样本量与功效",
                 "statement": (
-                    "当前 N=7（1 胶质瘤 + 6 脑膜瘤）仅为小样本探索性证伪集，95% 置信区间极宽（若 7/7 阴性，双侧 95% CI 下限仅约为 59%）。"
+                    "历史 N=7（7 脑膜瘤、0 胶质瘤）仅为小样本探索性证伪集，不能验证跨病理泛化。"
                     "确立具有统计可信度的特异性所需样本量（需至少数十至数百例）属于待验证项。"
                 ),
             },
@@ -440,27 +446,19 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
     }
 
     # -------------------------------------------------------------------------
-    # 5. Genuinely Executable 7-Case Package Specification (PKG-P4-04A v2)
+    # 5. Historical 7-case package; the one-time authorization was consumed.
     # -------------------------------------------------------------------------
     frozen_pkg_p4_04a = {
         "package_id": "PKG-P4-04A",
         "specification_version": "v2",
-        "title": "跨瘤种 OOD 假阳性排查与类型未知保持核查包 v2（1 胶质瘤 DICOM + 6 脑膜瘤 NIfTI）",
-        "requires_user_authorization": True,
+        "title": "历史 PKG-P4-04A：7 例非 VS 脑膜瘤核查（无胶质瘤）",
+        "requires_user_authorization": False,
         "authorized_in_current_turn": False,
         "dry_run_verified": True,
-        "pipeline_status": "DRY_RUN_VERIFIED_AWAITING_USER_AUTH",
+        "pipeline_status": "HISTORICAL_COMPLETED_AUTHORIZATION_CONSUMED",
+        "execution_report_sha256": evidence["sources"]["p4_execution"]["sha256"],
         "model_id": "kcl-bmeis-vs-seg-unet2d5-att-hard-t1",
         "weights_sha256": "14b77d2b5f6d2d83bb8ac036e7ab2ef64d2d9c8a03db2c065a2a71fdc63eb123",
-        "dry_run_command": (
-            "/opt/miniconda3/envs/dicom_gui/bin/python vs_seg_t1_p4_audit.py "
-            "--run-pkg-p4-04a-output-dir Annotation_Projects/goal-20261024/P4-vs-seg-pkg04a-ood "
-            "--dry-run-pkg-p4-04a"
-        ),
-        "executable_command": (
-            "/opt/miniconda3/envs/dicom_gui/bin/python vs_seg_t1_p4_audit.py "
-            "--run-pkg-p4-04a-output-dir Annotation_Projects/goal-20261024/P4-vs-seg-pkg04a-ood"
-        ),
         "resource_limits": {
             "device": "cpu",
             "threads": 1,
@@ -472,7 +470,7 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
         "cases": [
             {
                 "case_id": remind_precheck["case_id"],
-                "pathology": "glioma",
+                "pathology": "meningioma",
                 "format": remind_precheck["format"],
                 "adapter": "bounded_mr_grid_ls",
                 "ground_truth_voxels": remind_precheck["reference_ground_truth"]["foreground_voxels"],
@@ -500,16 +498,10 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
             "运行完成绝不自动开启 product_execution_admission 或 lesion_type_admission。",
         ],
         "unbundled_future_authorization_requests": {
-            "request_1_pkg_p4_04a_real_forward_inference": {
-                "action": "REAL_MODEL_FORWARD_INFERENCE_OOD_7_CASES",
-                "scope": "仅 7 例候选（1 胶质瘤 + 6 脑膜瘤），KCL 官方冻结权重，CPU 单线程，16 GiB RSS 停止线，900 秒超时，max_attempts=1",
-                "purpose": "排查 VS-Seg 模型在非目标脑肿瘤上的假阳性激活与连通域，验证 type_status 保持 unknown",
-                "currently_authorized": False,
-            },
             "request_2_classification_dataset_download": {
                 "action": "DOWNLOAD_EXTERNAL_DATASETS_FOR_CLASSIFICATION",
                 "scope": "TCIA VS-Seg 其余 194 例（~25 GB）与 BraTS Adult Glioma 部分子集（~30 GB）",
-                "purpose": "解决当前本地仅 1 例胶质瘤、0 例阴性对照的严重数据缺口，构建患者级分层闭环",
+                "purpose": "可选的后续外部数据方案；当前已有 15 例临床胶质瘤但仍缺独立来源与健康阴性对照",
                 "currently_authorized": False,
             },
             "request_3_fixed_3d_roi_classifier_training": {
@@ -523,7 +515,7 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
 
     return {
         "candidate_cases_precheck": {
-            "remind_017_glioma": remind_precheck,
+            "remind_017": remind_precheck,
             "brats_men_rt_6_meningioma": brats_cases,
             "healthy_negative_controls": negative_precheck,
             "known_bad_input_control": known_bad_input_control,
@@ -535,6 +527,7 @@ def audit_p4_ood_input_contracts(project_root: Path) -> dict[str, Any]:
 
 def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
     """Execute feasibility analysis for C including heterogeneous data handling."""
+    evidence = p5_evidence_snapshot(project_root)
     research_dir = project_root / "Annotation_Projects" / "research_model_artifacts"
     brats_zip = research_dir / "brats-men-rt-20260928" / "BraTS2024-MEN-RT-TrainingData.zip"
     brats_xlsx = research_dir / "brats-men-rt-20260928" / "clinical-metadata-syn65415290-v2" / "clinical-data-v2.xlsx"
@@ -637,18 +630,23 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
             },
         },
         "glioma": {
-            "source_citation": "BraTS 2023/2024 Adult Glioma Challenge, Synapse syn51156910 / TCIA; local ReMIND-017 from TCIA ReMIND, DOI: 10.7937/tcia.2020.1j4z-8z84",
+            "source_citation": "Local TCIA ReMIND batch15 pinned clinical metadata; future BraTS Adult Glioma is a separate proposal",
             "access_terms": "CC-BY-NC-SA 4.0 / Synapse DUA",
-            "local_cases": 1,
-            "status": "CRITICALLY_DEFICIENT",
-            "gap_explanation": "本地仅有 ReMIND-017 一例胶质瘤，完全无法支持分类训练。需引入公开数据集（如 BraTS Adult Glioma 或 TCIA LGG/GBM）。",
+            "local_cases": evidence["glioma_manifest_cases"],
+            "status": "PREPARED_UNTRAINED_SOURCE_CONFOUNDED",
+            "gap_explanation": "本地 15 例有临床胶质瘤病理记录；45 例三来源 cohort 已准备但未训练，参考掩膜辅助，来源与类别完全混杂，source-only 验证 15/15，无法证明病灶类型泛化。",
+            "cohort_records": evidence["cohort_records"],
+            "cohort_stage": evidence["cohort_stage"],
+            "reference_mask_assisted": evidence["reference_mask_assisted"],
+            "source_label_confounding": evidence["source_label_confounding"],
+            "source_only_validation": evidence["source_only_validation"],
             "proposed_download_cases": 200,
             "estimated_download_volume_gb": 30.0,
             "download_volume_status": "经验估计值（待授权下载时实测校准）",
             "metadata_status": {
-                "pathology_label": "WHO Grade 4 胶质母细胞瘤 (GBM)",
-                "pre_postoperative_status": "术前检查",
-                "annotation_type": "增强肿瘤实体增强区 (DICOM SEG)",
+                "pathology_label": "临床表中多种胶质瘤病理；ReMIND-017 为非胶质瘤的非典型脑膜瘤 WHO 2",
+                "pre_postoperative_status": "逐例核查，不能由批次名称推断",
+                "annotation_type": "DICOM SEG 参考掩膜，已用于 ROI 准备；非模型候选掩膜",
             },
         },
         "brain_metastasis": {
@@ -743,7 +741,7 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
                     "cases": 200,
                     "access_terms": "CC-BY-NC-SA 4.0 / Synapse DUA",
                     "modality_and_mask": "3D T1-Gd NIfTI + Segmentation Mask",
-                    "local_status": "未下载（当前本地仅 ReMIND-017 一例）",
+                    "local_status": "该 BraTS 子集未下载；本地另有 ReMIND 临床胶质瘤 15 例",
                     "download_volume_gb": 30.0,
                     "volume_estimate_status": "待下载后实测校准的经验估计",
                 },
@@ -776,15 +774,15 @@ def audit_p5_classification_feasibility(project_root: Path) -> dict[str, Any]:
             "hardware_and_resource_budget": "开发者端单卡 GPU 约 2-4 小时；下载量仅 25 GB；用户零训练。",
         },
         "candidate_combination_3_minimal_poc": {
-            "title": "组合 3（极小概念集成）：本地 9 例受控样本（2 VS + 6 BraTS + 1 ReMIND-017）",
+            "title": "组合 3（历史小样本概念集成）：2 VS + 7 脑膜瘤；另有 45 例准备中 cohort",
             "status": "CANNOT_CLOSE_STATISTICAL_TRAINING_FEASIBILITY",
             "target_task": "仅作为软件工程端到端加载、ROI 裁剪与接口前向连通性测试桩（Test Fixture）",
             "components": [
                 {"dataset": "Local VS dev", "cases": 2, "download_volume_gb": 0.0},
                 {"dataset": "Local BraTS unpacked", "cases": 6, "download_volume_gb": 0.0},
-                {"dataset": "Local ReMIND-017", "cases": 1, "download_volume_gb": 0.0},
+                {"dataset": "Local ReMIND-017 (clinical meningioma WHO 2)", "cases": 1, "download_volume_gb": 0.0},
             ],
-            "verdict": "统计功效严重不足，样本量绝对无法支持分类模型泛化训练；不得宣称完成分类可行性闭环。",
+            "verdict": "此历史小样本无胶质瘤；另有 45 例 cohort 已准备但未训练且来源类别混杂，不得宣称分类泛化闭环。",
         },
     }
 
@@ -879,7 +877,8 @@ def main(argv: list[str] | None = None) -> int:
         "scope_boundaries": {
             "new_downloads_executed": False,
             "model_training_executed": False,
-            "real_model_inference_executed": False,
+            "real_model_inference_executed_this_invocation": False,
+            "historical_pkg_p4_04a_real_forward_executed": True,
             "product_admission_opened": False,
             "lesion_type_admission_opened": False,
         },
@@ -889,9 +888,8 @@ def main(argv: list[str] | None = None) -> int:
 
     serialized = json.dumps(combined, indent=2, sort_keys=True, ensure_ascii=False)
     if args.output is not None:
-        out_p = args.output.expanduser().resolve()
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(serialized + "\n", encoding="utf-8")
+        out_p = args.output.expanduser().absolute()
+        write_new_audit_report(combined, out_p)
         print(f"Report written to {out_p}")
     else:
         print(serialized)
