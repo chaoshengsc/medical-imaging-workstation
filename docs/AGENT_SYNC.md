@@ -108,6 +108,28 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-01A候选驱动NeuroVFM特征探针（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节与 `feat: probe NeuroVFM features from a bound lesion candidate` 同一提交；任务基线af4b0b1、代码基线dbcd5c2。仅新增指定脚本/测试及本交接，用户AGENTS.md原差异保持；工作会话已释放写入权，交独立审查，不推送。
+Scope completed: 固定VS-SEG-203已有真实KCL候选→官方预处理token足迹→一次NeuroVFM编码器CPU前向→病灶/非重叠对照特征，技术数据流真实跑通；未产生类型预测，未重跑KCL或旧7例OOD。
+Files changed: `experiments/neurovfm_lesion_feature_probe.py`、`tests/test_neurovfm_lesion_feature_probe.py`、本文件当前交接。
+
+- 实验约定：203只作技术开发例，不作分类独立验证；复用候选NPZ SHA 9a367ec6afbbd8ca156e1500e05d659319e98caf366f37299e9b8ca572eae11d，默认身份provider及load_bound_candidate_npz核源/几何/请求/掩膜只读身份，逐片Patient/Study/Series/FoR及SOP一致性另核。prepare_vs_t1_image只重建验证输入，不调用KCL编码/推理、不读参考mask。NeuroVFM source固定9240021d4ef5c262b21cee5d219c2adf65f4d42f，encoder SHA744cf058…398fc7、MRI head SHAe3db6eee…29492b，15份官方源码blob及两份权重结构/摘要通过既有static audit；head只核字节，未执行，位置编码wheel按既有SHA核验。
+- 空间路径：原始DICOM经现有reader校验，官方SimpleITK原始加载矩阵的全8角与源LPS affine误差本例0mm；用只观察、不改返回值的局部wrapper取得官方重定向/BSpline重采样/裁剪后的真实affine、size及官方DHW view。将8449个候选体素中心经processed_affine逆乘source_affine对应到裁剪后patch单元，与官方背景过滤后的coords匹配；报告只存相对索引矩阵/几何散列，不写原始UID或绝对IPP。赋值最近体素中心最大误差2.1167586mm，小于保守3mm界；这是重采样/patch汇聚，不是可逆mask重建。对照按事先固定规则取coords词典序首个等数量、无任何候选足迹交集的保留token；不是已裁定健康阴性。
+- 真实结果：官方保留233个token，候选涉及4个patch足迹，背景过滤删3个，仅1个病灶token及1个对照token进入汇聚；编码器输出233×768有限特征。两组均值cosine=0.22596884、Euclidean L2=2.06803799，指标在脚本中预先定义，不挑头最高分或调阈值。仅说明技术特征有差异，无类别基准、准确率、统计显著性或类型结论；type_status始终unknown。**仅保留1/4候选足迹是本探针的重要限制，不能把这一个token当完整病灶表示。** 特征含全序列self-attention上下文，尚无官方GPU/CPU算子数值等价证明。
+- 资源与清理：一次新会话进程组隔离运行，900秒/12GiB采样停止线、53个有效样本，组峰值3502522368 bytes（约3.26GiB），隔离任务6.919秒，编码器前向及特征汇聚计时0.514秒；forward intent一次，forward_completed=True，无重试。首个有效RSS样本permit后才做影像/模型操作；组清理和临时文件删除均确认，child.log小日志保留。PyTorch计算线程实测4、interop1，BLAS/ITK等配置4；**现有read_series_directory内部最多16个DICOM读盘worker，未测全程最大OS线程数，因此不能把本次记录称为全进程最多4线程的证明。** 这一执行前未单独覆盖的资源口径交独立审查，不为补证明重复前向。
+- 输出 `Annotation_Projects/neurovfm-lesion-203-20261101/report.json` SHA256 `1ff661f2621f9a250afab433822622956e401799feb1b6b6fb5273028725e9db`，含token计数/索引、变换、特征摘要、资源与限制；`asset-receipt.json`为运行后附加的候选绑定元数据、权重/config/wheel字节摘要核对，无原始身份值；6份实现SHA与当前文件相符。未存特征数组/影像/权重到Git，旧候选原字节不变。
+
+Validation（仓库根目录）：
+- `PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe`：7/7、exit0。纯合成非对称231体素、三种DHW view、LPS翻转/偏移、同shape错Patient/Study/Series/FoR、候选摘要错、错误加载矩阵/奇异或非有限变换、裁剪外/空mask、token零交集/不足对照、对照重叠、覆盖旧输出均拒绝；实际child入口的候选摘要坏例在模型构造和forward intent之前拒绝。没有执行模型来调试反例。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/neurovfm_lesion_feature_probe.py tests/test_neurovfm_lesion_feature_probe.py`、`git diff --check`通过；文档两项定向门36/36通过。
+- 唯一真实命令 `PYTHONPATH=experiments:. PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 /opt/miniconda3/envs/boa/bin/python experiments/neurovfm_lesion_feature_probe.py --case VS-SEG-203 --output Annotation_Projects/neurovfm-lesion-203-20261101/report.json`：exit0。单次非沙箱执行审核允许，用于ps进程组监护；没有网络、GPU、训练、下载或推送，未修改上游源码/算子/官方预处理。
+Known limits / failures: 单例、部分病灶token，不能验证肿瘤分类；head未执行、未训练/校准ROI分类器，类型及产品门未开。CPU stand-in算子与官方GPU数值等价未证明。整个进程线程上限未实证，I/O worker配置口径详上，需审查裁定这项资源边界。官方背景过滤使3/4候选足迹丢失，未为了增加覆盖更改预处理或再次前向。本轮无新GUI验收/SEG评分或ReMIND像素重跑。
+Decision requested: none；先交独立审查，不向用户要求重复已明确授权。
+Next safe task: 独立只读核真实前向/空间桥接/足迹丢失、预定义对照与指标、资源口径及源码/候选SHA；不重跑前向。下一任务针对完整病灶表示与已有分类器缺口作具体实现选择，不能据这两个距离开放瘤种预测；不重复已完成KCL/GUI闭环或回到泛化审计。若需新的模型执行、预处理改变或训练，先给出可审查的明确对象/样本/资源/验收包并核现有授权覆盖。
+
+
 ### 独立复核通过；下一项为真实候选驱动的病灶特征前向（2026-11-01）
 
 - Review passed：`dbcd5c2`相对交接`132e2d5`只改SEG证据脚本、定向测试和本节，用户`AGENTS.md`原差异未纳入。审查会话重跑`test_remind_seg_reference_evidence` 11/11、Ruff、`git diff --check`及文档两项门36/36，均exit0；`build_report(Path('.'))`与新`remind-seg-reference-20261101-corrected.json`逐项相等（SHA256 `6d41220d7fe28a7bfbaeb5c51f2cde14fc5089014a8c31e131e2f15d64f969db`）。独立核旧final、MR网格与技术预检报告SHA及新报告input pins相符；15例600帧逐帧状态/失败原因与旧版相同，388 MAPPED/212 REJECTED、10例头级几何兼容、SEG配对UNVERIFIED 15/15、序列UNKNOWN 15/15，008/022 MR拒绝不变。合成实际中心距1mm/声明2mm、单帧冲突/缺失、非连续及单帧不足等6类反例不再给几何兼容。此结论只关闭SEG证据卡漏检，非SEG来源确认、可评分参考或临床/模型效果。
