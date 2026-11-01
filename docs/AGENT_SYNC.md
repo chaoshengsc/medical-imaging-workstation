@@ -108,6 +108,22 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-01A研究读盘池限4修复（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节与 `fix: cap research lesion probe DICOM reader workers` 同一提交；代码基线f071bc7、审查交接4acb770。仅约定研究脚本/测试和当前交接，AGENTS.md用户差异保持；工作会话已释放写入权，交独立审查，不推送。
+Scope completed: validated_candidate只在本次研究读盘的局部context把现有study_data.ThreadPoolExecutor请求上限收束为4，context退出恢复原对象，产品reader及数据/空间运算未修改。新增独占输出的--reader-preflight-only，不构造或运行模型。
+Files changed: `experiments/neurovfm_lesion_feature_probe.py`、`tests/test_neurovfm_lesion_feature_probe.py`、本文件当前交接。
+Validation（仓库根目录）：
+- 新的实际validated_candidate入口测试造120张5×7 Classic MR DICOM，先在原实现运行`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe.LesionFeatureProbeTests.test_actual_candidate_entry_caps_120_slice_reader`，exit1，实际pool工厂记录16而断言≤4失败；修复后同形路径记录4，身份provider测试拒绝在模型构造前生效。完整`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe`为8/8、exit0。
+- 唯一真实只读命令 `PYTHONPATH=experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/boa/bin/python experiments/neurovfm_lesion_feature_probe.py --case VS-SEG-203 --reader-preflight-only --output Annotation_Projects/neurovfm-lesion-203-reader-preflight-20261101/report.json`：exit0。原reader观察[16]、局部限流路径[4]；120帧、源体数据dtype及逐体素、affine逐项、每片Dataset/SOP顺序、source_binding及geometry_binding完全相同；基线默认provider确认绑定等于加载候选绑定，mask/affine摘要等于旧真实run。没有forward intent，model_forward_executed=False，torch_loaded_in_this_process=False。
+- 新报告SHA256 `11ce0b9056ec468de2f202fc5bfaeacfb3d94a76c2e14361378f5fc8da860074`，记录两种worker数、体数据/affine/候选与绑定摘要、当前3份实现SHA。原report.json SHA保持 `1ff661f2621f9a250afab433822622956e401799feb1b6b6fb5273028725e9db`，不覆盖旧模型/特征/资源回执。旧run内的原脚本/测试摘要对应历史f071bc7，可按git show核验，不因当前文件修复而重写旧摘要。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/neurovfm_lesion_feature_probe.py tests/test_neurovfm_lesion_feature_probe.py`、`git diff --check`通过；文档两项定向门36/36通过。未执行模型以补测试。
+Known limits / failures: 原P5-01A前向的线程资源合同仍未验收，新读盘预检不能追认旧run全程≤4。新证据只证明研究读盘工作池≤4及行为等价，不证明整个OS进程线程峰值≤4；原PyTorch计算4/interop1及BLAS/ITK配置保留为代码配置，并在新只读报告标not_executed。原路径16仅作获准无前向基线对照，受限读取严格4。没有重跑NeuroVFM/KCL、旧7例OOD、ReMIND像素、训练/GPU、下载、模型/预处理/产品reader修改或远端操作。候选4足迹只保留1及类型unknown限制完全保留，独立复核尚未完成。
+Decision requested: none。
+Next safe task: 审查会话独立只读核局部pool限制、实际120片入口反例、203逐项等价及旧report原字节；不重跑模型。修复收口后直接进入候选4个足迹仅保留1与逐病灶分类模型缺口的有界实现选择，不继续扩展泛化审计，也不把旧run改称满足线程合同。
+
+
 ### 独立审查：f071bc7资源线程边界未通过，保留真实前向事实（2026-11-01）
 
 - 已核事实：`f071bc7`仅新增约定的研究脚本与测试并更新本交接，用户`AGENTS.md`差异未纳入。审查会话重跑合成测试7/7、Ruff、`git diff --check`和文档门36/36均通过；只读核实际`report.json` SHA`1ff661f2621f9a250afab433822622956e401799feb1b6b6fb5273028725e9db`、候选及6份实现SHA相符。真实203候选8449体素经默认provider/绑定读取，NeuroVFM编码器确实前向1次，输出233×768有限特征；53次组RSS样本峰值3502522368B，清理确认，类型unknown。独立用原来源网格和报告变换把真实候选mask最近邻重采样至官方processed网格，得到4个patch足迹，与按源体素中心映射的4个完全相同；官方背景过滤只保留其中1个，故现有距离仅是部分病灶的技术观察，不能作为瘤种效果或完整ROI表示。未重跑任何模型前向。

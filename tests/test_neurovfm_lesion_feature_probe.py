@@ -96,6 +96,42 @@ class LesionFeatureProbeTests(unittest.TestCase):
             self.assertFalse(result['forward_completed'])
             self.assertFalse((work/'forward-intent.json').exists())
 
+    def test_actual_candidate_entry_caps_120_slice_reader(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        import pydicom
+        from pydicom.dataset import FileMetaDataset
+        from pydicom.uid import ExplicitVRLittleEndian
+
+        import study_data
+
+        headers, _ = fixture()
+        observed = []
+        def pool(*args, **kwargs):
+            observed.append(kwargs['max_workers'])
+            return ThreadPoolExecutor(*args, **kwargs)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i in range(120):
+                d = copy.deepcopy(headers[0])
+                d.SOPInstanceUID = f'1.2.4.{i+1}'
+                d.ImagePositionPatient = [0, 0, i]
+                d.file_meta = FileMetaDataset()
+                d.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+                d.BitsAllocated = 16; d.BitsStored = 16; d.HighBit = 15
+                d.PixelRepresentation = 0; d.SamplesPerPixel = 1
+                d.PhotometricInterpretation = 'MONOCHROME2'
+                d.PixelData = np.arange(35, dtype=np.uint16).reshape(5, 7).tobytes()
+                pydicom.dcmwrite(root/f'{i:03}.dcm', d, enforce_file_format=True)
+            with patch.object(probe, 'DICOM', root), \
+                 patch.object(probe, 'digest', return_value=probe.CANDIDATE_SHA), \
+                 patch.object(study_data, 'ThreadPoolExecutor', side_effect=pool), \
+                 patch('tumor_model_admission.default_vs_t1_candidate_identity_provider', return_value=None):
+                with self.assertRaisesRegex(probe.ProbeRejected, 'candidate_identity_provider_rejected'):
+                    probe.validated_candidate()
+        self.assertTrue(observed)
+        self.assertLessEqual(max(observed), 4)
+
     def test_controls_and_output_guard(self):
         with self.assertRaisesRegex(probe.ProbeRejected, 'control_overlap'):
             probe.validate_groups([1, 2], [2, 3])

@@ -132,17 +132,35 @@ def validate_groups(lesion, control):
     require(not set(lesion) & set(control), 'control_overlap')
 
 
-def validated_candidate():
+def read_source_limited(path, worker_counts):
+    """Limit only this research call; preserve the product reader implementation."""
+    from unittest.mock import patch
+
+    import study_data
+
+    original_pool = study_data.ThreadPoolExecutor
+    def limited_pool(*args, **kwargs):
+        requested = kwargs.get('max_workers', 4)
+        require(not args and isinstance(requested, int) and requested > 0, 'unsupported_reader_pool_call')
+        kwargs['max_workers'] = min(requested, 4)
+        worker_counts.append(kwargs['max_workers'])
+        return original_pool(**kwargs)
+    with patch.object(study_data, 'ThreadPoolExecutor', side_effect=limited_pool):
+        return study_data.read_series_directory(path)
+
+
+def validated_candidate(reader_workers=None):
     import numpy as np
     import pydicom
 
-    from study_data import read_series_directory
     from tumor_model_admission import default_vs_t1_candidate_identity_provider
     from vs_seg_t1_adapter import prepare_vs_t1_image
     from vs_seg_t1_worker import load_bound_candidate_npz
 
     require(digest(CANDIDATE) == CANDIDATE_SHA, 'candidate_sha_mismatch')
-    series_set = read_series_directory(str(DICOM)).series
+    counts = reader_workers if reader_workers is not None else []
+    series_set = read_source_limited(str(DICOM), counts).series
+    require(bool(counts) and max(counts) <= 4, 'reader_worker_limit_not_proven')
     require(len(series_set) == 1, 'source_series_count')
     series = series_set[0]
     identity = default_vs_t1_candidate_identity_provider(series)
@@ -177,7 +195,9 @@ def child(work):
         from neurovfm_static_audit import audit
         contract = audit(ENCODER, HEAD, SOURCE)
         require(contract['all_checks_passed'], 'model_asset_audit_failed')
-        series, candidate = validated_candidate()
+        reader_workers = []
+        series, candidate = validated_candidate(reader_workers)
+        result['reader_workers_created'] = reader_workers
         from unittest.mock import patch
 
         import torch
@@ -293,16 +313,77 @@ def parent(output):
     return 0 if result['forward_completed'] and result['status'] == 'TECHNICAL_FEATURE_PROBE_COMPLETED' else 1
 
 
+def reader_preflight(output):
+    """Two source reads, byte-level comparison; no model or feature recomputation."""
+    from unittest.mock import patch
+
+    import numpy as np
+
+    import study_data
+    from tumor_model_admission import default_vs_t1_candidate_identity_provider
+
+    require(not output.exists() and not output.is_symlink(), 'output_exists')
+    require(not output.parent.exists(), 'output_run_directory_exists')
+    previous_path = ROOT/'Annotation_Projects/neurovfm-lesion-203-20261101/report.json'
+    previous_sha = '1ff661f2621f9a250afab433822622956e401799feb1b6b6fb5273028725e9db'
+    require(digest(previous_path) == previous_sha, 'previous_run_receipt_mismatch')
+    previous = json.loads(previous_path.read_text())
+    original_pool = study_data.ThreadPoolExecutor
+    baseline_workers, limited_workers = [], []
+    def observed_pool(*args, **kwargs):
+        baseline_workers.append(kwargs['max_workers'])
+        return original_pool(*args, **kwargs)
+    with patch.object(study_data, 'ThreadPoolExecutor', side_effect=observed_pool):
+        baseline = study_data.read_series_directory(str(DICOM)).series
+    require(len(baseline) == 1, 'baseline_source_count')
+    baseline = baseline[0]
+    series, candidate = validated_candidate(limited_workers)
+    require(max(limited_workers) <= 4, 'reader_worker_limit_not_proven')
+    require(series.volume.dtype == baseline.volume.dtype and np.array_equal(series.volume, baseline.volume), 'reader_pixels_changed')
+    require(np.array_equal(series.affine, baseline.affine), 'reader_affine_changed')
+    require(len(series.datasets) == len(baseline.datasets)
+            and all(a == b for a, b in zip(series.datasets, baseline.datasets, strict=True)), 'reader_datasets_changed')
+    require(series.source_binding == baseline.source_binding
+            and series.geometry_binding == baseline.geometry_binding, 'reader_binding_changed')
+    identity = default_vs_t1_candidate_identity_provider(baseline)
+    require(identity is not None and identity[1].source_binding == candidate.source_binding, 'baseline_candidate_binding_changed')
+    require(array_digest(candidate.mask_zyx) == previous['mask_sha256'], 'previous_candidate_mask_changed')
+    require(array_digest(series.affine) == previous['source_geometry_sha256'], 'previous_source_geometry_changed')
+    binding_digest = hashlib.sha256(json.dumps(candidate.source_binding_dict, sort_keys=True).encode()).hexdigest()
+    report = {'case': CASE, 'status': 'READER_EQUIVALENCE_ONLY', 'type_status': 'unknown',
+              'baseline_reader_workers_created': baseline_workers, 'limited_reader_workers_created': limited_workers,
+              'source_frames': len(series.datasets), 'source_shape_zyx': list(series.volume.shape),
+              'source_array_sha256': array_digest(series.volume), 'source_affine_sha256': array_digest(series.affine),
+              'candidate_sha256': digest(CANDIDATE), 'mask_sha256': array_digest(candidate.mask_zyx),
+              'source_binding_sha256': binding_digest,
+              'source_pixels_affine_headers_order_and_binding_equal': True,
+              'previous_run_sha256': previous_sha, 'previous_run_thread_contract_passed': False,
+              'new_forward_intent': False, 'model_forward_executed': False,
+              'torch_loaded_in_this_process': 'torch' in sys.modules,
+              'controlled_pool_limit': 4, 'whole_process_os_thread_peak': 'UNMEASURED',
+              'model_thread_configuration_not_executed': {'torch_compute': 4, 'torch_interop': 1,
+                  'BLAS_ITK_environment_target': 4},
+              'implementation_sha256': {name: digest(ROOT/name) for name in (
+                  'experiments/neurovfm_lesion_feature_probe.py', 'tests/test_neurovfm_lesion_feature_probe.py', 'study_data.py')}}
+    output.parent.mkdir()
+    with output.open('x') as f:
+        json.dump(report, f, indent=2)
+    print(json.dumps({k: report[k] for k in ('status', 'baseline_reader_workers_created',
+          'limited_reader_workers_created', 'source_frames', 'model_forward_executed')}))
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--case', choices=[CASE], default=CASE)
     p.add_argument('--output', type=Path)
+    p.add_argument('--reader-preflight-only', action='store_true')
     p.add_argument('--child-work', type=Path, help=argparse.SUPPRESS)
     args = p.parse_args()
     if args.child_work:
         return child(args.child_work)
     require(args.output is not None, 'output_required')
-    return parent(args.output)
+    return reader_preflight(args.output) if args.reader_preflight_only else parent(args.output)
 
 
 if __name__ == '__main__':
