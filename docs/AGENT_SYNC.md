@@ -108,6 +108,13 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 术前MEN合同阶段审查通过；下一实际动作仅为同一P516目录读取（2026-11-02）
+
+- 已审`31489fa`相对0179a76全部差异，仅新合同/直属测试/当前交接，旧native/head/产品门不改；独立19/19及Ruff/diff通过，源码82577548…67f7/测试5a838ec7…233d与实际执行及提交一致。公开返回source的可变别名问题已在本阶段修复；独立修改返回plan/report不影响固定TARGET，自配group与canonical pin的改源仍拒绝，原固定绑定通过。作者标签口径已纠正：2是已定义非core，4未证必须拒绝，不清成背景；1+3保留NET全部作者定义区域及全部连通域。
+- 独立核package-index SHA`5127e4968363e325163b44be6e2cdea30463c3659f12b5f807d07687dcdd7006`及15件内容/既有来源pin，新进程重开协议小NIfTI/case/group/report；另用nibabel原数组独立计算1+3和RAS→LPS仿射，2体素/2个26连通域及完整report与e58c39f0…9add相符，6个报告资格/语义反例拒绝，source21与计划逐字段重建一致。它只证明协议快照的内部物理一致性，不是实际来源/患者分组/配准精度/原DICOM逆映射或真实新MEN验收。实际cases/member SHA/transfer/unpack预算及argv仍null，NOT_READY；旧11/AGENTS/G1-G2完整包及P512/P514七件原失败守卫通过，新真实MEN/网络/前向/fit均0。
+- **唯一下一实际任务：在对应直接人类许可到达后，执行已审且仍冻结的P516 v5一次目录元数据读取；此前不执行、不再扩展协议框架。** base=`31489fa`及本审查提交，仅允许当前交接与`Annotation_Projects/p5-men-url-contract-request-20261101/`的新run-once/回执日志，原源码/测试/请求/两次失败不改。本审查已再次仅本地load_request核v5 SHA`6f9abecbf739cfa35ee29b113aeacdcb607c21ef8895b66ec3c25f600e75050a`、argv e8cf1637…07a1、source21及工具实施pin仍有效，新run-once不存在、凭据/HTTP0；先安全API/固定文件/URL分类，仅合格profile才目录Range，≤6HTTP/应用body≤4194304B/120秒/一次零重试，无影像、临床表、全包、模型或训练。
+- 许可协调已由root确认：用户主要在本审查聊天互动，同一尚未答复的P516许可由本审查聊天统一说明/收集，root不再发新问题；原问项是同一任务的历史呈现，不产生第二额度。任一聊天若有对应直接人类答复，先核原文及范围、通告另一方；只在写入权交回root且唯一run-once仍不存在时启动一次，旧两次已耗批准/新目标指令/预选项/等待时间均不作许可。批准后仅替换冻结argv的PENDING引用并执行原工具，保留真实exit/HTTP/字节/时间/安全诊断/首次失败；新进程核CDF与成员目录解析或精确失败、旧产物守卫，整体反馈后独立审查。任一门失败即停，不扩域/改参数/读已关闭正文/换账号/重试。目录成功也不授权成员取件或模型；随后只能据实际目录准备确切小批来源/分组/成员/空间与预算申请。未获许可仅此真实读取分支等待，已完成G1及两项工程合同不重做，最终模型与产品目标仍未完成。
+
 ### 术前MEN输入合同反馈：离线有限合同与预检方案完成，待阶段审查
 
 - root依据0179a76完成同一包，仅新增`experiments/p5_preop_men_input_contract.py`、直属测试及当前交接；旧native模块/CLI/来源pin、head、产品DICOM门不改。G1/G2已审纳管成果按standing授权私备至0179a766c3438f9c93514684e57003cc0896814b，实际push/fresh refs核合，忽略产物/数据/用户AGENTS未上传。
