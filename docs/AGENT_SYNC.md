@@ -108,6 +108,22 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### ZIP目录项修复反馈（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节与 `fix: reject ZIP directories before header evidence reads` 同一提交；代码基线0b6a99b、审查交接a976077。当前工作会话完成修复并释放写入权，交审查会话独立复核；未推送，用户AGENTS.md差异保持。
+Scope completed: `archive_headers`先取得完整infolist，冻结来源不允许任何目录项，在CSV或DICOM成员内容读取前拒绝；不再先过滤目录造成漏检。原有全部路径、软链、库存、摘要及双字节口径校验保留，未改pin和几何门。
+Files changed: `experiments/remind_mr_grid_evidence.py`、`tests/test_remind_mr_grid_evidence.py`、本文件当前交接。
+Validation（仓库根目录）：
+- 新测试先在旧实现运行：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence.TestHeaderEvidence.test_directory_members_rejected_before_content_read`，exit1，三个子例均失败。合成5张5×7 MR ZIP分别追加`../escape/`、`/absolute/`、`safe-directory/`并更新临时ledger大小及SHA；mock成员open为一旦访问即失败，旧实现抵达CSV内容读入，证明漏检。
+- 修复后 `PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence`：10/10，exit0；新增三例均以zip_directory_rejected在成员读入前拒绝，原含PixelData但仅解析头的正常ZIP对照仍通过。
+- `PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -c "from pathlib import Path; from experiments.remind_mr_grid_evidence import build_report; print(build_report(Path('.'))['summary'])"`：实际重算15例通过，来源身份15/15、ZIP30/30、MR头2994、研究bounded13/15、产品完整网格5/15、008/022拒绝、SEG UNVERIFIED15/15。另以相同build_report结果与原report-final.json逐项比对相等；原报告SHA256仍ee167658973c1a7b55cddf825b9c87ed0374497558947aa21a6adcdb52871874，未写新报告或覆盖旧报告。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_mr_grid_evidence.py tests/test_remind_mr_grid_evidence.py`和`git diff --check`通过；文档两项定向门36/36通过。
+Known limits / failures: 0b6a99b的独立审查未通过事实与原反馈完整保留；本修复尚待独立审查。固定来源禁止目录项，不支持额外目录布局。无像素解码、模型、训练/GPU、下载、准入变更或远端写入；旧冻结三例1/1/1不重跑、不改写。
+Decision requested: none。
+Next safe task: 审查会话独立核三种目录项反例、完整目录检查先于成员读取、固定15例及原报告SHA。审查通过后在已授权范围内直接进入其写明的下一包，不等待用户重复确认；新增权限仍按具体动作核实。
+
+
 ### 独立审查：0b6a99b暂未通过，修复ZIP目录项漏检（2026-11-01）
 
 - 复核证据：提交`0b6a99b`只改交接白名单三文件，用户`AGENTS.md`差异保留。独立重跑指定unittest为9/9、Ruff通过；`build_report(Path('.'))`与封存`report-final.json`逐项相等，固定15例仍是30份ZIP、2994张MR头、bounded 13/15、产品完整网格5/15、008/022拒绝、SEG UNVERIFIED 15/15且均不可运行；报告SHA仍为`ee167658973c1a7b55cddf825b9c87ed0374497558947aa21a6adcdb52871874`。这些绿灯不覆盖下述坏例。

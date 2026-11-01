@@ -69,7 +69,9 @@ def archive_headers(path, item, ledger):
     require(path.stat().st_size == ledger['zip_bytes'], 'zip_size_mismatch')
     require(digest_file(path) == ledger['sha256'], 'zip_sha256_mismatch')
     with zipfile.ZipFile(path) as z:
-        files = [x for x in z.infolist() if not x.is_dir()]
+        files = z.infolist()
+        # Frozen TCIA packages are flat; reject every directory before member I/O.
+        require(not any(x.is_dir() for x in files), 'zip_directory_rejected')
         names = [x.filename for x in files]
         require(len(names) == len(set(names)), 'duplicate_zip_member')
         require(all(not PurePosixPath(n).is_absolute() and '..' not in PurePosixPath(n).parts

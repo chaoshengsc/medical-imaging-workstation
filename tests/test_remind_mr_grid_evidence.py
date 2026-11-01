@@ -180,6 +180,18 @@ class TestHeaderEvidence(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     evidence.archive_headers(path, item, ledger)
 
+    def test_directory_members_rejected_before_content_read(self):
+        for name in ('../escape/', '/absolute/', 'safe-directory/'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                path, item, ledger = self.archive(Path(tmp))
+                with zipfile.ZipFile(path, 'a') as archive:
+                    archive.writestr(name, b'')
+                ledger['zip_bytes'] = path.stat().st_size
+                ledger['sha256'] = evidence.digest_file(path)
+                with patch.object(zipfile.ZipFile, 'open', side_effect=AssertionError('member read')):
+                    with self.assertRaisesRegex(ValueError, 'zip_directory_rejected'):
+                        evidence.archive_headers(path, item, ledger)
+
     def test_pinned_metadata_tamper_stops(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
