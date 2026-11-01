@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核通过；唯一下一项为已审v2输入的单次编码及研究特征持久化（2026-11-01）
+
+- Review passed：`d57b4da`相对`311473f`仅改白名单三文件。独立静态核实际loaded/processed对象的角点oracle、向外舍入/有限域边界、独立区间枚举及前向前返回路径；重跑定向16/16、Ruff、diff及文档门36/36均通过。真实预检报告SHA`7e3a4bdc3cb2edcf70bd64ff1a98093d6eb051898f5f1315556abbecfedb04dc`与6份实现pin相符；13460体素/107680角点、C/P/Q=12/12/8、独立oracleC12，最大物理误差2.0097183471152322e-14mm、最大外扩8.660254262118571e-7mm，全部裁剪内；与本会话此前独立保守支撑枚举C12一致。完整1859/默认238/恢复244、新增6、病灶12/对照12无交集，默认值逐字节相同；54次组RSS采样与清理确认，无模型构造或intent。旧v1失败、203特征及reader预检摘要保持。仅验收该研究输入合同，不是240模型效果或病灶类型通过。
+- **直接认领一个任务：P5-01C固定已审v2输入的一次CPU编码→特征保存/重读。** code base=`d57b4da`；只允许改`experiments/neurovfm_lesion_feature_probe.py`、`tests/test_neurovfm_lesion_feature_probe.py`和本文件“当前交接”。给现有v2增加显式“执行已审预检”分支，先核上述预检报告原SHA及固定240候选/本地源码/权重/wheel/来源绑定，按已审同一几何/官方预处理重新准备本次实际输入；不得改v2覆盖算法、数值预算、token选择/对照或模型算子来配合结果。前向前必须与封存预检逐项相同：contract、C/P/Q=12/12/8、244 token、12病灶+12对照、坐标SHA`c974bb726f7fd49e46ee6ad68da50a8268eecebadd3606e7f1093e6f9a105d39`、选中patch值SHA`485e632e54a9a486493fbd326d6ccdb5bf531fe31e5e8ab533abf232ac50ba4b`、maskSHA`b3bbd9599cf42ac502a14adfce08e3313d69128091aa33885927db014215726f`及候选NPZ SHA`ce900c6f62aece1030db878352b2e006078df748dd05deb5e358d7d0da30e8c0`。任一失配在encoder构造/intent前停止，不据新输入更新旧pin。
+- 固定本机NeuroVFM encoder源码/权重/CPU替代算子及归一化，**只执行一次encoder前向**，期望244×768有限输出；不运行全检查MRI head、不训练、不用GPU/下载/重跑KCL或203/旧7例。一次隔离进程组，PyTorch计算≤4/interop1、受控DICOM池≤4、900秒/12GiB采样组RSS停止线、监护先于影像操作、清理确认、失败不重试或换病例；OS总线程峰值若未测保持未知。结果type_status始终unknown；上下文为病灶token补回研究变体、对照未临床判正常，不能据特征距离当瘤种或开放产品门。
+- 将本次encoder特征以独占`research-features.npz`存**新Git忽略运行目录**，用`allow_pickle=False`可安全重读：float32特征244×768、token坐标、病灶/对照索引及uint8 JSON绑定摘要，schema/result_kind明确为研究特征（不是candidate mask/类型预测），绑定候选mask版本/摘要、来源/几何摘要、模型权重/代码/预处理/contract及输入pin，不写原始UID/绝对IPP。实际保存后重读核数组逐位、dtype/shape/有限性、索引/身份及文件SHA完全一致，保留用于后续类型模型，避免为取特征重复前向；任何失败保留回执，不发布合格特征。新增合成测试：坏预检SHA/输入patch或坐标/来源绑定变化在模型构造前拒绝，正确研究特征安全往返，以及缺绑定/篡改/错shape/非有限/索引越界或重叠/伪装candidate等坏例拒绝。既有v1/v2零前向门与测试保留。
+- 验收命令（根目录）：沿用定向unittest/Ruff/diff命令；本次唯一真实CLI为`PYTHONPATH=experiments:. PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 /opt/miniconda3/envs/boa/bin/python experiments/neurovfm_lesion_feature_probe.py --case VS-SEG-240 --recover-lesion-tokens --coverage-contract voxel-support-v2 --execute-reviewed-preflight Annotation_Projects/neurovfm-lesion-240-support-v2-preflight-20261101/report.json --output Annotation_Projects/neurovfm-lesion-240-support-v2-forward-20261101/report.json`。报告含尝试/失败/未运行分母、输入与实现pin、意图/实际前向、特征/文件摘要、保存重读及资源/清理回执；旧预检/失败报告不可覆盖。完成同一本地提交完整Feedback并释放写入权，不推送。通过后转入真正病灶类型头的明确实现/数据/授权决策，不继续以单例特征距离代替分类需求。
+
 ### 当前执行反馈：完整体素物理支撑v2零前向通过（2026-11-01，待独立复核）
 
 Feedback for review
