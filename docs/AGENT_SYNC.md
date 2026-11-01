@@ -147,6 +147,11 @@ Next safe task: 仅用已获准的本地或公开只读材料，核查是否存�
 - 首次对`transfer_ledger.json`逐项核对时，错误地把台账`uncompressed_bytes`与manifest的`official_uncompressed_bytes`直接比较，30/30均不等，断言退出1；原始失败未视为来源造假或跳过。检查008 ZIP目录后确认每个MR/SEG包均含1个附带CSV：manifest字节数是DICOM成员总和，台账字节数是ZIP内全部非目录成员总和。重新独立核固定15例、30个已在本机的MR/SEG ZIP：SHA256与台账30/30相同、DICOM文件数与manifest和台账30/30相同、DICOM成员字节和与manifest 30/30相同、全部成员字节和与台账30/30相同、每包恰1个CSV且台账状态`complete` 30/30。未读取附带CSV内容、DICOM像素或其他病例数据；不以台账闭环证明SEG逐帧来源配对。
 - 对现行唯一任务的验收补充：必须分别校验上述两种字节口径和30份ZIP SHA，保留任一失配的失败路径；不得删去大小检查或把CSV算入manifest DICOM字节数。之前15例MR头级13/15与产品5/15结论未受此口径错误影响，旧三例预检1/1/1仍封存。此补充属于同一个证据卡任务，不另开并行任务。
 
+#### 固定15例SEG来源引用补验（2026-11-01）
+
+- 只读流式读取冻结15个SEG ZIP各唯一DICOM成员的头（`pydicom.dcmread(..., stop_before_pixels=True)`），不解码像素。SEG均为SegmentationStorage；与对应MR头的Patient/Study/FoR一致15/15，帧数范围11–76。递归检查顶层、共享及逐帧FunctionalGroups的全部标签，显式源MR Series/SOP或SourceImage/DerivationImage引用为0/15；仅见`ReferencedSegmentNumber`，它不能作为源MR引用。此检查没有验证SEG帧空间映射、前景、病理标签或原始NRRD。
+- 因而固定队列的SEG来源配对状态仍为`UNVERIFIED` 15/15。现行唯一任务须保留每例MR头级几何与SEG配对两条独立状态，并以无显式源引用的同Study/FoR反例证明配对不会自动通过；MR研究bounded门13/15、产品完整网格5/15及原冻结预检1/1/1均不变。后续SEG配对需独立证据及逐帧验证，本轮不得将15例SEG用于模型效果或病灶类型验收。
+
 ### 第一阶段复核补充：MUI-008-HEADER-REVIEW-20261031（只读头审计完成，输入仍未就绪）
 
 Feedback for review
