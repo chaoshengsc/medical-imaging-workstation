@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### G2工程准备反馈：真实开发候选清单与拟合合同已接入，待阶段审查
+
+- root依据6f9418a完成同一工程包，限head/直属测试/当前交接。原protocol API保持；新增真实开发候选schema只复用已审004特征/report/receipt/cohort外部pin及既有reader/packet/pool，不另造encoder。临床tier、参考mask条件、完整病灶/病例/来源/网格/参考/特征身份均绑定；原usable_for_training/real_fit_allowed/病理/类型准入false和unknown继承，收录不是训练资格。新清单阻止封存/隔离病例、来源别名混用、跨split或重复病灶、坏外部pin及候选字段/资格/标签改写。
+- 本地`Annotation_Projects/brain-mri-development-ingestion-20261102/package-index.json` SHA **`47fcd2f96ddcedde1301202ea8525b23c877bb61ba1ee48f9b2c553d88f437a2`**。真实development-candidates.json SHA`75c354a8142292143dca29137875cea47cc119859ae6e4d66fb9aaece00b393d`已实际保存并新进程重开，pool摘要与G1逐值一致；fit-request-not-ready.json SHA`c87353d4acae5a74f56b7e901f6e5b0285b13da7b322c6571618022f015c5315`重新生成逐字段一致，实际1候选/0训练资格、NOT_READY、execution_argv/授权引用均null。prepare_fixed/encode_real spies均0、fit0；8个真实字段/封存别名/坏receipt等负例新进程拒绝，旧11/004原件/cohort/用户AGENTS及G1全部11件原字节保持，P516未启动。G1源码pin是历史基线，未改旧index来匹配新代码。
+- 新拟合envelope V1分离结构校验、外部数据清单/患者划分/共同表征/数组摘要及训练回执的一致性检查；**一致性不等真实训练事件见证**，手工伪造匹配回执也不会得到trained_verified、research_execution_admitted或product_admitted，所有inspection均unattested/unadmitted/unknown。仅用明确PROTOCOL小数组测试schema存取，没有创建真实拟合权重或调用优化器；旧infer_protocol亦拒绝新envelope，未增加推理入口。独占pending→重开验证→原子link→最终重验，损坏/冲突/发布失败清本次临时产物，保留已有目标，不以部分写入冒充成功。
+- 在途独立审查发现NPY头可声明巨大shape后抵达np.load，已同阶段修复：读取NPY之前先核ZIP严格3成员/无重复/未加密/仅stored或deflate、各≤64KiB；预读≤8192字节头、版本1/2、weight(3,768)float32、bias(3,)float32、metadata一维uint8≤32768、拒绝Fortran/object和payload声明不符。9种巨大shape/object/metadata/版本/尺寸/重复/不支持压缩等反例np.load spy0；审查者另独立复现541B坏头、目标竞争创建保原bytes及验证后link前损坏拒绝。本反馈只称在途检查，整包最终审查尚未完成。
+- 最终专属及受影响既有特征/输入套件 **51/51**（1.744s）、两文件Ruff/diff通过；本机两个真实资产测试实际运行，clean clone无该本地资产时明确skip且无下载/推理兜底。原14个head protocol方法保留，无产品改动，不重跑无改动GUI/旧阳性模型。源码SHA`4289ffc0fc86aadc225050cc4b200c20d65195b92d34e51772d1008a6d173e15`、测试SHA`dc8052af0efbda9637ab6441f9d00e98c6f6fafcb4e53990e0dd63af9098dcd1`。无新凭据/网络/下载、MR像素/预处理/encoder/真实模型/训练/GPU或准入升级；实际G2能力验证尚未开始，数据/独立验证/真实拟合executor及运行权限仍缺，工程准备通过不替代模型完成。root提交后释放整包阶段审查，审查后继续唯一下一安全动作。
+
 ### G1阶段独立审查通过；G2先完成真实开发接入与拟合合同工程准备（2026-11-02）
 
 - 已审`36fc321`相对6058789的全部差异，仅当前交接；package-index SHA`9e09c2c19176538dcde517b06fbf20606e47c301a808f8b86dc4d52759d8c95b`、11件包内容及18项源文件实际字节核合。审查在独立新进程临时目录执行已读build_g1.py，5份核心JSON与final逐项相同；再执行原verify_g1的只读核验段（不重写已封存verification.json），9个真实004反例、5个语义坏包均按预期拒绝，旧11/用户AGENTS及P512/P514七份原失败/批准摘要不变，P516未启动。草稿/首次helper失败不与final混用。本审查无网络、MR像素、encoder或fit；G1验收的是可行性裁决，不是模型或产品通过。

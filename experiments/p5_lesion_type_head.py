@@ -11,6 +11,8 @@ import argparse
 import hashlib
 import io
 import json
+import os
+import tempfile
 import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -28,6 +30,12 @@ SOURCE_SHA = '2e077d2c27d09a6f2587f416800a689268c2220060e20ca56c4d2e1ebc952cdb'
 IDENTITY_FIELDS = {'patient_id', 'lesion_id', 'mask_version', 'mask_sha256', 'source_binding_sha256',
                    'source_geometry_sha256', 'processed_geometry_sha256', 'feature_sha256', 'lesion_token_indices_sha256'}
 SHA_FIELDS = IDENTITY_FIELDS - {'patient_id', 'lesion_id'}
+ROOT = Path(__file__).resolve().parents[1]
+DEV_PINS = {
+    'report': 'a21dc3ae900a20e0b9c8cf8f8400591be14d689938e4b60289eb8f0e4542b28d',
+    'features': '1dcfb388e080517df3f48132af021614e390b89d281c18f3bbc78e51f6031e1a',
+    'receipt': '9a0c95f50a94a427c1fad40ab65a965b89d3abd801df5b7e4a7f60b9f83c2c73',
+    'cohort': '616f3ba2bbeedaf50d7f8ee27c4dd453eea32436111a1849195a2fdb2473c218'}
 
 
 class TypeProtocolRejected(ValueError):
@@ -373,6 +381,216 @@ def future_manifest_format():
             'patient-disjoint three-class train/val/test; no sealed/development fixtures',
             'reviewed real-extraction provenance/schema extension before actual FIT_READY'],
         'current_real_fit_allowed':False}
+
+
+def _json_sha(value):
+    return sha_bytes(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode())
+
+
+def real_development_candidate(evidence_refs):
+    """Reuse the reviewed real reader; this admits a candidate, never training."""
+    require(isinstance(evidence_refs, dict) and set(evidence_refs) == set(DEV_PINS), 'development_evidence_refs')
+    for key, expected in DEV_PINS.items():
+        ref = evidence_refs[key]
+        require(isinstance(ref, dict) and set(ref) == {'path', 'sha256'} and isinstance(ref['path'], str)
+                and ref['sha256'] == expected,
+                'unreviewed_development_evidence')
+        path = Path(ref['path'])
+        require(not path.is_absolute() and '..' not in path.parts and not (ROOT/path).is_symlink()
+                and (ROOT/path).resolve().is_relative_to(ROOT), 'development_evidence_path')
+    report = read_pinned_json(ROOT/evidence_refs['report']['path'], DEV_PINS['report'])
+    cohort = read_pinned_json(ROOT/evidence_refs['cohort']['path'], DEV_PINS['cohort'])
+    rows = [r for r in cohort['records'] if r['patient_id'] == 'VS-SEG-004']
+    require(len(rows) == 1 and rows[0]['split'] == 'train' and rows[0]['label'] == 0
+            and rows[0]['source_dataset'] == 'TCIA_Vestibular_Schwannoma_SEG', 'development_cohort_binding')
+    require(report.get('case') == 'VS-SEG-004' and report.get('origin') == 'REAL_FROZEN_ENCODER'
+            and report.get('feature_file_sha256') == DEV_PINS['features']
+            and report.get('execution_receipt_sha256') == DEV_PINS['receipt'], 'development_report_binding')
+    from experiments import p5_expert_target_features as expert
+    try:
+        arrays, meta = expert.load_features(ROOT/evidence_refs['features']['path'], DEV_PINS['features'],
+            ROOT/evidence_refs['receipt']['path'], DEV_PINS['receipt'], report['bindings'])
+        packet = expert.bound_packet(arrays, meta)
+    except (expert.FeatureRejected, expert.target.TargetRejected) as exc:
+        raise TypeProtocolRejected('development_real_feature_binding_rejected') from exc
+    pooled = pool_bound_features(packet, packet['identity'])
+    return {'schema': 'MUI_REAL_DEVELOPMENT_CANDIDATE_V1', 'origin': 'REAL_FROZEN_ENCODER',
+        'purpose': 'DEV_TRAIN_CANDIDATE_NOT_FIT_READY', 'identity': packet['identity'], 'contract': contract(),
+        'source_dataset': rows[0]['source_dataset'], 'split': 'train', 'label': 0,
+        'label_name': CLASSES[0], 'label_tier': meta['source_label_tier'],
+        'reference_condition': 'EXPERT_REFERENCE_MASK_ASSISTED', 'evidence_refs': evidence_refs,
+        'pooled_feature_sha256': array_sha(pooled), 'usable_for_training': False, 'real_fit_allowed': False,
+        'pathology_confirmed_for_region': False, 'lesion_type_admission': False,
+        'type_status': 'unknown', 'label_is_prediction': False}
+
+
+def validate_development_candidates(candidates):
+    require(isinstance(candidates, list) and 0 < len(candidates) <= 128, 'development_candidate_count')
+    patients = {}; lesions = set()
+    for row in candidates:
+        checked_identity(row['identity'])
+        try: key = _patient_key(row['identity']['patient_id'], row['source_dataset'])
+        except ValueError as exc: raise TypeProtocolRejected('development_source_alias') from exc
+        require(key not in NONTRAIN_VS_CASES | QUARANTINED_BRATS_EVAL_CASES, 'development_sealed_case')
+        require(row['split'] in ('train', 'val'), 'development_split')
+        require(patients.get(key, row['split']) == row['split'], 'development_patient_cross_split')
+        patients[key] = row['split']
+        lesion = key+'::'+row['identity']['lesion_id']
+        require(lesion not in lesions, 'development_duplicate_lesion'); lesions.add(lesion)
+    for row in candidates:
+        require(row == real_development_candidate(row['evidence_refs']), 'development_candidate_changed')
+    return candidates
+
+
+def _publish_checked(path, payload, validator):
+    """Stage, validate, then publish exclusively. Corruption never becomes final."""
+    path = Path(path); require(not path.exists() and not path.is_symlink(), 'publication_exists')
+    require(isinstance(payload, bytes) and 0 < len(payload) <= 1024**2, 'publication_snapshot_limit')
+    fd, name = tempfile.mkstemp(prefix='.'+path.name+'-', suffix='.pending', dir=path.parent)
+    pending = Path(name); pin = sha_bytes(payload); published = False
+    try:
+        with os.fdopen(fd, 'wb') as stream: stream.write(payload)
+        validator(pending, pin)
+        os.link(pending, path)
+        published = True
+        validator(path, pin)
+    except BaseException:
+        if published and path.exists() and path.samefile(pending): path.unlink()
+        raise
+    finally: pending.unlink(missing_ok=True)
+    return pin
+
+
+def save_development_manifest(path, candidates):
+    validate_development_candidates(candidates)
+    value = {'schema': 'MUI_REAL_DEVELOPMENT_MANIFEST_V1', 'contract': contract(),
+             'scope': 'CANDIDATES_NOT_TRAINING_APPROVAL', 'candidates': candidates}
+    payload = json.dumps(value, sort_keys=True, allow_nan=False).encode()
+    return _publish_checked(path, payload, lambda p, pin: load_development_manifest(p, expected_sha256=pin))
+
+
+def load_development_manifest(path, *, expected_sha256):
+    value = read_pinned_json(path, expected_sha256)
+    require(set(value) == {'schema', 'contract', 'scope', 'candidates'}
+            and value.get('schema') == 'MUI_REAL_DEVELOPMENT_MANIFEST_V1' and value.get('contract') == contract()
+            and value.get('scope') == 'CANDIDATES_NOT_TRAINING_APPROVAL', 'development_manifest_contract')
+    validate_development_candidates(value['candidates'])
+    return value
+
+
+def prepare_development_fit_request(path, *, expected_sha256, claim_generalization=False):
+    value = load_development_manifest(path, expected_sha256=expected_sha256)
+    rows = value['candidates']; sources = defaultdict(set)
+    for row in rows: sources[row['source_dataset']].add(row['label'])
+    confounded = all(len(labels) == 1 for labels in sources.values())
+    require(not claim_generalization or not confounded, 'source_only_is_not_generalization')
+    return {'schema': 'MUI_DEVELOPMENT_FIT_PREPARATION_V1', 'status': 'NOT_READY', 'executable': False,
+        'manifest_sha256': expected_sha256, 'contract': contract(),
+        'patients': [{'patient_id': r['identity']['patient_id'], 'lesion_id': r['identity']['lesion_id'],
+                      'split': r['split'], 'label': r['label'], 'label_tier': r['label_tier'],
+                      'reference_condition': r['reference_condition']} for r in rows],
+        'source_class_confounding': confounded, 'independent_test_patients': 0,
+        'fit_prerequisites_missing': ['only_one_class_real_candidates', 'clinical_development_training_scope_not_approved',
+            'MEN_current_region_and_ReMIND_source_pairing_missing', 'no_three_class_validation_split',
+            'real_fitting_executor_and_specific_authorization_missing'],
+        'final_acceptance_gaps': ['cross_source_independent_test', 'healthy_negative_and_OOD',
+                                 'predicted_mask_joint_validation', 'calibration_and_unknown_rejection'],
+        'proposed_resources': {'cpu_threads_max': 4, 'interop_threads': 1, 'seconds': 300,
+            'sampled_rss_stop_bytes': 2*1024**3, 'encoder_forwards': 0, 'GPU': False, 'retries': 0,
+            'scope': 'fit_only_excludes_feature_extraction', 'measured': False},
+        'stop_conditions': ['case_or_identity_changes', 'source_or_split_leakage', 'resource_stop',
+                            'missing_specific_run_authorization'],
+        'authorization_reference': None, 'execution_argv': None, 'fit_runs': 0,
+        'real_fit_allowed': False, 'lesion_type_admission': False, 'type_status': 'unknown'}
+
+
+def inspect_fit_envelope(model, *, expected_manifest_sha256, expected_split_sha256,
+                         receipt_path=None, receipt_sha256=None):
+    """Structural/receipt consistency is not attestation of a real training event."""
+    meta = model['metadata']
+    require(isinstance(meta, dict) and set(meta) == {'schema', 'contract', 'origin', 'declared_trained',
+            'data_manifest_sha256', 'patient_split_sha256', 'training_receipt_sha256', 'arrays_sha256'}
+            and meta.get('schema') == 'MUI_RESEARCH_FIT_ENVELOPE_V1'
+            and meta.get('contract') == contract(), 'fit_envelope_contract')
+    require(meta.get('data_manifest_sha256') == expected_manifest_sha256
+            and meta.get('patient_split_sha256') == expected_split_sha256
+            and all(isinstance(s, str) and len(s) == 64 and set(s) <= set('0123456789abcdef')
+                    for s in (expected_manifest_sha256, expected_split_sha256)), 'fit_envelope_data_binding')
+    for name, shape in (('weight', (3, 768)), ('bias', (3,))):
+        a = model[name]
+        require(isinstance(a, np.ndarray) and a.shape == shape and a.dtype == np.float32
+                and np.isfinite(a).all(), 'fit_envelope_array')
+    require(meta.get('arrays_sha256') == {k: array_sha(model[k]) for k in ('weight', 'bias')}, 'fit_envelope_array_sha')
+    origin = meta.get('origin'); consistent = False
+    if origin == 'PROTOCOL_FIXTURE':
+        require(meta.get('declared_trained') is False and meta.get('training_receipt_sha256') is None
+                and receipt_path is None and receipt_sha256 is None, 'protocol_cannot_claim_fit')
+    else:
+        require(origin == 'REAL_RESEARCH_FIT_CLAIM' and meta.get('declared_trained') is True
+                and receipt_path is not None and receipt_sha256 is not None
+                and meta.get('training_receipt_sha256') == receipt_sha256, 'fit_receipt_missing')
+        receipt = read_pinned_json(receipt_path, receipt_sha256)
+        require(receipt.get('schema') == 'MUI_CPU_FIT_RECEIPT_V1' and receipt.get('origin') == 'REAL_CPU_FIT'
+                and receipt.get('status') == 'COMPLETED' and receipt.get('fit_runs') == 1
+                and receipt.get('data_manifest_sha256') == expected_manifest_sha256
+                and receipt.get('patient_split_sha256') == expected_split_sha256
+                and receipt.get('contract') == contract() and receipt.get('arrays_sha256') == meta['arrays_sha256'],
+                'fit_receipt_binding')
+        consistent = True
+    return {'structure_valid': True, 'training_receipt_consistent': consistent,
+        'training_event_attested': False, 'trained_verified': False, 'research_execution_admitted': False,
+        'product_admitted': False, 'type_status': 'unknown',
+        'missing': 'reviewed actual run attestation, dataset qualification and separate execution admission'}
+
+
+def load_fit_envelope(path, *, expected_sha256, expected_manifest_sha256, expected_split_sha256,
+                      receipt_path=None, receipt_sha256=None):
+    raw = bounded_snapshot(path, 1024**2); require(sha_bytes(raw) == expected_sha256, 'fit_envelope_file_sha')
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        infos = archive.infolist()
+        require(len(infos) == 3 and {i.filename for i in infos} == {'weight.npy', 'bias.npy', 'metadata_json.npy'}
+                and all(0 < i.file_size <= 65536 and not i.flag_bits & 1
+                        and i.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) for i in infos),
+                'fit_envelope_members')
+        for info in infos:
+            with archive.open(info) as stream:
+                try:
+                    version = np.lib.format.read_magic(stream)
+                    require(version in ((1, 0), (2, 0)), 'fit_envelope_npy_version')
+                    reader = np.lib.format.read_array_header_1_0 if version == (1, 0) else np.lib.format.read_array_header_2_0
+                    shape, fortran, dtype = reader(stream, max_header_size=8192)
+                except (ValueError, EOFError, TypeError) as exc:
+                    raise TypeProtocolRejected('fit_envelope_npy_header') from exc
+                require(fortran is False, 'fit_envelope_npy_fortran')
+                if info.filename == 'metadata_json.npy':
+                    require(dtype == np.dtype('uint8') and len(shape) == 1 and 0 < shape[0] <= 32768,
+                            'fit_envelope_npy_metadata')
+                else:
+                    expected = (3, 768) if info.filename == 'weight.npy' else (3,)
+                    require(shape == expected and dtype == np.dtype('float32'), 'fit_envelope_npy_array')
+                count = 1
+                for size in shape: count *= size
+                require(stream.tell()+count*dtype.itemsize == info.file_size, 'fit_envelope_npy_payload_length')
+    with np.load(io.BytesIO(raw), allow_pickle=False) as data:
+        encoded = data['metadata_json']
+        require(encoded.dtype == np.uint8 and encoded.ndim == 1 and len(encoded) <= 32768, 'fit_envelope_metadata')
+        result = {k: data[k].copy() for k in ('weight', 'bias')}; result['metadata'] = json.loads(encoded.tobytes())
+    result['inspection'] = inspect_fit_envelope(result, expected_manifest_sha256=expected_manifest_sha256,
+        expected_split_sha256=expected_split_sha256, receipt_path=receipt_path, receipt_sha256=receipt_sha256)
+    for key in ('weight', 'bias'): result[key].setflags(write=False)
+    return result
+
+
+def save_fit_envelope(path, model, *, expected_manifest_sha256, expected_split_sha256,
+                      receipt_path=None, receipt_sha256=None):
+    inspect_fit_envelope(model, expected_manifest_sha256=expected_manifest_sha256,
+        expected_split_sha256=expected_split_sha256, receipt_path=receipt_path, receipt_sha256=receipt_sha256)
+    stream = io.BytesIO()
+    np.savez_compressed(stream, weight=model['weight'], bias=model['bias'], metadata_json=np.frombuffer(
+        json.dumps(model['metadata'], sort_keys=True, allow_nan=False).encode(), dtype=np.uint8))
+    return _publish_checked(path, stream.getvalue(), lambda p, pin: load_fit_envelope(p, expected_sha256=pin,
+        expected_manifest_sha256=expected_manifest_sha256, expected_split_sha256=expected_split_sha256,
+        receipt_path=receipt_path, receipt_sha256=receipt_sha256))
 
 
 def main():

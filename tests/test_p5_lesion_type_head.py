@@ -4,6 +4,7 @@ import io
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -266,6 +267,194 @@ class LesionTypeHeadTests(unittest.TestCase):
             with self.assertRaisesRegex(head.TypeProtocolRejected,'real_registry_approval'):
                 self.bridge_load(mp,rp)
 
+
+
+def real_development_refs():
+    base = 'Annotation_Projects/p5-vs004-expert-features-20261101/'
+    names = {'report': base+'report.json', 'features': base+'expert-features.npz',
+             'receipt': base+'execution-receipt.json', 'cohort': 'Annotation_Projects/classification-prototype-45/cohort.json'}
+    return {key: {'path': name, 'sha256': head.DEV_PINS[key]} for key, name in names.items()}
+
+
+def protocol_fit_envelope():
+    """Manual format fixture; no optimizer/training event is represented."""
+    old = model(); weight, bias = old['weight'], old['bias']
+    return {'weight': weight, 'bias': bias, 'metadata': {
+        'schema': 'MUI_RESEARCH_FIT_ENVELOPE_V1', 'contract': head.contract(),
+        'origin': 'PROTOCOL_FIXTURE', 'declared_trained': False,
+        'data_manifest_sha256': 'c'*64, 'patient_split_sha256': 'd'*64,
+        'training_receipt_sha256': None,
+        'arrays_sha256': {key: head.array_sha(old[key]) for key in ('weight', 'bias')}}}
+
+
+REAL_PRESENT = all((head.ROOT/ref['path']).is_file() for ref in real_development_refs().values())
+
+
+class DevelopmentPreparationTests(unittest.TestCase):
+    @unittest.skipUnless(REAL_PRESENT, 'local reviewed VS004 artifact absent; no inference or download fallback')
+    def test_real_candidate_manifest_actual_io_and_default_unexecutable_fit_request(self):
+        refs = real_development_refs(); row = head.real_development_candidate(refs)
+        self.assertEqual(row['origin'], 'REAL_FROZEN_ENCODER')
+        self.assertEqual(row['label_tier'], 'EXPERT_CLINICAL_LINKED_TARGET')
+        for flag in ('usable_for_training', 'real_fit_allowed', 'pathology_confirmed_for_region', 'lesion_type_admission'):
+            self.assertIs(row[flag], False)
+        self.assertEqual(row['type_status'], 'unknown'); self.assertFalse(row['label_is_prediction'])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'candidates.json'; pin = head.save_development_manifest(path, [row])
+            loaded = head.load_development_manifest(path, expected_sha256=pin)
+            self.assertEqual(loaded['candidates'], [row])
+            request = head.prepare_development_fit_request(path, expected_sha256=pin)
+            self.assertEqual(request['status'], 'NOT_READY'); self.assertFalse(request['executable'])
+            self.assertIsNone(request['execution_argv']); self.assertIsNone(request['authorization_reference'])
+            self.assertEqual(request['fit_runs'], 0); self.assertEqual(len(request['patients']), 1)
+            with self.assertRaisesRegex(head.TypeProtocolRejected, 'source_only_is_not_generalization'):
+                head.prepare_development_fit_request(path, expected_sha256=pin, claim_generalization=True)
+            with self.assertRaisesRegex(head.TypeProtocolRejected, 'publication_exists'):
+                head.save_development_manifest(path, [row])
+
+    @unittest.skipUnless(REAL_PRESENT, 'local reviewed VS004 artifact absent')
+    def test_real_candidate_cannot_mutate_qualification_label_or_reference(self):
+        row = head.real_development_candidate(real_development_refs())
+        for field, bad in (('label', 2), ('label_tier', 'LESION_LEVEL_PATHOLOGY'),
+                           ('real_fit_allowed', True), ('type_status', 'glioma'),
+                           ('reference_condition', 'PREDICTED_MASK'), ('origin', 'PROTOCOL_FIXTURE')):
+            changed = copy.deepcopy(row); changed[field] = bad
+            with self.subTest(field=field), self.assertRaisesRegex(head.TypeProtocolRejected, 'development_candidate_changed'):
+                head.validate_development_candidates([changed])
+        changed = copy.deepcopy(row); changed['identity']['mask_sha256'] = 'f'*64
+        with self.assertRaises(head.TypeProtocolRejected): head.validate_development_candidates([changed])
+
+    def test_candidate_pins_paths_and_fixture_impersonation_reject_before_real_reader(self):
+        for mode in ('pin', 'missing', 'outside', 'fixture', 'bad_path_type'):
+            refs = real_development_refs()
+            if mode == 'pin': refs['features']['sha256'] = 'f'*64
+            elif mode == 'missing': del refs['receipt']
+            elif mode == 'outside': refs['features']['path'] = '/tmp/untrusted-features.npz'
+            elif mode == 'fixture': refs['report']['sha256'] = head.sha_bytes(b'PROTOCOL_FIXTURE')
+            else: refs['features']['path'] = None
+            with self.subTest(mode=mode), patch.object(head, 'read_pinned_json') as reader, self.assertRaises(head.TypeProtocolRejected):
+                head.real_development_candidate(refs)
+            reader.assert_not_called()
+
+    def test_sealed_source_aliases_cross_split_and_duplicates_rejected(self):
+        row = {'identity': packet('VS-SEG-004')['identity'], 'source_dataset': 'vs-seg', 'split': 'train'}
+        for patient, source in (('VS-SEG-240', 'vs-seg'), ('case_240', 'TCIA-VS-SEG'),
+                                ('VS-SEG-202', 'vs-seg'), ('VS-SEG-002', 'vs-seg'),
+                                ('VS-SEG-240', 'unrelated-source')):
+            changed = copy.deepcopy(row); changed['identity']['patient_id'] = patient; changed['source_dataset'] = source
+            with self.subTest(patient=patient, source=source), self.assertRaises(head.TypeProtocolRejected):
+                head.validate_development_candidates([changed])
+        other = copy.deepcopy(row); other['split'] = 'val'
+        with self.assertRaisesRegex(head.TypeProtocolRejected, 'cross_split'):
+            head.validate_development_candidates([row, other])
+        with self.assertRaisesRegex(head.TypeProtocolRejected, 'duplicate_lesion'):
+            head.validate_development_candidates([row, row])
+
+    def test_protocol_envelope_safe_io_separate_from_real_fit_or_old_inference(self):
+        fixture = protocol_fit_envelope()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'schema-only.npz'
+            pin = head.save_fit_envelope(path, fixture, expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+            result = head.load_fit_envelope(path, expected_sha256=pin,
+                expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+            for flag in ('training_receipt_consistent', 'trained_verified', 'training_event_attested',
+                         'research_execution_admitted', 'product_admitted'):
+                self.assertFalse(result['inspection'][flag])
+            self.assertTrue(result['inspection']['structure_valid']); self.assertFalse(result['weight'].flags.writeable)
+            with self.assertRaises(head.TypeProtocolRejected): head.infer_protocol(result, packet(), packet()['identity'])
+            with self.assertRaisesRegex(head.TypeProtocolRejected, 'publication_exists'):
+                head.save_fit_envelope(path, fixture, expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+            with self.assertRaisesRegex(head.TypeProtocolRejected, 'file_sha'):
+                head.load_fit_envelope(path, expected_sha256='f'*64, expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+
+    def test_envelope_bad_contract_arrays_training_claim_and_external_binding(self):
+        for mode in ('class_order', 'shape', 'dtype', 'nan', 'digest', 'claim', 'manifest', 'split', 'extra_approval'):
+            obj = protocol_fit_envelope()
+            if mode == 'class_order': obj['metadata']['contract']['classes'].reverse()
+            elif mode == 'shape': obj['weight'] = obj['weight'][:, :767]
+            elif mode == 'dtype': obj['weight'] = obj['weight'].astype(np.float64)
+            elif mode == 'nan': obj['weight'][0, 0] = np.nan
+            elif mode == 'digest': obj['weight'][0, 0] += 1
+            elif mode == 'claim': obj['metadata']['declared_trained'] = True
+            elif mode == 'manifest': obj['metadata']['data_manifest_sha256'] = 'f'*64
+            elif mode == 'split': obj['metadata']['patient_split_sha256'] = 'f'*64
+            else: obj['metadata']['product_admitted'] = True
+            with self.subTest(mode=mode), self.assertRaises(head.TypeProtocolRejected):
+                head.inspect_fit_envelope(obj, expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+
+    def test_fabricated_receipt_cannot_attest_real_training_or_grant_execution(self):
+        obj = protocol_fit_envelope(); obj['metadata'].update(origin='REAL_RESEARCH_FIT_CLAIM', declared_trained=True)
+        with self.assertRaisesRegex(head.TypeProtocolRejected, 'fit_receipt_missing'):
+            head.inspect_fit_envelope(obj, expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+        receipt = {'schema': 'MUI_CPU_FIT_RECEIPT_V1', 'origin': 'REAL_CPU_FIT', 'status': 'COMPLETED',
+            'fit_runs': 1, 'data_manifest_sha256': 'c'*64, 'patient_split_sha256': 'd'*64,
+            'contract': head.contract(), 'arrays_sha256': obj['metadata']['arrays_sha256']}
+        # This is an adversarial manual document, not a real execution receipt.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'forged-receipt.json'; raw = json.dumps(receipt).encode(); path.write_bytes(raw)
+            pin = head.sha_bytes(raw); obj['metadata']['training_receipt_sha256'] = pin
+            status = head.inspect_fit_envelope(obj, expected_manifest_sha256='c'*64,
+                expected_split_sha256='d'*64, receipt_path=path, receipt_sha256=pin)
+            self.assertTrue(status['training_receipt_consistent'])
+            self.assertFalse(status['trained_verified']); self.assertFalse(status['training_event_attested'])
+            self.assertFalse(status['research_execution_admitted']); self.assertFalse(status['product_admitted'])
+            receipt['data_manifest_sha256'] = 'f'*64; raw = json.dumps(receipt).encode(); path.write_bytes(raw)
+            pin = head.sha_bytes(raw); obj['metadata']['training_receipt_sha256'] = pin
+            with self.assertRaisesRegex(head.TypeProtocolRejected, 'fit_receipt_binding'):
+                head.inspect_fit_envelope(obj, expected_manifest_sha256='c'*64,
+                    expected_split_sha256='d'*64, receipt_path=path, receipt_sha256=pin)
+
+    def test_corrupted_staging_file_is_not_published_and_failure_does_not_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'schema-only.npz'; original = head.load_fit_envelope
+            def corrupt(p, **kwargs):
+                with p.open('ab') as stream: stream.write(b'CORRUPTION')
+                return original(p, **kwargs)
+            with patch.object(head, 'load_fit_envelope', side_effect=corrupt), self.assertRaises(head.TypeProtocolRejected):
+                head.save_fit_envelope(path, protocol_fit_envelope(), expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+            self.assertFalse(path.exists()); self.assertEqual(list(Path(tmp).iterdir()), [])
+            original_link = head.os.link
+            def corrupt_after_stage(src, dst):
+                with Path(src).open('ab') as stream: stream.write(b'AFTER_STAGE_CORRUPTION')
+                original_link(src, dst)
+            with patch.object(head.os, 'link', side_effect=corrupt_after_stage), self.assertRaises(head.TypeProtocolRejected):
+                head.save_fit_envelope(path, protocol_fit_envelope(), expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+            self.assertFalse(path.exists()); self.assertEqual(list(Path(tmp).iterdir()), [])
+            with patch.object(head.os, 'link', side_effect=OSError('publication refused')), self.assertRaises(OSError):
+                head.save_fit_envelope(path, protocol_fit_envelope(), expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+            self.assertFalse(path.exists()); self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_npy_header_bombs_wrong_dtype_and_payload_stop_before_numpy_load(self):
+        def npy(shape, dtype, *, fortran=False, payload=b''):
+            stream = io.BytesIO()
+            np.lib.format.write_array_header_1_0(stream, {'descr': np.lib.format.dtype_to_descr(np.dtype(dtype)),
+                'fortran_order': fortran, 'shape': shape})
+            return stream.getvalue()+payload
+        for mode in ('huge_shape', 'object', 'fortran', 'truncated', 'extra', 'metadata_huge', 'version', 'duplicate', 'compression'):
+            weight = npy((3, 768), 'f4', payload=b'\0'*(3*768*4))
+            bias = npy((3,), 'f4', payload=b'\0'*12)
+            metadata = npy((1,), 'u1', payload=b'0')
+            if mode == 'huge_shape': weight = npy((2**40,), 'f4')
+            elif mode == 'object': weight = npy((3, 768), 'O')
+            elif mode == 'fortran': weight = npy((3, 768), 'f4', fortran=True, payload=b'\0'*(3*768*4))
+            elif mode == 'truncated': weight = weight[:-1]
+            elif mode == 'extra': weight += b'x'
+            elif mode == 'metadata_huge': metadata = npy((2**40,), 'u1')
+            elif mode == 'version': weight = b'\x93NUMPY\x03\x00'+weight[8:]
+            else: metadata = npy((1,), 'u1', payload=b'0')
+            stream = io.BytesIO()
+            with zipfile.ZipFile(stream, 'w', zipfile.ZIP_BZIP2 if mode == 'compression' else zipfile.ZIP_DEFLATED) as z:
+                z.writestr('weight.npy', weight); z.writestr('bias.npy', bias)
+                z.writestr('metadata_json.npy', metadata)
+                if mode == 'duplicate':
+                    with self.assertWarns(UserWarning): z.writestr('weight.npy', weight)
+            raw = stream.getvalue()
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp)/'bad.npz'; path.write_bytes(raw)
+                with patch.object(head.np, 'load') as loader, self.assertRaises(head.TypeProtocolRejected):
+                    head.load_fit_envelope(path, expected_sha256=head.sha_bytes(raw),
+                        expected_manifest_sha256='c'*64, expected_split_sha256='d'*64)
+                loader.assert_not_called()
 
 
 if __name__=='__main__':unittest.main()
