@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核通过；下一项为实际特征文件到类型头输入的安全桥接（2026-11-01）
+
+- Review passed（工程协议范围）：`232924d`只新增指定模块/测试及交接；独立核768→3人工矩阵、病灶/索引/来源绑定、模型单快照加载与封存患者隔离，重跑新9+相关22=31/31、Ruff及diff通过。prepare_only重算与报告逐项相等，SHA`89803781ff1e8d7c9a73934ad0eec14b006dc9f80aaa882c829fe3d0d023289b`；45/45 NOT_READY、15项SEG来源未证及2项MR网格拒绝保留。当前头只接受MANUALLY_SPECIFIED_PROTOCOL_FIXTURE，训练校验只是内存packet+外部证据registry协议；尚无实际合格训练特征文件加载桥接、真实拟合或类别效能，不能把协议正例叫可训练模型。产品与类型门仍关闭。
+- **唯一直接认领任务：P5-02B实际训练特征文件安全桥接。** base=`232924d`，只改`experiments/p5_lesion_type_head.py`、`tests/test_p5_lesion_type_head.py`及本文件当前交接。为当前训练记录校验增加真正的文件加载入口：固定版本的训练特征NPZ/schema，用一次有界不可变快照核外部artifact SHA、精确ZIP成员/展开大小/allow_pickle=False、dtype/shape/有限性、病灶索引与数组摘要、相同encoder/representation/预处理/覆盖合同；再构造供pool_bound_features使用的packet。外部可信证据registry本身须有调用方明确提供且核验的文件SHA，逐病灶绑定实际artifact SHA、患者/source、lesion/mask版本/摘要、空间/来源及病理标签依据、允许用途/划分。不能把artifact内自填usable_for_training或布尔“已验证”当独立许可，也不能用数组自带摘要替代外部文件SHA。保持现有sealed别名/隔离门，即使registry声称批准，240/已封存或开发隔离病例也拒绝train/val/tune；不改原封存研究特征loader去允许训练。
+- 同一连续任务打通“manifest+已钉住registry→文件快照→实际packet→患者级三类train/val/test协议校验→人工权重head数值/保存重开”闭环，仅使用明确PROTOCOL_FIXTURE的人工特征文件。合成协议数据必须一直标为非真实训练资格，不能因文件格式齐全返回真实FIT_READY；不执行任何fit/optimizer/encoder或现有模型前向。新增目标形状反例：文件/registry哈希及读取间置换、registry与实际数组/身份/标签/用途不一致、缺证据原文摘要、source/mask/特征空间错配、ROI冒充冻结特征、别名跨split/封存240伪装、单类或缺类、伪造PROTOCOL_FIXTURE为真实审批。正确协议例需实际打开文件、逐位往返和固定人工矩阵结果一致，不能只构造内存dict绕过新入口。
+- 真实验证仅只读既有240 research-features.npz，证明新训练入口按外部SHA及研究身份/封存患者拒绝，且原特征/run/45例清单原字节不变；现有45例仍不能自动升级为训练集，不新建重复库存审计、不新增病例特征。给本次桥接结果留新忽略回执（说明合成协议通过、真实可训练特征0、fit0），并把未来合格实际病例特征文件/registry所需的最小明确输入写成可执行manifest格式。真实feature提取/fit授权仍未包含在本包；桥接独立复核后直接制定固定三类合格开发集合的具体获取/输入生成及授权包，不再增加单例距离或纯文档替代模型。
+- 验收命令（根目录）：`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_lesion_type_head test_neurovfm_lesion_feature_probe`、`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/p5_lesion_type_head.py tests/test_p5_lesion_type_head.py`、`git diff --check`。真实只读拒绝须使用新文件桥接入口，保存安全摘要及原文件SHA；不跑旧prepare-only重复生成相同报告。完成同一本地提交完整Feedback并释放写入权，不推送。停止条件：任一错文件/错registry/封存或合成身份能取得真实训练资格、需要削弱来源/几何/标签门或真实模型/训练/下载/GPU/产品修改时，停受影响路径交原始失败。目标仍包括真正分类器训练/验证与产品验收，工程桥接不等于达成。
+
 ### 当前执行反馈：P5-02A病灶三类线性头协议与训练准备入口完成（2026-11-01，待独立复核）
 
 Feedback for review
