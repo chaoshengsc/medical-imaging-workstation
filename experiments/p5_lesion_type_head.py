@@ -260,6 +260,121 @@ def prepare_only(cohort_path):
             'type_status':'unknown','lesion_type_admission':False}
 
 
+
+def read_pinned_json(path, expected_sha256):
+    snapshot = bounded_snapshot(path, 2*1024**2)
+    require(sha_bytes(snapshot) == expected_sha256, 'registry_or_manifest_file_sha')
+    result = json.loads(snapshot)
+    require(isinstance(result, dict), 'registry_or_manifest_schema')
+    return result
+
+
+def write_protocol_feature_file(path, packet, *, source_dataset, label):
+    """Serialize explicitly artificial protocol data, never an extracted patient artifact."""
+    pool_bound_features(packet, packet['identity'])
+    require(type(label) is int and label in range(3) and source_dataset == 'PROTOCOL_FIXTURE', 'fixture_origin')
+    metadata = {'schema':'MUI_TRAINING_TOKEN_FEATURES_V1','data_origin':'PROTOCOL_FIXTURE',
+        'real_fit_allowed':False,'contract':contract(),'identity':packet['identity'],
+        'lesion_indices_sha256':packet['lesion_indices_sha256'], 'source_dataset':source_dataset, 'label':label,
+        'arrays_sha256':{'features':array_sha(packet['features']),'lesion_indices':array_sha(packet['lesion_indices'])}}
+    payload = io.BytesIO()
+    np.savez_compressed(payload, features=packet['features'], lesion_indices=packet['lesion_indices'],
+        metadata_json=np.frombuffer(json.dumps(metadata,sort_keys=True).encode(),dtype=np.uint8))
+    snapshot=payload.getvalue(); require(len(snapshot)<=8*1024**2,'snapshot_size')
+    with Path(path).open('xb') as stream: stream.write(snapshot)
+    return sha_bytes(snapshot)
+
+
+def load_training_feature_file(path, *, expected_sha256, evidence):
+    snapshot = bounded_snapshot(path, 8*1024**2)
+    require(sha_bytes(snapshot) == expected_sha256, 'training_feature_file_sha')
+    with zipfile.ZipFile(io.BytesIO(snapshot)) as archive:
+        infos=archive.infolist()
+        require(len(infos)==3 and {i.filename for i in infos}=={'features.npy','lesion_indices.npy','metadata_json.npy'}
+            and all(0<i.file_size<=4*1024**2 and not i.flag_bits & 1 for i in infos), 'training_feature_archive_members')
+    with np.load(io.BytesIO(snapshot),allow_pickle=False) as data:
+        raw=data['metadata_json']
+        require(raw.dtype==np.uint8 and raw.ndim==1 and len(raw)<=65536,'training_feature_metadata')
+        metadata=json.loads(raw.tobytes())
+        features,indices=data['features'].copy(),data['lesion_indices'].copy()
+    require(metadata.get('schema')=='MUI_TRAINING_TOKEN_FEATURES_V1','training_feature_schema')
+    # Real qualification needs an independently reviewed extraction receipt path.
+    # This first bridge intentionally supports protocol fixtures only; renaming
+    # artificial values or registry approval cannot create actual FIT_READY.
+    require(metadata.get('data_origin')=='PROTOCOL_FIXTURE' and metadata.get('real_fit_allowed') is False
+            and evidence.get('purpose')=='PROTOCOL_FIXTURE_ONLY'
+            and metadata.get('source_dataset')==evidence.get('source_dataset')=='PROTOCOL_FIXTURE',
+            'unverified_real_feature_approval')
+    require(metadata['identity']==evidence.get('identity') and metadata.get('label')==evidence.get('label')
+            and expected_sha256==evidence.get('artifact_sha256'),'registry_feature_identity_or_label')
+    require(metadata.get('arrays_sha256')=={'features':array_sha(features),'lesion_indices':array_sha(indices)},
+            'training_feature_array_digest')
+    packet={'schema':'MUI_BOUND_LESION_TOKEN_PACKET_V1','contract':metadata['contract'],
+        'identity':metadata['identity'],'features':features,'lesion_indices':indices,
+        'lesion_indices_sha256':metadata['lesion_indices_sha256'],'usable_for_training':True,
+        'data_role':'APPROVED_LESION_FEATURE_DEVELOPMENT','training_scope':'PROTOCOL_FIXTURE_ONLY',
+        'real_fit_allowed':False,'external_artifact_sha256':expected_sha256}
+    pool_bound_features(packet,evidence['identity'])
+    return packet
+
+
+def load_training_manifest(path, *, manifest_sha256, registry_path, registry_sha256, artifact_root=None):
+    manifest=read_pinned_json(path,manifest_sha256)
+    registry=read_pinned_json(registry_path,registry_sha256)
+    require(manifest.get('schema')=='MUI_TYPE_FEATURE_MANIFEST_V1' and isinstance(manifest.get('records'),list)
+            and registry.get('schema')=='MUI_TRUSTED_LESION_REGISTRY_V1'
+            and registry.get('approval_scope')=='PROTOCOL_FIXTURE_ONLY'
+            and isinstance(registry.get('entries'),dict),'unverified_real_registry_approval')
+    root=Path(artifact_root or Path(path).parent).resolve();records=[];trusted={}
+    for item in manifest['records']:
+        evidence=registry['entries'].get(item['registry_key'])
+        require(isinstance(evidence,dict),'registry_entry_missing')
+        document_sha=evidence.get('evidence_document_sha256')
+        require(isinstance(document_sha,str) and len(document_sha)==64
+                and all(c in '0123456789abcdef' for c in document_sha),'evidence_document_digest_missing')
+        identity=evidence.get('identity');checked_identity(identity)
+        key=_patient_key(identity['patient_id'],evidence['source_dataset'])
+        require(key not in NONTRAIN_VS_CASES|QUARANTINED_BRATS_EVAL_CASES,'sealed_or_unapproved_feature')
+        require(evidence.get('purpose')=='PROTOCOL_FIXTURE_ONLY'
+                and evidence.get('allowed_uses')==[item['split']]
+                and item['split']==evidence.get('split'),'registry_use_or_split')
+        feature_path=(Path(path).parent/item['path']).resolve()
+        require(feature_path.is_relative_to(root),'feature_path_outside_root')
+        packet=load_training_feature_file(feature_path,expected_sha256=item['artifact_sha256'],evidence=evidence)
+        label_evidence={k:evidence[k] for k in ('scope','identity','label','source_pairing_verified',
+                                            'geometry_admitted','artifact_sha256')}
+        trusted[key+'::'+identity['lesion_id']]=label_evidence
+        records.append({'packet':packet,'source_dataset':evidence['source_dataset'],'split':item['split'],
+            'label':evidence['label'],'artifact_sha256':item['artifact_sha256'],
+            'label_evidence_sha256':sha_bytes(json.dumps(label_evidence,sort_keys=True).encode())})
+    result=validate_training_records(records,trusted)
+    result.update(status='PROTOCOL_FILE_BRIDGE_PASSED_NOT_FIT_READY',protocol_fixture_records=len(records),
+                  real_fit_allowed=False,real_trainable_features=0,registry_sha256=registry_sha256,
+                  manifest_sha256=manifest_sha256)
+    return records,result
+
+
+def future_manifest_format():
+    return {'manifest':{'schema':'MUI_TYPE_FEATURE_MANIFEST_V1','records':[
+        {'path':'features/CASE-LESION.npz','artifact_sha256':'<externally-pinned-sha256>',
+         'registry_key':'<patient-lesion-evidence-key>','split':'train|val|test'}]},
+        'registry':{'schema':'MUI_TRUSTED_LESION_REGISTRY_V1','approval_scope':'PROTOCOL_FIXTURE_ONLY',
+            'entries':{'<patient-lesion-evidence-key>':{
+                'identity':{key:'<explicit-bound-value>' for key in sorted(IDENTITY_FIELDS)},
+                'artifact_sha256':'<external-file-sha256>','evidence_document_sha256':'<original-evidence-sha256>',
+                'source_dataset':'PROTOCOL_FIXTURE','label':'0|1|2','split':'train|val|test',
+                'allowed_uses':['<one-matching-split>'],'purpose':'PROTOCOL_FIXTURE_ONLY',
+                'scope':'LESION_LEVEL_PATHOLOGY','source_pairing_verified':True,'geometry_admitted':True}}},
+        'trusted_registry_requirement':'Caller supplies and verifies independent registry SHA; self-claims are not authorization.',
+        'real_feature_requirements':['reviewed patient/lesion pathology and source pairing evidence',
+            'current accepted MR grid plus matching mask/source identity',
+            'same frozen encoder/normalization/coverage and a bound monitored extraction receipt',
+            'independent externally pinned registry and artifact bytes',
+            'patient-disjoint three-class train/val/test; no sealed/development fixtures',
+            'reviewed real-extraction provenance/schema extension before actual FIT_READY'],
+        'current_real_fit_allowed':False}
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--prepare-only',action='store_true',required=True)

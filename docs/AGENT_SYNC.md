@@ -108,6 +108,26 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-02B外部清单/证据到真实文件读取桥接完成（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `feat: bridge pinned feature files and external lesion evidence` 同一提交；任务基线91bf35d、代码基线232924d。仅类型研究模块/其测试/当前交接，用户AGENTS.md差异保留；工作会话提交后释放写入权，不推送，目标active。
+Scope completed: manifest+外部钉SHA registry→同快照NPZ→实际packet→患者级三类划分校验→人工头保存重开数值的文件协议闭环；合成资格不能变成真实FIT_READY，既有240实际文件/训练用途均拒绝。
+Files changed: experiments/p5_lesion_type_head.py、tests/test_p5_lesion_type_head.py、docs/AGENT_SYNC.md。
+
+- 新入口load_training_manifest需要manifest及独立registry各自外部SHA；两JSON使用同一有界2MiB快照核摘要。registry逐病灶项绑定artifact SHA、完整patient/lesion/mask/source/几何/特征/索引身份、标签、来源dataset、允许用途/划分及evidence_document_sha256。用途/划分与manifest相同、来源与文件相同、原文摘要缺失即拒绝；所有相对feature路径resolve后必须在调用方明确artifact_root内。旧240即便registry伪称批准，仍由已有患者别名/封存隔离拒绝。
+- 特征固定MUI_TRAINING_TOKEN_FEATURES_V1，三个精确成员features/lesion_indices/uint8 JSON，≤8MiB+1单次快照核外部SHA、ZIP/展开大小/加密/allow_pickle=False；数组摘要、float32 Nx768/有限性、int64病灶索引与所有绑定/representation再交原pool校验。入口不再只接受内存自证。原封存研究loader未修改或放开。
+- 本迭代明确仅接受PROTOCOL_FIXTURE数据来源及PROTOCOL_FIXTURE_ONLY registry/用途，拒绝伪装APPROVED_REAL_FIT/REAL_EXTRACTED；artifact内部布尔值不授予真实资格。返回PROTOCOL_FILE_BRIDGE_PASSED_NOT_FIT_READY、real_fit_allowed=false/real_trainable_features=0。内部packet的usable_for_training=true仅用于既有协议校验，额外training_scope=PROTOCOL_FIXTURE_ONLY、real_fit_allowed=false；不据此发起真实fit。真正实际病例须有经审阅的来源/空间/标签与受监护提取回执及schema/provenance扩展，本包没有凭空支持或批准它们。
+- 本地新独占回执Annotation_Projects/p5-type-feature-bridge-20261101/report.json SHA 77033847c20fcd6c9c7dc98759d2ca3c6de7acbc4ec5a73667c6c6b9e64b72dd；含9个合成协议文件的manifest/registry SHA、人工头[3,7,-1]、真实可训练0/fit0/encoder0、新模块/测试pin及future_manifest_format最小可执行字段模板。9例人工特征及模型均在忽略目录，清楚标非真实训练或病例输出，不进Git。
+- 真实只读双拒绝：原240 NPZ按原外部SHA完整读取快照后，新训练格式成员门以training_feature_archive_members拒绝其研究身份；新manifest把case_240称训练则以sealed_or_unapproved_feature拒绝，即使registry提供批准字段。原NPZ SHA 0b93ba13fc9c6e897219d85ef0f48c1b0527f52e2135ead300220cbb359c10c5、run SHA fa8aa47fd4208bb33c8bf062fd92555fccaa5f0fa4f6a32148dc6e9d50a8723b及45例cohort原字节不变。无模型/输入预检/prepare-only重跑。
+
+Validation（根目录）：
+- PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_lesion_type_head test_neurovfm_lesion_feature_probe：新模块14/14、相关22/22，共36/36、exit0。新增实际文件读盘闭环、registry错SHA在NumPy前拒绝、源/标签/mask/用途/外部artifact不符、缺原文摘要、sealed别名/跨划分/缺类、ROI冒充、schema/NaN/shape/class序、PROTOCOL伪造真实、文件/registry捕获后置换只返回已验原快照及捕获前置换SHA拒绝；原人工头/读盘/封存反例保持。
+- 定向Ruff、git diff --check通过，文档两门提交前复核。实际生成新协议文件回执和240拒绝，非复用旧测试记录。fit/optimizer/encoder调用0，未下载/用GPU/改变产品或远端。
+Known limits / failures: 此桥接仍是人工协议文件路径，不是真实训练数据集或合格分类器；可信registry的医学来源不能由代码/自填布尔值证明，原文摘要在本人工协议中是格式要求而非真实证据认证。真实数据reader将需要与受监护提取回执及独立来源审定对接后扩展，当前不返回FIT_READY。旧45个ROI的source-class混淆/15SEG来源缺口/008和022空间拒绝保持，不以模板消除。
+Decision requested: 本包无需用户再次确认工程步骤；复核后直接给具体三类开发集合和最小实际提取/fit所需新授权，不继续重复协议化或库存审计。
+Next safe task: 独立复核文件级桥接与36项反例及真实拒绝回执后，固定实际可合格三类候选病人清单，逐项对应现有来源/空间/标签证明和缺失原件，并给最小具体获取/输入生成任务（受影响病例保持拒绝）。审查并行发现的ReMIND main nrrd_to_dicom_seg.py以文件名ref_scan选择Preop唯一目录仅为通用转换线索：没有15例原NRRD/导出回执，不能升级SEG或增强序列资格；不据此下载或运行模型。若需原始标注小包或新特征/fit，完成可审阅具体计划后一次性明确权限，不把人工协议当真正分类进展。
+
 ### 独立复核通过；下一项为实际特征文件到类型头输入的安全桥接（2026-11-01）
 
 - Review passed（工程协议范围）：`232924d`只新增指定模块/测试及交接；独立核768→3人工矩阵、病灶/索引/来源绑定、模型单快照加载与封存患者隔离，重跑新9+相关22=31/31、Ruff及diff通过。prepare_only重算与报告逐项相等，SHA`89803781ff1e8d7c9a73934ad0eec14b006dc9f80aaa882c829fe3d0d023289b`；45/45 NOT_READY、15项SEG来源未证及2项MR网格拒绝保留。当前头只接受MANUALLY_SPECIFIED_PROTOCOL_FIXTURE，训练校验只是内存packet+外部证据registry协议；尚无实际合格训练特征文件加载桥接、真实拟合或类别效能，不能把协议正例叫可训练模型。产品与类型门仍关闭。
