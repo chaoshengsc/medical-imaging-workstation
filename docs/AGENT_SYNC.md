@@ -108,6 +108,17 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核通过；下一项术前MEN组件来源与有界取件申请（2026-11-01）
+
+- Review passed（P5-09输入工程范围）：`3f8e7824a822bb0fca114587063a876e6ff7a5f4`仅新增指定模块473行、测试298行及当前交接；现场源码SHA`9c266011f75a25edf884f3240634dcbcd1c78c171db936c16a3968cf3f9dfd49`、测试SHA`bdf52c37314c3d101e68f34313a14b2c46b4c14612d52f36f2535bdee67d7bee`及实际报告SHA`59e40a73c8fd9b335b899e1bb0b2ab7c77c74a56fada07b5fb2936fd8fec4935`匹配。审查已独立执行96/96及定向Ruff通过，直接复核已修的004参考冒充005、源身份字段删改后自洽digest反例；没有删检查或放宽旧几何/轮廓门。root另有新进程安全重开7份参考及原11产物不变回执；本审查无模型重跑或push，用户AGENTS差异保持。文档36项及diff在本交接提交前核。
+- 真实独立核验：审查从已钉原MR归档只读头重建affine，从原RTSS的实际ROI/所指SOP平面轮廓独立用winding-number法（非原栅格函数）核整数像素中心及边界归属；新011/013/014/015/016/017/018的20625/2789/4762/4996/3312/22754/259体素与保存mask逐体素一致，缺失0/多出0。未解MR像素、调用原raster/预处理或写新参考。原7失败005/006/007/008/009/010/012的精确重复均属相邻（含首尾相邻）顶点，去掉一次精确终端闭合后非相邻精确重复对为0；这不证明无近似接触/自交或其它拓扑问题，更不把报错名当已证keyhole。未来若支持零长边须另版本证明路径/体素归属不变，保留本次失败；本轮不重试、不改原件。
+- 验收结论保留总15/cache1/new14/成功7/失败7/未运行0/未知0和原train/validation；现有参考输入共8例，但仅004已有本轮真实冻结特征。新增参考正确不等于新编码/分类效果，仍type unknown、训练/real-fit/产品false。MEN-RT参考语义、ReMIND原NRRD/组件配对、source-class混杂、独立阴性/OOD、预测mask端到端及CPU/GPU等价未完成；总目标active。
+- **唯一直接认领任务：P5-10把已定位术前MEN一手组件语义、确切原对象和实际访问门，收束为可复核的最小取件申请包；不新增产品/执行代码或模型运行。** base=`3f8e782`（连同随后本审查交接提交），Git只允许本文件“当前交接”；来源原文/回执、JSON包和离线核验脚本独占忽略目录`Annotation_Projects/p5-preop-men-source-request-20261101/`，不覆盖旧产物。root可直接认领，不等待用户对已授权只读工作的重复确认。已有资料优先封存，不再重复VS准备/编码、45库存或Synapse鉴权/MFA探索；不扩成全新通用数据下载器。
+- 区域/病例合同必须以[作者数据论文](https://pmc.ncbi.nlm.nih.gov/articles/PMC11096318/)及[原作者数值标签答复](https://www.synapse.org/Synapse:syn51156910/discussion/threadId=11038)的精确摘录/版本/摘要为依据：preoperative/pre-treatment；诊断可能来自影像或病理，不能一律病理确认。1为非增强肿瘤、3为增强肿瘤，TC=1+3；2是SNFH周围非增强FLAIR异常，不能whole mask>0当肿瘤核心。多人多病灶/多次检查须明确，BraTS-MEN患者ID与末尾检查号分开、同患者不跨split；不可按最大连通域自动变成单灶。作者SRI24配准/1mm重采样/去颅骨空间不等于原生DICOM患者空间，颅外部分限制保留。这里只定义待取得后验证的研究组件，尚无真实像素/组件入组或单病灶资格。
+- 对象链固定作者集合syn51514106：训练`syn51718026` v1/filehandle125817507（BraTS-MEN-TRAIN-FIX-V4.zip），验证`syn51930467` v1/126633597（ASNR-MICCAI-BraTS2023-MEN-Challenge-ValidationData.zip），临床表`syn58633127` v1/139834465。审查匿名entity GET200；匿名filehandles403。root后续实际用用户既配profile的token只读permissions，三者均canView=true/canDownload=false，未输出凭据或改配置。root已核AR9606684 / wiki633059（BraTS 2023 Post-Challenge Data Access）：CC-BY-NC4.0、引用以及下载活动/用户名profile可向组织者披露；最终以本包封存的完整条款及版本为准。该公开文件非死链，持token也不是已同意条件。root已向人类提出自行审阅决定的async问题，当前答复待定；不得重复提问、代签/POST批准/提交表单、自动接受或把等待时间当同意。若人类自己接受，后续只读新权限回执才能证明访问状态变化，不凭聊天推断。
+- 交付一份外部SHA钉住的index及本地离线核验入口：封存上述一手来源/具体GET或公开页面回执/时间/对象版本/权限与条款版本，不纳token、cookie或个人profile明文；临床表内容未取得就不伪造逐例病理/手术状态。新队列仅**版本化提案**，原45/cohort616f3ba2…c218、原MEN-RT15及其NOT_READY分母不变；不得静默替换或将validation称test。没有实际成员清单时病例选择、t1c+seg配对及精确15子集均null/NOT_VERIFIED，不捏造编号。申请逐项给所需对象/版本、实际精确字节/摘要（若合法只读元数据可得）、是否可只取t1c+seg或必须整包、传输方法、磁盘/解包预算、上限/停止条件；缺确切bytes/子集/客户端时明确NOT_READY及唯一下一缺件，不用近似数或旧下载额度凑READY。取得条款授权与payload下载授权分开，本任务仍不下载任何MRI/mask/临床表payload或权重，也不从第三方镜像绕过来源条件。
+- 验收：实际运行本包已存在的离线核验脚本，反馈精确命令、外部index SHA、所有原文/回执摘要、命名检查及结果；错误index/对象版本/标签2充TC/把atlas称native/同患者跨split/把canView称canDownload/未同意强称授权/无字节清单强称READY/静默换原45等目标反例须失败，协议fixture不升级真实来源资格。再运行文档门及`git diff --check`，原11封存产物与用户AGENTS差异保持；不重跑96/GUI/encoder。若需要新的许可、精确元数据确实仍不可得或源语义不符，停止该分支并交可执行补件/明确NOT_READY，不反复鉴权或改门求过；ReMIND755保留既有NOT_READY/MFA停止点，不发邮件/验证码。Git只当前交接同一本地提交后释放写入权供独立复核，报告区域/来源核实与实际取得未完成的区别。下一真实数据取得/参考准备或编码必须从具体可审阅申请和对应人类授权另起，目标不因文档包完成而完成。
+
 ### 当前执行反馈：P5-09固定VS队列真实参考与零前向输入批次（2026-11-01，待独立最终复核）
 
 Feedback for review
