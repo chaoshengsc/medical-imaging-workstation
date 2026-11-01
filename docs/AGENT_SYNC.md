@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核通过；唯一下一项为真正病灶类型头工程实现（2026-11-01）
+
+- Review passed：`f982896`仅改约定的加载器/测试/当前交接；独立核一次有界不可变快照贯穿外部SHA、ZIP及NumPy，重跑22/22、Ruff、diff和文档36项通过。新进程用修复加载器与外部原SHA/绑定重读真实244×768，数组摘要及SEALED_VS_TEST_TECHNICAL_ARTIFACT_NOT_TRAIN_OR_TUNE/usable_for_training=false一致，原run/NPZ摘要保持；修复后捕获前置换拒绝、捕获后只返回已验快照、增长超限先于NumPy拒绝。P5-01C在固定研究输入编码/安全持久化范围收口，类型识别仍未完成。
+- **直接认领一个连续任务：P5-02A病灶类型头、模型包IO与训练准备入口。** base=`f982896`，只允许新增`experiments/p5_lesion_type_head.py`、`tests/test_p5_lesion_type_head.py`并更新本文件当前交接。用NumPy实现明确版本化的CPU线性头：按已绑定病灶token均值汇聚768维→固定三类（schwannoma/meningioma/glioma）原始logits，2307个参数；训练均值/尺度若使用必须来源于训练划分，不能从验证/240估算。实现固定模型包的独占保存、同一有界字节快照/外部SHA安全加载和CPU推理，绑定representation/encoder/预处理/覆盖合同/类本体/模型权重与训练证据摘要，逐次输出绑定lesion_id、mask版本/摘要、source/geometry及输入特征摘要；不修改产品代码/GUI/准入门，不把研究logits/softmax/argmax当已验瘤种。缺真实训练包、校准或现行lesion_type_admission依据时type_status必须unknown，原分类需求仍未实现。
+- 同一模块实现**prepare-only训练/评估输入校验入口**及拟合配置的可审阅输出，不默认fit。复用已有患者别名/封存隔离与固定类本体；每条训练特征必须有独立可信的病例/病灶病理标签、lesion/mask/source绑定、外部artifact SHA和相同冻结encoder/representation，患者级train/val/test无交集、sealed/开发隔离项不得进入训练或阈值调参。现有45例是reference-mask-assisted ROI且source→class基线100%，不是此768维特征训练集；新入口必须报告其表示/病灶绑定/来源配对/空间准入缺口，不能因旧cohort可读就放行，尤其008/022及未证SEG来源。240研究特征仅可用于技术读取/推理接口检查，永不train/val/tune。保留三类目标，不静默降为单类/双类；来源混淆、缺健康阴性/OOD/逐病灶参考分别影响哪些开发或最终验收门须明确，不把最终临床门倒置成禁止工程实现。
+- 验收：只用明确标PROTOCOL_FIXTURE、人工指定权重的合成特征验证线性数值、模型包保存重开与同一病灶绑定；不伪造训练成功，不运行任何真实或合成fit/optimizer，不调用encoder/head现有模型前向。反例覆盖同shape错source/mask版本、特征/模型SHA和读取间置换、错类顺序/representation、NaN或坏shape、未训练/未校准不升级type、患者别名/跨划分重叠、sealed240伪装训练、ROI文件冒充冻结特征、标签来源不足和单类/缺类。用现有240特征只读证明train用途拒绝，模型/特征原产物不变。入口`...python experiments/p5_lesion_type_head.py --prepare-only --cohort Annotation_Projects/classification-prototype-45/cohort.json --output Annotation_Projects/p5-type-head-preparation-20261101/report.json`须独占输出、保留全部45分母和逐项缺口，NOT_READY时exit1，不包装为通过；报告另给未来真实拟合的精确参数/数据要求/CPU预算与尚缺的具体授权，**本包不训练、不生成新病例特征、不下载/GPU/推送**。先做完可审阅实现及报告，再决定真正训练包，不向用户重复问已授权工程步骤。
+- 命令（根目录）：`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_lesion_type_head`、`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/p5_lesion_type_head.py tests/test_p5_lesion_type_head.py`、`git diff --check`；上述prepare-only使用同一产品解释器。完成后同一本地提交完整Feedback并释放写入权。停止条件：任何错绑定/封存污染可通过、把随机或人工矩阵当训练权重/真实预测、需放松空间/来源/类型门、真实训练或新增模型/病例forward/权限动作，停受影响路径并交原始失败。目标保持P4/P5真实验证与相应产品入口，不以该工程包通过宣称分类目标完成。
+
 ### 当前执行反馈：研究特征同一字节快照读取修复完成（2026-11-01，待独立复核）
 
 Feedback for review
