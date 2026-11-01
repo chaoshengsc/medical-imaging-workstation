@@ -142,6 +142,11 @@ Next safe task: 仅用已获准的本地或公开只读材料，核查是否存�
 - 现行唯一可认领任务（取代上方008单例证据卡任务）：以本交接提交为基线，允许改`experiments/remind_mr_grid_evidence.py`、`tests/test_remind_mr_grid_evidence.py`及本文件“当前交接”，实现固定15例的只读header-only证据卡生成器；复用现有`dicom_geometry`而不改任何准入门，分病例输出`HEADER_GEOMETRY_ONLY`或`REJECTED`及原始失败原因，明确未测像素/SEG配对/模型。真实本地回归必须在冻结15例上复现来源/身份15/15、研究bounded门13/15、008与022拒绝、产品完整网格5/15，保留全部病例分母且不修改旧1/1/1；加入同shape错Patient/Study/Series/FoR、重复SOP、混栈/缺片、声明冲突、累计漂移、022类小幅间距不齐、无SEG显式引用等能实际失败的反例。验收命令（仓库根目录）：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence`、`ruff check experiments/remind_mr_grid_evidence.py tests/test_remind_mr_grid_evidence.py`、`git diff --check`，另留固定15例header-only实际运行的逐项安全摘要与SHA。不得返回可运行`SeriesVolume`、解码像素、下载、调用模型、改变现有几何/医学门或自动把13例送进预检；来源摘要/身份失配或真实坏例未拒绝即停并记录。
 - 同一任务的SEG边界：如读取SEG头，应把MR几何状态与SEG来源配对状态分开记录。缺显式ReferencedSeries/SourceImage/SOP时，SEG配对必须为`UNVERIFIED`，不能据同Study/FoR、相近网格或名称宣称已配对；此缺口不反向改写MR头级13/15结果。实际SEG像素/前景和病理标签仍未审查，不进入本任务的通过口径。
 
+#### 独立来源台账复核与字节口径更正（2026-11-01）
+
+- 首次对`transfer_ledger.json`逐项核对时，错误地把台账`uncompressed_bytes`与manifest的`official_uncompressed_bytes`直接比较，30/30均不等，断言退出1；原始失败未视为来源造假或跳过。检查008 ZIP目录后确认每个MR/SEG包均含1个附带CSV：manifest字节数是DICOM成员总和，台账字节数是ZIP内全部非目录成员总和。重新独立核固定15例、30个已在本机的MR/SEG ZIP：SHA256与台账30/30相同、DICOM文件数与manifest和台账30/30相同、DICOM成员字节和与manifest 30/30相同、全部成员字节和与台账30/30相同、每包恰1个CSV且台账状态`complete` 30/30。未读取附带CSV内容、DICOM像素或其他病例数据；不以台账闭环证明SEG逐帧来源配对。
+- 对现行唯一任务的验收补充：必须分别校验上述两种字节口径和30份ZIP SHA，保留任一失配的失败路径；不得删去大小检查或把CSV算入manifest DICOM字节数。之前15例MR头级13/15与产品5/15结论未受此口径错误影响，旧三例预检1/1/1仍封存。此补充属于同一个证据卡任务，不另开并行任务。
+
 ### 第一阶段复核补充：MUI-008-HEADER-REVIEW-20261031（只读头审计完成，输入仍未就绪）
 
 Feedback for review
