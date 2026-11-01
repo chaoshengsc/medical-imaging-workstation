@@ -108,6 +108,28 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：固定15例SEG逐帧头与MR序列审计（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节与 `feat: audit frozen ReMIND SEG header mappings and sequence evidence` 同一提交；任务基线f0185e0、既有代码基线6eebd69。工作会话已释放写入权交独立审查；仅下列三文件，用户AGENTS.md原差异保留，不推送。
+Scope completed: 固定15例、600帧SEG的只读头级来源与真实MR切片裁剪几何审计；MR序列描述/造影剂字段只留摘要，状态UNKNOWN。未调用像素/适配器/资格重建/模型入口，未改现行门。
+Files changed: `experiments/remind_seg_reference_evidence.py`、`tests/test_remind_seg_reference_evidence.py`、本文件当前交接。
+
+- 先核manifest/cohort/ledger、头级报告、11例技术预检、旧冻结三例报告/008补件SHA，再复用既有header-only来源核查；重新读30份ZIP的头与CSV清单，不提取数据卷。逐例MR及SEG Patient/Study/Series/FoR/唯一SOP、SegmentSequence和每帧SegmentIdentification均检查，Shared/PerFrame宏重复/缺失会拒绝；显式源Series/SOP递归核到本例MR，另核逐帧显式SOP必须与几何所映射切片一致。无显式引用绝不升级来源状态。
+- 每帧用真实MR各切片IPP/IOP/PixelSpacing独立找唯一平面，按整数行列偏移检查SEG原点及四外角像素中心；沿用POSITION_ATOL_MM=0.001。只存切片序号/裁剪窗口、候选数、离面及角点残差；窗口越界、方向/spacing角点超界、重复或重叠矩形拒绝，不生成mask。缺合格平面仍留最近平面距离及corner_status=NOT_RUN_NO_UNIQUE_PLANE，不把未计算角点误写0误差。只确认NumberOfFrames与功能组数，不宣称独立证明原始解剖帧完整；冻结ZIP摘要才约束本批端点/成员完整性。
+- 真实15例、SEG声明/功能组均600帧：388帧MAPPED、212帧REJECTED，0帧完全未尝试；其中212帧角点因无合格唯一平面而未计算。10病例GEOMETRICALLY_COMPATIBLE_ONLY；002/010/020/045/059合计36/21/41/38/76帧拒绝，最近平面距离范围分别约0.0994–0.4943/0.3271–0.3439/0.4254–0.4343/0.3364–0.3367/0.249997–0.250003mm。未替换病例、放宽容差或做NN重采样以通过。008与022局部SEG映射可兼容，但mr_input_status仍REJECTED、mr_input_upgraded=False、runnable=False，绝不反向豁免。
+- 15例显式MR源引用缺失，SEG配对全部UNVERIFIED；几何只支持候选对应，未验证SEG像素、前景、病理或评分参考。MR序列15例UNKNOWN：固定manifest的SeriesDescription及头部文字摘要只是目录线索；没有病例绑定的独立采集协议记录。只调用无像素的dicom_fields_sequence_evidence，不调用qualify_vs_t1_source或SeriesVolume。复读现有本地交接的作者转换链历史，不把该历史当病例级序列确认。本轮尝试刷新作者固定commit的README/影像脚本（raw及GitHub页面）均Cache miss，TCIA collection页面HTTP500；未取得新增公开来源内容，不能据此升级证据。
+- 最终安全摘要 `Annotation_Projects/remind-seg-reference-20261101-final.json` SHA256 `2ddce7f709f2b36975839aadc400894b255c8c6272c1323e24a721254dcc956f`，含逐帧状态、源pin和5份实现/测试SHA；重核全部相符。初版 `remind-seg-reference-20261101.json` SHA256 `50cf368a301831141523c245c2b4f6893d3f4f4d79791ddafce40bd0d8a8f426`保留原字节；初版失败帧缺最近平面数值，补齐诊断后仅重读头形成final，15/600和388/212结论未变。未重跑11例像素准备或旧三例1/1/1。
+
+Validation（仓库根目录）：
+- `PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_seg_reference_evidence`：10/10、exit0。含合成合法与无显式引用保持UNVERIFIED、错Patient/Study/FoR/Series/缺SOP、指向其他或自身SEG Series/错误MR SOP/本例错误切片SOP、缺首/末帧及计数、segment错误/缺宏、重复与部分重叠映射、方向/spacing/累计漂移/越界/非有限、微角度四角累计超界及多候选平面、失败距离保留、MR拒绝不升级、描述和造影剂文字仍UNKNOWN、输出已存在时在读取来源前拒绝。Dataset.pixel_array被mock为访问即失败，测试不依赖真实病例像素。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_seg_reference_evidence.py tests/test_remind_seg_reference_evidence.py`、`git diff --check`通过；文档两项定向门36/36通过。
+- 实际先执行指定 `PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/remind_seg_reference_evidence.py --output Annotation_Projects/remind-seg-reference-20261101.json` exit0；补充失败量化后同命令改唯一新输出 `Annotation_Projects/remind-seg-reference-20261101-final.json` exit0，未覆盖旧输出。后验逐项核源pin、旧预检及实现SHA，全相符。
+Known limits / failures: 探索性读取一份SEG代表头时，工具stdout带出一帧绝对IPP，违反本包不打印绝对坐标的摘要要求；已在会话明确披露，此后输出/正式脚本/两份JSON均只留散列与相对误差，未将原始坐标写入Git或新证据。公开源刷新失败保持未知，未下载新数据。此次几何拒绝是真实结果，未靠旧ROI的物理NN映射代替本次0.001mm切片对应。没有SEG像素、病例级序列确认、模型效果、GUI验收、训练/GPU或远端核验；独立审查尚未完成。
+Decision requested: none。
+Next safe task: 审查会话独立只读核对同形坏例、600帧分母及388/212结果、源引用/UNKNOWN边界和旧摘要不变；不重跑像素。通过后针对5例未对齐及全部15例缺正式源引用/独立序列记录，设计一项保持证据等级的参考来源核查任务；需要获取新资料、SEG像素或模型时先明确具体授权，不把本报告当可评分参考。
+
+
 ### 独立复核通过与阶段2下一项唯一任务（2026-11-01）
 
 - Review passed：独立核`6eebd69`相对`f62a2e6`仅新增两份研究预检/测试并更新本交接，未改产品/适配器/几何门或用户`AGENTS.md`。只重跑合成`test_remind_mr_input_preflight` 8/8、Ruff及`git diff --check`，没有重跑真实像素。只读复算真实报告SHA`1e438feb7031b917aa96e48496f08481abbe09dd5f84a86734eb664e324c3db2`，15例分母为11例`PASS_TECHNICAL_INPUT_ONLY`、002/010冻结未运行2例、008/022几何拒绝未运行2例，失败0；11例各有8–11个有效组RSS样本，峰值最大596246528 bytes，小于16GiB采样停止线，进程组清理及临时文件删除11/11确认，源/准备数组SHA、有限强度及231体素实际标记往返11/11齐全。报告内来源/实现SHA与当前文件一致；原头级报告和旧三例回执SHA未变。资源停止线为采样而非硬隔离，合成监护反例不能替代真实资源记录；这些证据只支持固定11例技术输入准备，SEG来源、增强T1资格、模型效果及产品准入仍未通过。
