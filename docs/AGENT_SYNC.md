@@ -108,6 +108,29 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-04原生NIfTI影像/参考区域空间入口与一次0002输入准备通过（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `feat: prepare native NIfTI reference inputs with physical support guards` 同一提交；任务基线97d0e8a、代码基线bd8ffa6。仅新增指定实验/测试和当前交接，旧产品/模型/特征桥接不改，用户AGENTS.md差异原SHA保持。提交后工作会话释放写入权，交独立复核，不推送；目标active。
+Scope completed: 实现RESEARCH_NIFTI_IMAGE_MASK_BINDING_V1原生3D image/reference配对、完整头与数据/独立患者空间核验，沿固定官方NIfTI预处理及既有v2支持覆盖完成固定0002恰好一次真实零前向准备；空间PASS，医学NOT_READY，未取得模型或类型结果。
+Files changed: experiments/p5_native_feature_input_preflight.py（新增）、tests/test_p5_native_feature_input_preflight.py（新增）、docs/AGENT_SYNC.md。
+
+- 公共CLI仅固定0002+既有inputs/index pin+preflight-only，没有encoder/head/fit/模型执行flag。源归档同一FD流式核完整SHA和大小，原ZIP不复制或解包目录；每个选定成员要求唯一/正确病例角色/展开上限/外部SHA，捕获该成员不可变字节，再有界gzip解码。NIfTI解码只用这些已验字节，独立SimpleITK读取从这些字节写入的私有固定名0600快照；最后复核快照SHA。故源路径替换不能改变解码成员；ZIP路径不作为输出路径，重复/错病例/错角色/错摘要/超限拒绝。
+- nibabel读取完整payload/扩展/vox_offset，只接受3D单分量数值、mm、有限正spacing、有效可逆且正交的启用q/s form、全网格外角点差≤0.001mm；缺任一form、shear、非有限/非二值/空参考不修饰而拒绝。原image/reference shape及世界网格一致后显式XYZ-RAS→ZYX数组/LPS，对真实SimpleITK image/mask对象核所有外角点及每前景中心+8角；完整数组逐值比对防错轴/翻转。没有DICOM身份伪造、原mask阈值化或自动病灶拆并。
+- 在制品预审曾复现actual SimpleITK origin NaN使max(0,nan)伪报0mm；已在真实预检前修复：独立核实际origin/spacing/direction以及每个预测/实际点、差和距离全部finite且spacing正，NaN/Inf实际origin及有限header但点接口返回NaN均拒绝。旧失败不隐藏，预审来自审查侧，修复与反例本工作会话实际执行。
+- 官方固定源码15文件blob核对，commit9240021d4ef5c262b21cee5d219c2adf65f4d42f；观察实际loaded/processed图像，未改官方预处理。原有v2完整支撑C/P/Q、角点oracle、默认patch bytes、C全覆盖、≤512和等数原默认非重叠对照守门复用；没有复制encoder或新分类头，无权重读取/构造/forward intent/fit。
+- 唯一真实预检新报告Annotation_Projects/p5-native-men0002-preflight-20261101/report.json SHA a193f6fe10098915f5c9c7672d86abfde7d24de65e489e9f9b5b5f7f0fe8cbb7。分母计划1/尝试1/成功1/失败0/未运行0，其余14例未运行；状态NATIVE_NIFTI_TECHNICAL_PREPARATION_PASSED、spatial_input_preparation=PASS、medical_qualification=NOT_READY、usable_for_training/pathology_confirmed_for_region/real_fit_allowed=false、type_status=unknown。
+- 实际256×256×124、image/reference q/s code1、mm、各1个扩展；q/s、image-mask外角点及各自真实SITK外角点误差0mm。7528前景，每原图/参考67752个中心+角点核验、最大误差0mm；后续v2再核60224支持角点，C23/P21/Q18、独立oracleC23、超出P∪Q额外2块、相对独立oracle额外0，全部在裁剪域，最大数值外扩8.660254385188184e-7mm≤1e-6。参考区域不是已审定病灶，不以此数量声称检出肿瘤。
+- 完整patch2816、默认283、恢复293（新增10），覆盖参考23块/原默认非重叠对照23，默认patch逐字节相同；坐标SHA7909a2e564a0e95b1a8304e5fd82cacc01756fc52fc3edf4fd868a934051d726，选中值SHA76b5abebd76b224bd811b003f9408001c61e583e0eb9671ddf87c0212bd17744。参考身份REFERENCE_RADIOTHERAPY_GTV_NOT_ADJUDICATED_LESION；GTV术后/多灶/现存病灶和病理资格保持未知，未改现行pathology-only门。
+- 资源：76次进程组RSS样本、峰607911936B（约580MiB）、9.591769秒，900秒/12GiB采样停止线非硬隔离；CPU环境4、torch4/interop1，监护先于原件I/O、组清理与临时删除确认。没有旧VS/MEN/ReMIND预检重跑、新encoder/权重加载/训练/GPU/下载或推送。原P5-03全部5产物pin、cohort、240NPZ/run保持。
+
+Validation（仓库根目录）：
+- PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_native_feature_input_preflight test_neurovfm_lesion_feature_probe test_p5_lesion_type_head：新9/9+旧22/22+14/14，共45/45、exit0。含完整扩展/非对称/各向异性/负轴配对、错病例角色/外部源/成员SHA/重复ZIP/展开上限/捕获前后置换、q/s缺失冲突/非mm/NaN/坏mask/同shape错affine/错误独立几何、真实入口默认patch改值/实际528token超预算/选择器遗漏C/向真实guard注入对照重叠；monitor失败无输入I/O，公共CLI成功与失败路径的encoder/head构造及torch.load/intent均0。CLI额外模型flag拒绝是测试预期argparse exit2，不是套件失败。
+- 定向Ruff、git diff --check通过；依赖在boa与dicom_gui现有环境可用，无安装。文档两门提交前核验。实际唯一CLI为97d0e8a顶部固定0002命令，exit0；7实现pin与当前源码匹配，validation.json记录原件不变/45测试/一次新预检/模型0，仅忽略目录。
+Known limits / failures: 空间输入工程收口不等于MEN临床/病理/训练资格，更不是分类或模型效果；当前NIfTI入口仅此固定病例获实测，14例仍未测。不支持shear或单form输入，明确拒绝；资源为进程组采样非硬限制，OS线程峰值未测。原GTV完整覆盖不同于现存病灶或预测mask，类型unknown，产品门未改。
+Decision requested: 无本包新用户决定；交独立复核后直接推进实际标签/区域资格及最小提取任务。
+Next safe task: 独立核新入口/45反例/原字节及单次监护回执，不重跑真实预检。通过后实现版本化EXPERT_CLINICAL_LINKED_TARGET等分级开发标签证据，VS在已核原专家TV/患者来源上闭合真正目标绑定，病理仍unknown；MEN GTV不豁免现存病灶/多灶语义，ReMIND须具体原件配对。不再扩展合成头/库存审计，不凭新NIfTI技术PASS批准三类训练或重复旧模型。
+
 ### 独立复核通过；下一项原生NIfTI配对输入的零前向实测（2026-11-01）
 
 - Review passed（原始输入定位与申请真实性范围）：`8c194c7`仅改当前交接。审查侧独立重算87证据/归档共12152442061字节、4984个ZIP成员、45 ROI摘要，45身份/来源/原train-validation划分不变；summary SHA`d56d1154bc2fb3dcef82eafb8ff6e07407e02121427a0a6fb3084d1eb8fc29d0`及其5个产物pin、申请指向新inputs/evidence摘要均相符。另直接解析15选中RTSTRUCT与1840MR帧：Patient/Study/Frame/Series一致，165条目标轮廓SOP引用均属于实际MR集合；每例唯一选中，旧错误保留。30个MEN成员原SHA与完整NIfTI头/30扩展重读，q/s启用code1、mm，15对q/s及image-mask全外角点差最大0mm；未解像素。文档36门与diff通过。清单/申请合格不代表病例可训练：三类输入资格仍0，原NRRD端点/精确字节未知不发虚假下载许可，医学标签和GTV语义缺口保留。
