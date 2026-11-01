@@ -181,6 +181,93 @@ class LesionFeatureProbeTests(unittest.TestCase):
             self.assertFalse(result['forward_completed'])
             self.assertFalse(result['forward_attempt_intent_recorded'])
 
+    def support_sample(self, source=None, processed=None, mask=None):
+        import SimpleITK as sitk
+        source = np.eye(4) if source is None else source
+        processed = np.eye(4) if processed is None else processed
+        if mask is None:
+            mask = np.zeros((16, 32, 32), np.uint8); mask[4, 10, 15] = 1
+        def image(shape, affine):
+            img = sitk.Image(list(shape[::-1]), sitk.sitkUInt8)
+            spacing = np.linalg.norm(affine[:3, :3], axis=0)
+            img.SetSpacing(spacing.tolist()); img.SetDirection((affine[:3, :3]/spacing).ravel().tolist())
+            img.SetOrigin(affine[:3, 3].tolist())
+            return img
+        loaded = image(mask.shape, source)
+        actual_processed = image((16, 32, 32), processed)
+        spacing = actual_processed.GetSpacing()
+        view = 0 if len(set(spacing)) == 1 else 2-int(np.argmax(spacing))
+        shape_dhw = np.array(actual_processed.GetSize())[::-1][list(((0, 1, 2), (1, 0, 2), (2, 1, 0))[view])]
+        coords = np.array(list(itertools.product(*(range(int(n)) for n in shape_dhw//probe.PATCH))), dtype=int)
+        sampled, _ = probe.nearest_neighbor_footprints(mask, source, processed, actual_processed.GetSize(), view, allow_empty=True)
+        return [mask, source, processed, loaded, actual_processed, view, coords, sampled]
+
+    def test_voxel_support_keeps_boundary_contacts_and_no_silent_clip(self):
+        args = self.support_sample()
+        support, report = probe.voxel_support_coverage(*args)
+        self.assertTrue(any(c[2] == 1 for c in support))  # voxel centre is in W0; closure touches W1
+        self.assertGreater(report['support_patch_count'], report['centre_patch_count'])
+        self.assertEqual(report['source_corners_checked'], 8)
+        self.assertLessEqual(report['maximum_outward_corner_displacement_mm'], 1e-6)
+        self.assertFalse(report['raw_support_clipped'])
+        mask = np.zeros((16, 32, 32), np.uint8); mask[0, 0, 0] = 1
+        _, report = probe.voxel_support_coverage(*self.support_sample(mask=mask))
+        self.assertGreater(report['numeric_envelopes_intersected_with_finite_grid'], 0)
+
+    def test_support_includes_q_only_and_thin_nn_disappearance(self):
+        source = np.diag([2., 1., 1., 1.]); source[0, 3] = 1.4
+        mask = np.zeros((16, 32, 16), np.uint8); mask[4, 10, 7] = 1
+        args = self.support_sample(source=source, mask=mask)
+        support, report = probe.voxel_support_coverage(*args)
+        centres = {tuple(c['patch_dhw']) for c in report['per_patch'] if c['has_centre']}
+        self.assertTrue(args[-1]-centres)  # Q-only: legitimate NN centre crosses patch boundary
+        self.assertTrue(args[-1] <= support)
+        source = np.diag([.25, .25, .25, 1.])
+        mask = np.zeros((16, 32, 32), np.uint8); mask[5, 6, 7] = 1
+        args = self.support_sample(source=source, mask=mask)
+        self.assertFalse(args[-1])
+        support, report = probe.voxel_support_coverage(*args)
+        self.assertTrue(support)
+        self.assertEqual(report['nn_patch_count'], 0)
+        with self.assertRaisesRegex(probe.ProbeRejected, 'nearest_neighbor_empty_candidate'):
+            probe.nearest_neighbor_footprints(mask, source, np.eye(4), (32, 32, 16), 0)
+
+    def test_support_oblique_aabb_and_independent_oracle_mismatches(self):
+        theta = np.deg2rad(20)
+        source = np.eye(4); source[:2, :2] = [[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]]
+        source[0, 3] = 10
+        args = self.support_sample(source=source)
+        support, report = probe.voxel_support_coverage(*args)
+        self.assertTrue(support)
+        self.assertTrue(report['conservative_aabb_not_exact_intersection_volume'])
+        for mode in ('affine', 'flip', 'spacing', 'view'):
+            bad = list(args); bad[1] = args[1].copy(); bad[2] = args[2].copy()
+            if mode == 'affine': bad[1][0, 3] += .002
+            elif mode == 'flip': bad[1][0, 0] *= -1
+            elif mode == 'spacing': bad[2][2, 2] = 2
+            else: bad[5] = 1
+            with self.subTest(mode=mode), self.assertRaises(probe.ProbeRejected):
+                probe.voxel_support_coverage(*bad)
+        # Centre is within the crop, but half of its physical voxel lies outside.
+        source = np.eye(4); source[0, 3] = -.25
+        mask = np.zeros((16, 32, 32), np.uint8); mask[4, 10, 0] = 1
+        with self.assertRaisesRegex(probe.ProbeRejected, 'physical_support_outside_crop'):
+            probe.voxel_support_coverage(*self.support_sample(source=source, mask=mask))
+
+    def test_support_completeness_and_zero_forward_cli_guard(self):
+        with self.assertRaisesRegex(probe.ProbeRejected, 'independent_oracle_support_missing'):
+            probe.validate_support_sets({(0, 0, 0)}, set(), {(0, 0, 0)}, {(0, 0, 0), (0, 0, 1)})
+        with self.assertRaisesRegex(probe.ProbeRejected, 'recovered_physical_support_incomplete'):
+            probe.validate_support_sets({(0, 0, 0)}, set(), {(0, 0, 0)}, {(0, 0, 0)}, set())
+        with self.assertRaisesRegex(probe.ProbeRejected, 'centre_or_nn_outside_support'):
+            probe.validate_support_sets(set(), {(0, 0, 1)}, {(0, 0, 0)}, set())
+        with patch.dict(probe.__dict__, {k:getattr(probe, k) for k in ('CASE', 'DICOM', 'CANDIDATE', 'CANDIDATE_SHA')}):
+            with patch('sys.argv', ['probe', '--case', 'VS-SEG-240', '--recover-lesion-tokens',
+                    '--coverage-contract', 'voxel-support-v2', '--output', '/tmp/unused']), \
+                 patch.object(probe, 'parent', side_effect=AssertionError('launch')):
+                with self.assertRaisesRegex(probe.ProbeRejected, 'new_forward_not_authorized'):
+                    probe.main()
+
     def test_controls_and_output_guard(self):
         with self.assertRaisesRegex(probe.ProbeRejected, 'control_overlap'):
             probe.validate_groups([1, 2], [2, 3])

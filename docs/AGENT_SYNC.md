@@ -108,6 +108,27 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：完整体素物理支撑v2零前向通过（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `feat: verify complete lesion voxel support before token inference` 同一提交；任务基线311473f、代码基线b978aca。仅改研究脚本、定向测试及当前交接；用户AGENTS.md差异未动。工作会话提交后释放写入权，交独立复核，不推送；持续目标active。
+Scope completed: 新增显式SOURCE_VOXEL_SUPPORT_PATCH_COVERAGE_V2，保留v1一致性门/失败字节。源体素半开单元8角投影为保守闭AABB，边界接触两侧均计入，沿目标正交轴外扩5e-7mm再向外1ULP；实际角点位移上限≤1e-6mm。原物理支撑越裁剪即拒绝，不静默clip；数值包络与有限patch域交集另计。它是保守支撑覆盖，非精确相交体积、mask膨胀、可逆重建或类型预测。
+Files changed: experiments/neurovfm_lesion_feature_probe.py、tests/test_neurovfm_lesion_feature_probe.py、docs/AGENT_SYNC.md。
+
+- 独立oracle使用本次官方真实loaded/processed SimpleITK对象的连续索引/物理点接口，非从待验矩阵重新造图；逐体素8角核矩阵，另全patch区间枚举核C完整。保留P中心集合/Q最近邻采样集合，强制P∪Q⊆C、C全进入输入；默认patch与完整数组对应项dtype/shape/bytes相同，等数对照仅从原默认非C前景选取且不重叠，输入≤512。公共CLI须固定240、显式v2及preflight-only；缺任一项拒绝，零前向分支在encoder/head构造、权重加载和intent之前返回。
+- 唯一真实预检：固定VS-SEG-240、候选SHA ce900c6f62aece1030db878352b2e006078df748dd05deb5e358d7d0da30e8c0、13460体素/107680角点；loaded源角点误差0mm，独立角点最大物理误差2.0097183471152322e-14mm（门1e-7），最大外扩位移8.660254262118571e-7mm（界1e-6）。C=12/P=12/Q=8、独立oracleC=12、额外保守patch0，25022140次体素/patch格相交测试；无支撑裁剪或数值越域包络。4个Q缺失块源中心数87/82/194/32，各块支撑计数87/93/209/47；支撑计数允许同一源体素跨块重复，不当作患者或独立体素分母。
+- 完整patch1859、默认238、恢复244（新增6）、候选C12/等数非重叠原默认对照12；默认值逐字节相同。坐标SHA c974bb726f7fd49e46ee6ad68da50a8268eecebadd3606e7f1093e6f9a105d39，选中patch值SHA 485e632e54a9a486493fbd326d6ccdb5bf531fe31e5e8ab533abf232ac50ba4b。身份/loaded几何/覆盖/值预算/对照PASS；model=NOT_RUN，encoder/head构造false，intent/forward0/0，type_status=unknown。
+- 资源：池上限请求[4]（不冒充OS线程峰值），54次组RSS采样、峰2110029824B、7.107030秒；900秒/12GiB采样停止线非硬隔离，进程组清理/临时删除确认。没有训练/GPU/新下载/产品门修改或旧病例前向重跑。
+- 新独占本地报告Annotation_Projects/neurovfm-lesion-240-support-v2-preflight-20261101/report.json SHA 7e3a4bdc3cb2edcf70bd64ff1a98093d6eb051898f5f1315556abbecfedb04dc；同目录coverage-preflight.json/child.log/validation.json仅本地。6份实现pin当前一致，原v1失败、203特征及203reader预检SHA均不变。未执行的中心v2入口仍为规划历史，不追认旧失败。
+
+Validation（仓库根目录）：
+- PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe：16/16、exit0；包含同网格接触、薄层NN消失、Q-only跨界、中心未跨但物理单元跨界、斜方向AABB、错源仿射/方向/spacing/axis、支撑越界、C缺失、默认值变化/预算/对照及公共入口禁止前向。保留v1NN空采样拒绝及原身份/读盘反例。
+- /opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/neurovfm_lesion_feature_probe.py tests/test_neurovfm_lesion_feature_probe.py：PASS；git diff --check及文档两项定向门在本提交前核验。
+- 实际单次命令为上项任务的voxel-support-v2/preflight-only CLI（输出本节报告），exit0；单条沙箱外审核允许ps监护，无额外权限动作。
+Known limits: 仅证明当前研究输入覆盖；没有240编码特征或类型头结果。保守AABB不是精确交集体积；对照未临床判正常，研究新增token改变注意力上下文；CPU替代算子GPU数值等价仍未知。当前分类/产品准入保持关闭，类型unknown。
+Decision requested: 无用户新选择；先独立复核本包，不重跑真实预检。
+Next safe task: 审查只读核独立oracle/保守边界/反例/原字节与资源回执，通过后按既有授权交固定240一次有界编码前向任务，固定此v2输入SHA/244token/12病灶+12对照，保持类型unknown；继续明确病灶级类型头的可验证实现，不把研究特征冒充分类。工作会话等待复核期间不再写共享文件。
+
 ### 当前唯一任务修订：完整体素物理支撑覆盖v2，零前向（2026-11-01）
 
 - 本节取代038d849下方尚未执行的“中心覆盖v2”任务，代码base仍为`b978aca`。工作会话明确仍只读等待，现场仅用户AGENTS.md差异，尚无v2代码写入。原12vs8失败/独立复算证据保持。中心点只能保证中心覆盖，不能解决跨patch边界体素的完整支撑问题，因此采纳工作会话提出的保守体素单元覆盖；这是执行前修订，不追认旧失败或缩小最终病灶表示目标。

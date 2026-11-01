@@ -22,6 +22,10 @@ WHEEL = ROOT/'Annotation_Projects/neurovfm-static-20260923/dependency-source/pos
 PATCH = (4, 16, 16)
 CASE240_SHA = 'ce900c6f62aece1030db878352b2e006078df748dd05deb5e358d7d0da30e8c0'
 VARIANT = 'LESION_TOKEN_RECOVERY_RESEARCH_VARIANT'
+SUPPORT_CONTRACT = 'SOURCE_VOXEL_SUPPORT_PATCH_COVERAGE_V2'
+ORACLE_ERROR_MM = 1e-7
+OUTWARD_PAD_AXIS_MM = 5e-7
+NUMERICAL_BOUND_MM = 1e-6
 
 
 def activate_case(case):
@@ -227,7 +231,7 @@ def recover_token_selection(full_values, full_coords, default_values, default_co
         'official_default_attention_context': False}
 
 
-def nearest_neighbor_footprints(mask_zyx, source_affine, processed_affine, size_xyz, view):
+def nearest_neighbor_footprints(mask_zyx, source_affine, processed_affine, size_xyz, view, *, allow_empty=False):
     import numpy as np
     import SimpleITK as sitk
     def image_for(array, affine):
@@ -244,18 +248,133 @@ def nearest_neighbor_footprints(mask_zyx, source_affine, processed_affine, size_
     arr = sitk.GetArrayFromImage(mapped)
     permutation = ((0, 1, 2), (1, 0, 2), (2, 1, 0))[view]
     indices = np.argwhere(arr.transpose(permutation))
-    require(len(indices) > 0, 'nearest_neighbor_empty_candidate')
+    require(allow_empty or len(indices) > 0, 'nearest_neighbor_empty_candidate')
     coords = {tuple(c) for c in indices // PATCH}
     return coords, {'method': 'SIMPLEITK_PHYSICAL_NEAREST_NEIGHBOR_IDENTITY',
                     'processed_foreground_voxels': len(indices), 'patch_footprints': len(coords),
                     'resampled_mask_sha256': array_digest(arr), 'mask_saved': False}
 
 
-def child(work):
+def validate_support_sets(centres, sampled, support, oracle_support, selected=None):
+    require(bool(support), 'empty_physical_support')
+    require((centres | sampled) <= support, 'centre_or_nn_outside_support')
+    require(oracle_support <= support, 'independent_oracle_support_missing')
+    if selected is not None:
+        require(support <= selected, 'recovered_physical_support_incomplete')
+
+
+def voxel_support_coverage(mask, source_affine, processed_affine, loaded, processed, view, full_coords, sampled):
+    """Conservative closed AABB of native half-open voxel support; no mask dilation.
+
+    Bounds expand by 5e-7 mm along each orthogonal target axis and one outward
+    float64 ULP. Corner displacement is checked <=1e-6 mm. Contacts count on
+    both sides. The finite patch universe excludes out-of-grid contact neighbours;
+    raw physical support outside the crop is rejected, never clipped.
+    """
+    import itertools
+    from collections import Counter
+
+    import numpy as np
+
+    require(tuple(loaded.GetSize()) == tuple(mask.shape[::-1]), 'oracle_loaded_shape_mismatch')
+    require(tuple(processed.GetSize()) == tuple(np.asarray(processed.GetSize(), int)), 'oracle_processed_size_invalid')
+    spacing = np.asarray(processed.GetSpacing())
+    expected_view = 0 if np.unique(spacing).size == 1 else 2-int(np.argmax(spacing))
+    require(view == expected_view, 'oracle_acquisition_axis_mismatch')
+    source_xyz = np.argwhere(mask)[:, ::-1]
+    require(len(source_xyz) > 0, 'empty_support_candidate')
+    offsets = np.array(list(itertools.product((-.5, .5), repeat=3)))
+    native_corners = source_xyz[:, None, :] + offsets
+    mapping = np.linalg.solve(processed_affine, source_affine)
+    matrix_points = np.concatenate((native_corners, np.ones((*native_corners.shape[:2], 1))), axis=2) @ mapping.T
+    oracle_points = np.empty_like(matrix_points[:, :, :3])
+    max_error = 0.
+    for i, corners in enumerate(native_corners):
+        for j, index in enumerate(corners):
+            # Independently loaded/runtime image objects, not images reconstructed
+            # from the matrix under test. Tests supply explicit synthetic images.
+            physical = loaded.TransformContinuousIndexToPhysicalPoint(tuple(index))
+            oracle_points[i, j] = processed.TransformPhysicalPointToContinuousIndex(physical)
+            matrix_physical = processed.TransformContinuousIndexToPhysicalPoint(tuple(matrix_points[i, j, :3]))
+            max_error = max(max_error, float(np.linalg.norm(np.asarray(physical)-matrix_physical)))
+    require(max_error <= ORACLE_ERROR_MM, 'independent_corner_oracle_mismatch')
+    lo, hi = matrix_points[:, :, :3].min(1), matrix_points[:, :, :3].max(1)
+    oracle_lo, oracle_hi = oracle_points.min(1), oracle_points.max(1)
+    size = np.asarray(processed.GetSize())
+    require(bool((lo >= -.5).all() and (hi <= size-.5).all()
+                 and (oracle_lo >= -.5).all() and (oracle_hi <= size-.5).all()), 'physical_support_outside_crop')
+    lengths = np.linalg.norm(processed_affine[:3, :3], axis=0)
+    directions = processed_affine[:3, :3] / lengths
+    require(np.allclose(directions.T @ directions, np.eye(3), atol=1e-6), 'processed_support_axes_not_orthonormal')
+    expanded_lo = np.nextafter(lo-OUTWARD_PAD_AXIS_MM/lengths, -np.inf)
+    expanded_hi = np.nextafter(hi+OUTWARD_PAD_AXIS_MM/lengths, np.inf)
+    maximum_delta = np.maximum(lo-expanded_lo, expanded_hi-hi).max(0)
+    numerical_bound = max(float(np.linalg.norm(processed_affine[:3, :3] @ (maximum_delta*sign)))
+                          for sign in itertools.product((-1, 1), repeat=3))
+    require(numerical_bound <= NUMERICAL_BOUND_MM, 'support_outward_rounding_budget_exceeded')
+    permutation = ((0, 1, 2), (1, 0, 2), (2, 1, 0))[view]
+    shape = size[::-1][list(permutation)]
+    require(bool((shape % PATCH == 0).all()), 'support_patch_grid_not_integral')
+    patch_grid_shape = shape // PATCH
+    oracle_grid = np.array(list(itertools.product(*(range(int(n)) for n in patch_grid_shape))), dtype=int)
+    require({tuple(c) for c in oracle_grid} == {tuple(c) for c in full_coords}, 'complete_patch_grid_mismatch')
+    # Matrix enumeration by outward bounds; oracle independently tests each
+    # finite grid cell against raw eight-corner AABBs with inclusive contact.
+    patch_lo, patch_hi = oracle_grid*np.array(PATCH)-.5, (oracle_grid+1)*np.array(PATCH)-.5
+    support_counts, oracle_counts = Counter(), Counter()
+    envelope_outside_contacts = 0
+    for i in range(len(source_xyz)):
+        lower = expanded_lo[i, ::-1][list(permutation)]
+        upper = expanded_hi[i, ::-1][list(permutation)]
+        start = np.floor((lower+.5)/PATCH).astype(int)
+        end = np.floor((upper+.5)/PATCH).astype(int)
+        if np.any(start < 0) or np.any(end >= patch_grid_shape):
+            envelope_outside_contacts += 1
+        # Intersection with the finite patch universe is explicit, not clipping
+        # source geometry. Raw support was independently required inside above.
+        ranges = [range(max(0, int(a)), min(int(n)-1, int(b))+1)
+                  for a, b, n in zip(start, end, patch_grid_shape, strict=True)]
+        support_counts.update(itertools.product(*ranges))
+        olo, ohi = oracle_lo[i, ::-1][list(permutation)], oracle_hi[i, ::-1][list(permutation)]
+        intersects = np.all(patch_hi >= olo, axis=1) & np.all(patch_lo <= ohi, axis=1)
+        oracle_counts.update(tuple(c) for c in oracle_grid[intersects])
+    support, oracle_support = set(support_counts), set(oracle_counts)
+    centre_indices, _, centre_info = token_partition(mask, source_affine, processed_affine, size, view, full_coords)
+    centres = {tuple(c) for c in full_coords[centre_indices]}
+    direct_centres = np.c_[source_xyz, np.ones(len(source_xyz))] @ mapping.T
+    centre_dhw = direct_centres[:, :3][:, ::-1][:, permutation]
+    centre_counts = Counter(tuple(c) for c in np.floor((centre_dhw+.5)/PATCH).astype(int))
+    centre_info['controls_used_for_forward'] = False
+    centre_info.pop('control_policy', None)
+    validate_support_sets(centres, sampled, support, oracle_support)
+    result = {'contract': SUPPORT_CONTRACT, 'source_voxels': len(source_xyz),
+              'source_corners_checked': len(source_xyz)*8, 'oracle_max_physical_error_mm': max_error,
+              'oracle_error_budget_mm': ORACLE_ERROR_MM, 'outward_axis_pad_mm': OUTWARD_PAD_AXIS_MM,
+              'maximum_outward_corner_displacement_mm': numerical_bound,
+              'numerical_expansion_bound_mm': NUMERICAL_BOUND_MM,
+              'bounds_policy': 'HALF_OPEN_NATIVE_CELLS_CLOSED_AABB_CONTACT_ON_BOTH_SIDES_OUTWARD_PAD_PLUS_ULP',
+              'raw_support_clipped': False, 'numeric_envelopes_intersected_with_finite_grid': envelope_outside_contacts,
+              'conservative_aabb_not_exact_intersection_volume': True,
+              'centre_patch_count': len(centres), 'nn_patch_count': len(sampled), 'support_patch_count': len(support),
+              'independent_oracle_aabb_patch_count': len(oracle_support),
+              'conservative_extra_beyond_oracle': len(support-oracle_support),
+              'conservative_extra_beyond_centres_or_nn': len(support-(centres|sampled)),
+              'oracle_grid_cells_tested': len(source_xyz)*len(oracle_grid),
+              'centre_and_nn_subset_of_support': True, 'oracle_support_complete': True,
+              'per_patch': [{'patch_dhw': [int(x) for x in c], 'source_voxel_aabb_count': support_counts[c],
+                             'oracle_voxel_aabb_count': oracle_counts[c], 'source_centres_count': centre_counts[c], 'has_centre': c in centres,
+                             'has_nn_sample': c in sampled} for c in sorted(support)],
+              'centre_mapping': centre_info,
+              'oracle_geometry_origin': 'ACTUAL_LOADED_AND_PROCESSED_SIMPLEITK_OBJECTS'}
+    return support, result
+
+
+def child(work, *, coverage_contract='nn-equality-v1', preflight_only=False):
     for name in ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
                  'ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS', 'NUMEXPR_NUM_THREADS'):
         os.environ[name] = '4'
-    result = {'case': CASE, 'status': 'STOPPED_BEFORE_FORWARD', 'type_status': 'unknown',
+    result = {'case': CASE, 'coverage_contract': coverage_contract,
+              'status': 'STOPPED_BEFORE_FORWARD', 'type_status': 'unknown',
               'forward_completed': False, 'new_kcl_forward': False, 'training': False}
     try:
         deadline = time.monotonic()+900
@@ -267,6 +386,11 @@ def child(work):
         require(contract['all_checks_passed'], 'model_asset_audit_failed')
         reader_workers = []
         series, candidate = validated_candidate(reader_workers)
+        result.update(candidate_sha256=CANDIDATE_SHA, mask_sha256=array_digest(candidate.mask_zyx),
+                      model_assets={'source_commit': contract['source']['commit'],
+                          'encoder_sha256': contract['encoder']['sha256'], 'head_sha256': contract['diagnostic']['sha256']},
+                      gate_status={'identity': 'PASS', 'loaded_corners': 'NOT_RUN', 'coverage': 'NOT_RUN',
+                                   'patch_values_and_budget': 'NOT_RUN', 'control': 'NOT_RUN', 'model': 'NOT_RUN'})
         result['reader_worker_limits_requested'] = reader_workers
         from unittest.mock import patch
 
@@ -284,10 +408,12 @@ def child(work):
             image = raw_load(*args, **kwargs)
             require(image is not None, 'official_source_load_failed')
             require(tuple(reversed(image.GetSize())) == tuple(series.volume.shape), 'official_source_shape_mismatch')
+            trace['loaded_image'] = image
             trace['loaded_error_mm'] = verify_loaded_lattice(series.affine, physical_affine(image), series.volume.shape)
             return image
         def observe_preprocess(*args, **kwargs):
             image = raw_preprocess(*args, **kwargs)
+            trace['processed_image'] = image
             trace['processed_affine'] = physical_affine(image)
             trace['processed_size_xyz'] = image.GetSize()
             return image
@@ -311,15 +437,41 @@ def child(work):
             trace['processed_affine'], trace['processed_size_xyz'], trace['view'], full_coords)
         full_mapping.pop('control_policy', None)
         full_mapping['controls_used_for_forward'] = False
+        result['gate_status']['loaded_corners'] = 'PASS'
+        support_v2 = coverage_contract == 'voxel-support-v2'
+        require(not support_v2 or preflight_only, 'v2_forward_not_authorized')
         nn_footprints, nn_info = nearest_neighbor_footprints(candidate.mask_zyx, series.affine,
-            trace['processed_affine'], trace['processed_size_xyz'], trace['view'])
-        require(nn_footprints == {tuple(c) for c in full_coords[full_lesion]}, 'two_spatial_footprint_methods_disagree')
+            trace['processed_affine'], trace['processed_size_xyz'], trace['view'], allow_empty=support_v2)
+        if support_v2:
+            required_coords, support_info = voxel_support_coverage(candidate.mask_zyx, series.affine,
+                trace['processed_affine'], trace['loaded_image'], trace['processed_image'], trace['view'], full_coords, nn_footprints)
+            required_array = np.array(sorted(required_coords), dtype=int)
+            result['support_coverage'] = support_info
+        else:
+            require(nn_footprints == {tuple(c) for c in full_coords[full_lesion]}, 'two_spatial_footprint_methods_disagree')
+            required_array = full_coords[full_lesion]
+            required_coords = {tuple(c) for c in required_array}
+        result['gate_status']['coverage'] = 'PASS'
         selected, recovery = recover_token_selection(full_values, full_coords, batch['img'].numpy(),
-                                                    default_coords, full_coords[full_lesion])
+                                                    default_coords, required_array)
+        result['gate_status']['patch_values_and_budget'] = 'PASS'
         coords = full_coords[selected]
-        lesion, control, mapping = token_partition(candidate.mask_zyx, series.affine,
-            trace['processed_affine'], trace['processed_size_xyz'], trace['view'], coords)
-        require(mapping['candidate_tokens_dropped_by_background_filter'] == 0, 'candidate_coverage_incomplete')
+        if support_v2:
+            selected_set = {tuple(c) for c in coords}
+            validate_support_sets({tuple(c) for c in full_coords[full_lesion]}, nn_footprints,
+                                  required_coords, required_coords, selected_set)
+            lesion = np.array([i for i, c in enumerate(coords) if tuple(c) in required_coords], dtype=int)
+            available = sorted((i for i, c in enumerate(coords) if tuple(c) not in required_coords
+                                and tuple(c) in {tuple(d) for d in default_coords}), key=lambda i: tuple(coords[i]))
+            control = np.array(available[:len(lesion)], dtype=int)
+            validate_groups(lesion, control)
+            mapping = {'contract': SUPPORT_CONTRACT, 'lesion_tokens': len(lesion), 'control_tokens': len(control),
+                       'all_required_support_tokens_covered': True, 'default_foreground_controls_only': True}
+        else:
+            lesion, control, mapping = token_partition(candidate.mask_zyx, series.affine,
+                trace['processed_affine'], trace['processed_size_xyz'], trace['view'], coords)
+            require(mapping['candidate_tokens_dropped_by_background_filter'] == 0, 'candidate_coverage_incomplete')
+        result['gate_status']['control'] = 'PASS'
         require(all(tuple(coords[i]) in {tuple(c) for c in default_coords} for i in control), 'control_not_default_foreground')
         tokens = torch.from_numpy(full_values[selected]).float()
         batch['img'], batch['coords'] = tokens, torch.from_numpy(coords).long()
@@ -334,6 +486,15 @@ def child(work):
         require(batch['mode'] == ['mri'] and tokens.shape == (len(coords), 1024)
                 and torch.isfinite(tokens).all(), 'invalid_official_batch')
         require(batch['series_cu_seqlens'].tolist() == [0, len(tokens)], 'invalid_series_boundaries')
+        if preflight_only:
+            result.update(status='SUPPORT_V2_PREFLIGHT_PASSED', mapping=mapping,
+                          source_to_official_loaded_max_corner_error_mm=trace['loaded_error_mm'],
+                          token_coordinates_sha256=array_digest(coords), selected_patch_values_sha256=array_digest(full_values[selected]),
+                          encoder_constructed=False, head_constructed=False, forward_intent_created=False,
+                          lesion_token_indices=lesion.tolist(), control_token_indices=control.tolist())
+            with (work/'result.json').open('x') as f:
+                json.dump(result, f, indent=2, allow_nan=False)
+            return 0
         config = json.loads((ENCODER.parent/'config.json').read_text())
         normalize = normalization_class(custom_stats_list=config.get('normalization_stats'))
         normalized = normalize.normalize(tokens.clone(), batch['mode'], batch['path'],
@@ -380,14 +541,16 @@ def child(work):
     return 0
 
 
-def parent(output):
+def parent(output, *, coverage_contract='nn-equality-v1', preflight_only=False):
     require(not output.exists() and not output.is_symlink(), 'output_exists')
     require(not output.parent.exists(), 'output_run_directory_exists')
     output.parent.mkdir()
     from remind_mr_input_preflight import supervise
     work = Path(tempfile.mkdtemp(prefix='worker-', dir=output.parent))
     command = [sys.executable, str(Path(__file__).resolve()), '--case', CASE,
-               '--recover-lesion-tokens', '--child-work', str(work)]
+               '--recover-lesion-tokens', '--coverage-contract', coverage_contract, '--child-work', str(work)]
+    if preflight_only:
+        command.append('--preflight-only')
     resources = supervise(command, work, timeout=900, rss_limit=12*1024**3)
     result = {'case': CASE, 'type_status': 'unknown', 'status': resources['status'],
               'forward_completed': False, 'resources': resources,
@@ -413,7 +576,9 @@ def parent(output):
     with output.open('x') as f:
         json.dump(result, f, indent=2, allow_nan=False)
     print(json.dumps({k: result[k] for k in ('case', 'status', 'type_status', 'forward_completed')}))
-    return 0 if result['forward_completed'] and result['status'] == 'TECHNICAL_FEATURE_PROBE_COMPLETED' else 1
+    success = result['forward_completed'] and result['status'] == 'TECHNICAL_FEATURE_PROBE_COMPLETED'
+    success |= preflight_only and result['status'] == 'SUPPORT_V2_PREFLIGHT_PASSED'
+    return 0 if success else 1
 
 
 def reader_preflight(output):
@@ -480,6 +645,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--case', choices=['VS-SEG-203', 'VS-SEG-240'], default='VS-SEG-203')
     p.add_argument('--recover-lesion-tokens', action='store_true')
+    p.add_argument('--coverage-contract', choices=['nn-equality-v1', 'voxel-support-v2'], default='nn-equality-v1')
+    p.add_argument('--preflight-only', action='store_true')
     p.add_argument('--output', type=Path)
     p.add_argument('--reader-preflight-only', action='store_true')
     p.add_argument('--child-work', type=Path, help=argparse.SUPPRESS)
@@ -487,13 +654,15 @@ def main():
     activate_case(args.case)
     if args.child_work:
         require(args.case == 'VS-SEG-240' and args.recover_lesion_tokens, 'forward_case_or_variant_not_authorized')
-        return child(args.child_work)
+        require(args.coverage_contract == 'voxel-support-v2' and args.preflight_only, 'new_forward_not_authorized')
+        return child(args.child_work, coverage_contract=args.coverage_contract, preflight_only=True)
     require(args.output is not None, 'output_required')
     if args.reader_preflight_only:
         require(args.case == 'VS-SEG-203' and not args.recover_lesion_tokens, 'reader_case_not_authorized')
         return reader_preflight(args.output)
     require(args.case == 'VS-SEG-240' and args.recover_lesion_tokens, 'forward_case_or_variant_not_authorized')
-    return parent(args.output)
+    require(args.coverage_contract == 'voxel-support-v2' and args.preflight_only, 'new_forward_not_authorized')
+    return parent(args.output, coverage_contract=args.coverage_contract, preflight_only=True)
 
 
 if __name__ == '__main__':
