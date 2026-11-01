@@ -152,6 +152,11 @@ Next safe task: 仅用已获准的本地或公开只读材料，核查是否存�
 - 只读流式读取冻结15个SEG ZIP各唯一DICOM成员的头（`pydicom.dcmread(..., stop_before_pixels=True)`），不解码像素。SEG均为SegmentationStorage；与对应MR头的Patient/Study/FoR一致15/15，帧数范围11–76。递归检查顶层、共享及逐帧FunctionalGroups的全部标签，显式源MR Series/SOP或SourceImage/DerivationImage引用为0/15；仅见`ReferencedSegmentNumber`，它不能作为源MR引用。此检查没有验证SEG帧空间映射、前景、病理标签或原始NRRD。
 - 因而固定队列的SEG来源配对状态仍为`UNVERIFIED` 15/15。现行唯一任务须保留每例MR头级几何与SEG配对两条独立状态，并以无显式源引用的同Study/FoR反例证明配对不会自动通过；MR研究bounded门13/15、产品完整网格5/15及原冻结预检1/1/1均不变。后续SEG配对需独立证据及逐帧验证，本轮不得将15例SEG用于模型效果或病灶类型验收。
 
+#### 同形身份与缺片反例：证据卡必须独立关闭（2026-11-01）
+
+- 静态核`dicom_geometry.bounded_mr_grid_fit`只检查Study/Series/唯一SOP和几何，不核PatientID/FoR；`series_fingerprint`只含Series、顺序SOP及几何，不含Patient/Study/FoR。离线合成3片5×7、1mm规则MR栈：改中间一片PatientID或FoR后，`bounded_mr_grid_fit`仍返回拟合证明且fingerprint与原栈相同；改Study或Series则被拒绝。该辅助函数是几何门，这个反例不单独证明现有产品入口放过跨病例数据。
+- 另以5片同形规则栈删除首片或末片，按剩余片数调用bounded门仍接受4片；删中片则因间隔不齐拒绝。因此现行唯一证据卡任务必须在几何计算前显式核每片Patient/Study/Series与固定manifest病例及序列一致、FoR非空且整列一致、逐片SOP唯一且非空、实际DICOM成员数等于manifest，并核冻结ZIP SHA及两种字节口径。manifest/cohort不含独立FoR真值，不能宣称已与其核对FoR。测试要分别让改Patient、改FoR、缺首片、缺末片的同形坏例在证据卡层真实拒绝，不能只断言裸几何函数的结果或以内部缺片反例代替端点缺失；不改`dicom_geometry`和既有门。若任一坏例通过，停止该任务并留下失败摘要，不输出`HEADER_GEOMETRY_ONLY`。
+
 ### 第一阶段复核补充：MUI-008-HEADER-REVIEW-20261031（只读头审计完成，输入仍未就绪）
 
 Feedback for review
