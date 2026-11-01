@@ -108,6 +108,29 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+
+### 当前执行反馈：P5-06B固定VS004一次真实CPU冻结特征已保存并独立进程重开（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `docs: preserve authorized expert-target frozen-feature checkpoint` 同一本地提交；任务基线2f56bcb、执行代码de6567a未改。仅当前交接纳管，实际产物只在既定忽略目录；用户AGENTS原差异保持、不push。提交后释放写入权，目标active。
+Scope completed: 按用户本次精确批准完成固定004一次CPU encoder→安全保存→临时清理后发行→独立新Python进程默认REAL loader重开→病灶绑定768维packet验证；1次且不重试，没有分类头/fit/新下载/GPU。
+Files changed: docs/AGENT_SYNC.md。忽略产物Annotation_Projects/p5-vs004-expert-features-20261101/（非Git备份）。
+
+- 人类直接答复root async问题：对申请907e55a7固定VS-SEG-004一次CPU编码、4线程/12GiB采样停止线/900秒、不重试、不训练/GPU/下载/分类头，原文“批准这一次 CPU 编码”。这是本次新授权，不从旧203/240推导；没有修改request的authorized=false构建时状态。运行前只读read_request再次核13当前实现pin、004/registry/reference/input及2835参考体素，输出目录不存在；未先重跑实际预检或栅格。
+- 实际argv（cwd=/Users/sc/01_Projects/MUI）：`/opt/miniconda3/envs/boa/bin/python /Users/sc/01_Projects/MUI/experiments/p5_expert_target_features.py --execute-single-encoder --request /Users/sc/01_Projects/MUI/Annotation_Projects/p5-vs004-feature-execution-request-20261101/request.json --request-sha256 907e55a77a6a753c35ddd8b150dd15e95aa0d85c7bcae9db3a6bd4e51dda1c37 --case VS-SEG-004`；PYTHONDONTWRITEBYTECODE=1、OMP/OPENBLAS/MKL/VECLIB/NUMEXPR/ITK均4。单条审批允许ps进程组RSS监护，exit0；torch4/interop1及reader≤4沿已审路径，未修改依赖/系统设置。
+- report状态FROZEN_EXPERT_FEATURES_PUBLISHED_NOT_CLASSIFICATION、origin REAL_FROZEN_ENCODER；计划1/尝试1/成功1/失败0/未运行0/未知尝试0，source_snapshot/source_grid/preparation/feature_save PASS。encoder构造true、权重load1、intent1、attempt1、完成forward1；headfalse、fit0、typeunknown。旧已审输入254/完整支撑C7与坐标/patch字节门均在加载权重前通过，原参考未重生成。
+- 资源54次进程组RSS采样、峰2650374144B（约2.47GiB）、6.975441834秒；900秒/12884901888B停止线，COMPLETED，进程组清理和临时文件删除均true。采样不是硬内存隔离或OS总线程峰值证明；没有超限/重试/换例或隐去失败。实际耗时仅这个病例编码任务，不外推整批或三类训练时间。
+- report.json SHA a21dc3ae900a20e0b9c8cf8f8400591be14d689938e4b60289eb8f0e4542b28d；expert-features.npz 371845B，SHA1dcfb388e080517df3f48132af021614e390b89d281c18f3bbc78e51f6031e1a；execution-receipt.json SHA9a0c95f50a94a427c1fad40ab65a965b89d3abd801df5b7e4a7f60b9f83c2c73。进程组与临时清理后pending写/重读逐位与metadata一致，再发行正式receipt/NPZ；safe_roundtrip_bit_identical=true。
+- 数组254×768 float32全部finite，特征数组SHA8aca01bd0a42966e93b0e9034e71cdbbebc220826f9cbb1c4a09cbb7a1e31d43；254坐标SHA0430393eab934a361ca5b51dac86ae0baf8117f6283790dc8b8a8d217b32df89。参考索引[200,201,203,204,218,219,220]、对照[0,1,2,3,4,5,6]，均为7/7非重叠，mask数组/新参考版本/registry/临床tier/preflight/source与processed几何、固定encoder/normalization/source、13实现与资源回执绑定。对照不是经医学确认的健康阴性。
+- 原source_binding SHA dc9a25c94b1f44204b2c04a2014eb0b6f28aa9d9324e32a407f10447412b318a、原网格affine数组SHAbd460dd66e8d99eafc36802616919b09815629ac8e0484677496f368f8885903、processed affine SHA4a508cbd73b357c373dfc46a02fa67dd0bb80504257e4db32859c3b4fe5887b2；来源临床schwannoma标签不当模型预测。pathology/usable_for_training/real_fit_allowed/lesion_type_admission均false，head未训练，CPU替代对GPU数值等价UNPROVEN。
+
+Validation：
+- 已审代码73/73基线不变，本包没有为记录重跑模型/预处理/完整GUI。实际单次CLI exit0后，用独立新`boa/bin/python`进程以外部report/feature/receipt SHA调用默认REAL load_features，逐数组摘要/身份/13实现pin一致，packet复用现有pool_bound_features得768维；均值逐位等于7个参考token的float32 mean，pooled SHAe1449b6103b6bea9ec0c189b4c18c8028ea6fd2d94afb1bb78a42d62321b894e。重开验证中encoder/MR函数设拒绝spy，实际调用0；未计算分类logit、距离或准确率替代目标。
+- 独立重开证据fresh-process-verification.json（同忽略目录）包含外部pin、全部数组/packet摘要、source label与unknown预测分离、0新forward；原004/reference/0002/240NPZ+run/cohort6项摘要再次一致，原13实现pin匹配de6567a。git diff --check及文档两门提交前核验。所有实际特征/日志仅本机忽略目录，未进入Git或外部服务。
+Known limits / failures: 本次无实际失败，但只有一个真实VS开发临床靶区特征；真实三类classifier未训练/校准、fit-ready0。参考mask辅助取token未验证自动预测mask的端到端类型能力；临床标签不是逐病灶组织病理，控制不是健康阴性，CPU/GPU等价未知。MEN现存病灶/多灶、ReMIND原件配对、三个VS alias及跨来源三类/独立阴性OOD验证仍缺，总目标未完成。
+Decision requested: 无本次新增决定；这一次004授权已消耗，不重试或外推其它病例/训练。通过独立复核后直接给出下一真实三类输入缺口的最小可执行工程/来源任务。
+Next safe task: 审查本提交与实际报告、13实现/外部输入pin、真实资源/清理、原文件未改及独立进程重开/packet；只读核验不重跑encoder或实际准备。通过后继续MEN现存病灶与ReMIND组件来源、版本化三类真实feature输入准备及相应具体权限包，不把单例成功当分类完成，不转回合成头或重复库存。目标active。
+
 ### 独立复核通过；下一项固定VS004一次CPU冻结编码，等待本次精确授权（2026-11-01）
 
 - Review passed（P5-06A执行实现/安全持久化/申请工程范围）：base=`de6567a`，仅新增指定features模块/测试与当前交接。审查独立73/73、定向Ruff及diff通过；最终源码SHA`41882a43d3d31b93f336f3d676fdf4ea267744b8aa548a3522af5305f14bde99`、测试SHA`34e3f76ffebdd3f431ddff5ecb0237a5c0bba4694b58bb3228d8cf1cdd460b37`与提交相符。独立读取request并执行只读read_request核13实现pin、固定输入/原参考2835体素和资源合同一致；运行目录尚不存在。申请SHA`907e55a77a6a753c35ddd8b150dd15e95aa0d85c7bcae9db3a6bd4e51dda1c37`，未改旧报告或重跑输入，当前真实004encoder/权重读取/像素解码/新准备/fit均0。文档门在本次交接提交前核验，用户AGENTS.md原差异SHA2189c859…a2d77d保持，不纳入提交；本会话未推送。
