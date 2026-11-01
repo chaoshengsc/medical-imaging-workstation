@@ -108,6 +108,30 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-05分级专家临床靶区与固定VS004新参考输入闭合（2026-11-01，待独立最终复核）
+
+Feedback for review
+Commit: 本节随 `feat: bind graded expert targets to source-grid reference masks` 同一提交；任务基线b0ceac1、代码基线90744bf。仅新增指定实验/测试及当前交接，用户AGENTS.md差异原SHA保持；提交后工作会话释放写入权，交独立最终复核，本包不推送。目标active，未训练或运行分类器。
+Scope completed: 版本化分级label组件→外部独立期待SHA registry→原MR/RTSS/SOP平面栅格新参考→安全保存重开→固定004一次v2零前向准备。实际临床标签组件与空间输入通过，病理/训练/产品/类型资格不升级；其它病例未生成mask或解像素。
+Files changed: experiments/p5_expert_target_input.py（新增）、tests/test_p5_expert_target_input.py（新增）、docs/AGENT_SYNC.md。
+
+- 标签schema MUI_GRADED_TARGET_LABEL_V1区分PATHOLOGY_LINKED_LESION、EXPERT_CLINICAL_LINKED_TARGET、CASE_LEVEL_CLASS_ONLY/UNVERIFIED；EXPERT不冒称病理。实际registry所有45原case/split保持，VS12个TV/tv按原名称原号码/精确RTSS/MR引用、作者单侧单发VS及共识TV来源构成开发label组件；008(tumour)/015(AN)/017(an)缺原始alias语义映射，仍CASE_LEVEL，其他30也CASE_LEVEL。没有按缩写/名字猜升，三例是待补件不是永久删除，三类目标保持。当前临床组件不要求每例手术病理，pathology_confirmed_for_region=false；PATHOLOGY分支必须独立证据+严格SHA格式，所有VS/BraTS隔离及别名硬门均保持，不能自填布尔值批准训练/产品。
+- registry提案先封存，审查会话独立重算1840 MR头/165轮廓的15例身份/几何/SOP/MR archive-member/RTSS/ROI号码原大小写/分母/RASTER witness后，明确回传独立期待SHA0821417561cb13d4d1ed2e3842de50f7fa951552d7b191cd70392a62b1387457。实际CLI强制--registry Annotation_Projects/p5-expert-target-vs004-20261101/label-registry.json --registry-sha256上述值，无自批准默认；publication/input/source-note pin明确，来源依据为[原作者Methods/Segmentation](https://pmc.ncbi.nlm.nih.gov/articles/PMC8553833/)，不是模型推断或单凭ROI名称。scope始终DEVELOPER_LABEL_COMPONENT_NOT_TRAINING_OR_PRODUCT_APPROVAL。
+- 原件读入为有界单字节快照，外部archive/member SHA与完整成员清单/大小/病例/Study/Series/Frame及唯一SOP核对，再交当前产品reader、原恒等MR rescale及全网格合同。每条原RTSS CLOSED_PLANAR用唯一明确引用SOP确定切片，物理面≤0.001mm、全部点在原半开网格域；没有mean(z)round或PIL画布clip。栅格规范SIMPLE_SOP_PLANE_PIXEL_CENTRE_BOUNDARY_INCLUDED_V1，整数像素中心及边界包含，索引/叉积数值epsilon1e-9固定于合成测试前；仅支持不相交不嵌套简单多边形，XOR、重复/自交/keyhole接触、嵌套/相交孔洞等不支持情况拒绝，不填孔/丢轮廓或取最大区域。此受限入口不宣称一般RTSTRUCT支持。
+- 实际004：120 MR帧、池请求上限[4]，全部7条CLOSED_PLANAR/512点/7个明确SOP层通过，最大平面误差1.0254000315512712e-8mm，新派生原网格mask2835体素。该版本来源RTSTRUCT_INTERPOLATED_CONTOURS_NEW_RASTERIZATION，不是旧64³ROI/PIL的3089，也不是原非插值contours.json；不为匹配旧数字改归属规则。审查侧在制品另以独立逐行交点算法、原MR头排序和原轮廓复算整数中心集合，逐体素缺失0/多加0，归属审查侧独立来源核验而非本工作会话第二次生成/预检；最终验收仍待本提交。
+- source-grid-reference.npz为uint8 120×512×512 mask+uint8非pickle JSON，无MRI；文件SHA5b029f0e35784e405086b26a28dd90b505def36ec50da2756192d478058d9df7、mask数组SHA7d0d9a84fcca87b76956c5d1d5c058852e46169954410450e2c81903a6d65b70。绑定source/geometry/witness/参考算法版本/registry/标签层级/形状，外部SHA与同一有界快照贯穿ZIP及NPY头/展开shape-dtype/np.load核验。子进程写后重开、父进程复制重读和独立新Python进程重读逐位/身份一致；metadata明确pathology/train/realfit/product=false、typeunknown。报告artifact_scope=VERIFIED_SOURCE_REFERENCE_ONLY、usable_for_model_execution=false，不将新mask默认为模型执行许可。
+- 唯一真实004完整报告Annotation_Projects/p5-expert-target-vs004-20261101/report.json SHA5ed385d53ff1f1d4bd1db23c09c4d9e0fe2f38fbb6a992707ecf5a1abfe2624d；计划1/尝试1/成功1/失败0/未运行0，其余14无像素/新mask/预检。label_qualification=DEVELOPMENT_LABEL_COMPONENT_QUALIFIED(EXPERT临床)、source_grid/reference_generation/reference_save/preparation PASS，模型构造/权重/intent/forward/fit0、病理false/类型unknown。源到官方loaded全角点最大误差4.016342813883966e-12mm；2835体素/22680支持角点，C7/P5/Q4、独立oracleC7，角点误差1.3785994032469857e-12mm，外扩8.660254426211387e-7mm≤1e-6，完整覆盖不等于分类已证。
+- 固定官方预处理未改、默认patch值逐字节相同；完整1859/默认250/恢复254(新增4)，参考7/原默认非重叠对照7，总数≤512。坐标SHA0430393eab934a361ca5b51dac86ae0baf8117f6283790dc8b8a8d217b32df89，选中值SHA0d5d422c96ebbb897749ec85e85be24569e7db7a73be78353de1ad830f8557be。39次组RSS样本、峰1625636864B（约1.51GiB）、4.992195秒；900秒/12GiB采样停止线、torch4/interop1、reader≤4、组清理及临时删除确认，非OS总线程峰值/硬隔离。一次attempt-reservation排除同目录重试，CLI没有模型/fit路径。
+- WIP审查发现并在实际前修复：分级label漏BraTS隔离/非法64字符摘要；prepare抛错导致已过source/参考证据丢失。现逐阶段PASS/RUNNING/FAILED、failure_stage与安全错误类、轮廓尝试/有效分母及时保存；reference写/重读失败不宣称已保存，预处理失败保留已核参考及摘要但整体仍失败。新增真实合成源reader+参考IO注入失败反例，未用实际004调试。两处测试缺import及重复output异常类型断言已修正，无删检查或放宽准入。
+
+Validation（根目录）：
+- PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_expert_target_input test_p5_native_feature_input_preflight test_p5_lesion_type_head test_neurovfm_lesion_feature_probe：新12/12+旧45/45，共57/57、exit0。含斜方向/非对称/多合法多边形像素中心及边界精确期望、错病例/Frame/SOP/非平面/NaN/越界/计数缺失、XOR/自交/重复接触/嵌套拒绝；同形坏标签/tier/病理/产品声明/VS与BraTS封存别名/非法proof SHA拒绝；源archive/header真实入口逐字节快照/置换/成员SHA、参考mask安全往返/错版本/身份/置换；源reader非Target异常、reference写/重开、prepare失败阶段及保存证据、monitor失败和公共CLI外部registry必需/无模型/一次输出保护。所有单位例为PROTOCOL_FIXTURE，不作真实标签证据。
+- 新模块/测试定向Ruff和git diff --check通过；文档两门提交前核验。真实CLI为本节前任务原命令加已核--registry/--registry-sha256，单条审核允许ps监护，exit0。没有旧ROI/pipeline或旧模型重跑；7实现pin匹配本提交源码。validation.json记录独立进程重读/57测试/原P5-03/45cohort/0002/240/run/NPZ未变，仅忽略目录。
+- 前一目标轮属于progress：完整支撑、真实240特征、NIfTI准备及类型工程已形成提交与回执；本轮继续实际004来源/临床标签/新参考/准备闭环，非重复状态重述。root调度在本包开始前依据既有人类私有里程碑授权执行38提交快进备份，private-backup/main经两次ls-remote核为b0ceac120df74fb4de9bcb0c0ec9888271b027b7；未上传病例/权重/忽略产物或用户AGENTS差异，未触origin/force/身份/钩子。审查会话未执行或转授远端动作，其自身人类nopush限制保持；该备份不涵盖本次新未备份提交。
+Known limits / failures: 实际输入只测004，12临床label组件不是12个完整可训练输入；3alias未证/其它30组件语义来源缺口保持。新参考是专家临床RT靶区派生，不是病理或算法预测；RTSS与JSON、旧PIL/新像素中心规范是不同参考版本，不据此比较分割效果。分类头仍未真实训练/校准、真实feature schema尚未对该参考/分级标签开放，产品门保持关闭；本包未达总目标。
+Decision requested: 无本包用户新决定；最终独立复核后直接形成实际特征生成与对应权限的最小可执行包，不再以合成头或距离代替分类。
+Next safe task: 审查当前代码/57反例/新参考与原轮廓独立一致性/registry和输入pin/一次资源回执，不重跑004。通过后在已核临床label和新参考之上实现实际分级标签→真实冻结feature文件/训练记录的安全桥接；对新的encoder提取/fit只有具体授权确实覆盖才执行。MEN现存病灶/多灶语义与ReMIND具体原件配对继续闭合，保留三类和最终独立阴性/OOD/端到端目标，不把004单类输入当完成。
+
 ### 独立复核通过；下一项专家临床标签与真实VS靶区输入闭合（2026-11-01）
 
 - Review passed（原生NIfTI输入工程范围）：`90744bf`仅新增约定两文件/当前交接；审查侧独立重跑45/45、Ruff/diff及文档36门通过，报告SHA`a193f6fe10098915f5c9c7672d86abfde7d24de65e489e9f9b5b5f7f0fe8cbb7`、7实现pin和外部inputs pin逐项相符。固定0002计划/尝试/成功1，7528参考体素、C23/P21/Q18、独立C23、293token及23非重叠对照、默认值逐字节不变，76组RSS样本峰607911936B、9.591769秒、清理确认；未重跑真实预检。模型构造/权重/意图/forward/fit0，医学NOT_READY与空间PASS分开；其余14未实测。原NaN实际oracle误报已修，审查独立NaN/Inf拒绝及新反例通过。该入口不赋予GTV病灶语义或三类训练资格。
