@@ -157,6 +157,11 @@ Next safe task: 仅用已获准的本地或公开只读材料，核查是否存�
 - 静态核`dicom_geometry.bounded_mr_grid_fit`只检查Study/Series/唯一SOP和几何，不核PatientID/FoR；`series_fingerprint`只含Series、顺序SOP及几何，不含Patient/Study/FoR。离线合成3片5×7、1mm规则MR栈：改中间一片PatientID或FoR后，`bounded_mr_grid_fit`仍返回拟合证明且fingerprint与原栈相同；改Study或Series则被拒绝。该辅助函数是几何门，这个反例不单独证明现有产品入口放过跨病例数据。
 - 另以5片同形规则栈删除首片或末片，按剩余片数调用bounded门仍接受4片；删中片则因间隔不齐拒绝。因此现行唯一证据卡任务必须在几何计算前显式核每片Patient/Study/Series与固定manifest病例及序列一致、FoR非空且整列一致、逐片SOP唯一且非空、实际DICOM成员数等于manifest，并核冻结ZIP SHA及两种字节口径。manifest/cohort不含独立FoR真值，不能宣称已与其核对FoR。测试要分别让改Patient、改FoR、缺首片、缺末片的同形坏例在证据卡层真实拒绝，不能只断言裸几何函数的结果或以内部缺片反例代替端点缺失；不改`dicom_geometry`和既有门。若任一坏例通过，停止该任务并留下失败摘要，不输出`HEADER_GEOMETRY_ONLY`。
 
+#### 来源清单与序列资格边界补验（2026-11-01）
+
+- 只读检查冻结30个ZIP附带CSV的字段与文件名，不读取DICOM成员内容：各包唯一CSV均有`Filename`/`MD5Hash`，共2994条MR与15条SEG记录，30/30包的CSV文件基名与DICOM成员基名一一对应、无重复，MD5字段格式均为32位十六进制。**未重算任何DICOM成员MD5**；CSV与DICOM同在一个ZIP，台账SHA也是本地下载时生成，不能据清单自洽宣称已独立验证发布者的逐文件哈希。现行唯一证据卡任务可在header-only范围核清单数量、名称唯一/一一对应及MD5格式，并明确标记`per_member_md5_unverified`；不得把格式检查或本地ZIP摘要写成官方逐文件认证。
+- 静态调用链确认`qualify_vs_t1_source`会重建`SeriesVolume.from_datasets`，后者读取`ds.pixel_array`，不属于当前header-only任务。纯合成`T1 post contrast`/`T1+C`及造影剂文本经`dicom_fields_sequence_evidence`均为`UNKNOWN`，`qualify_contrast_enhanced_t1`拒绝（`state`/`sequence`/`basis`）。因此15例MR的头级几何13/15不等于增强T1资格13/15；证据卡不得调用重建/资格入口或由SeriesDescription自动确认序列，保持`sequence_qualification_unverified`。下一阶段若要核像素准备、逐文件MD5或正式序列证据，应另定范围与资源门，再审后执行。
+
 ### 第一阶段复核补充：MUI-008-HEADER-REVIEW-20261031（只读头审计完成，输入仍未就绪）
 
 Feedback for review
