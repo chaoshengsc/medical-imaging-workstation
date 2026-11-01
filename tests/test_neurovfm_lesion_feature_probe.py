@@ -132,6 +132,55 @@ class LesionFeatureProbeTests(unittest.TestCase):
         self.assertTrue(observed)
         self.assertLessEqual(max(observed), 4)
 
+    def test_recovery_preserves_default_values_and_recovers_lost_lesion(self):
+        coords = np.array([[0, 0, i] for i in range(4)], dtype=np.int64)
+        values = np.arange(16, dtype=np.float32).reshape(4, 4)
+        selected, report = probe.recover_token_selection(values, coords, values[[0, 2]], coords[[0, 2]], coords[[1, 2]])
+        self.assertEqual(selected.tolist(), [0, 1, 2])
+        self.assertEqual(report['added_lesion_tokens'], 1)
+        self.assertEqual(report['all_candidate_footprints'], 2)
+        self.assertTrue(report['all_candidate_footprints_covered'])
+        self.assertTrue(report['default_patch_values_bit_identical'])
+        self.assertFalse(report['official_default_attention_context'])
+        broken = values[[0, 2]].copy(); broken[0, 1] += 1
+        with self.assertRaisesRegex(probe.ProbeRejected, 'default_patch_values_changed'):
+            probe.recover_token_selection(values, coords, broken, coords[[0, 2]], coords[[1]])
+
+    def test_recovery_budget_missing_coords_and_empty_lesion_fail(self):
+        coords = np.array([[i, 0, 0] for i in range(513)], dtype=np.int64)
+        values = np.zeros((513, 4), dtype=np.float32)
+        with self.assertRaisesRegex(probe.ProbeRejected, 'recovered_token_budget_exceeded'):
+            probe.recover_token_selection(values, coords, values, coords, coords[[0]])
+        with self.assertRaisesRegex(probe.ProbeRejected, 'lesion_coord_missing_from_full'):
+            probe.recover_token_selection(values[:2], coords[:2], values[:1], coords[:1], coords[[3]])
+        with self.assertRaisesRegex(probe.ProbeRejected, 'recovery_empty_lesion'):
+            probe.recover_token_selection(values[:2], coords[:2], values[:1], coords[:1], coords[:0])
+
+    def test_physical_nearest_neighbor_footprints_match_centres(self):
+        args = data()
+        indices, _, _ = probe.token_partition(*args)
+        actual, report = probe.nearest_neighbor_footprints(args[0], args[1], args[2], args[3], args[4])
+        self.assertEqual(actual, {tuple(args[-1][i]) for i in indices})
+        self.assertEqual(report['processed_foreground_voxels'], 231)
+        # A sub-voxel tiny mask may vanish on a coarse physical sampling grid:
+        # reject this rather than fabricate complete coverage.
+        mask = np.zeros((4, 4, 4), np.uint8); mask[1, 1, 1] = 1
+        processed = np.diag([4., 4., 4., 1.])
+        with self.assertRaisesRegex(probe.ProbeRejected, 'nearest_neighbor_empty_candidate'):
+            probe.nearest_neighbor_footprints(mask, np.eye(4), processed, (1, 1, 1), 0)
+
+    def test_monitor_failure_cannot_call_encoder_or_mark_forward(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)/'new'/'report.json'
+            with patch('remind_mr_input_preflight.supervise', return_value={
+                    'status': 'STOP_MONITOR', 'cleanup_confirmed': True}), \
+                 patch('neurovfm_cpu_encoder_probe._build_cpu_class') as builder:
+                self.assertEqual(probe.parent(output), 1)
+            builder.assert_not_called()
+            result = probe.json.loads(output.read_text())
+            self.assertFalse(result['forward_completed'])
+            self.assertFalse(result['forward_attempt_intent_recorded'])
+
     def test_controls_and_output_guard(self):
         with self.assertRaisesRegex(probe.ProbeRejected, 'control_overlap'):
             probe.validate_groups([1, 2], [2, 3])

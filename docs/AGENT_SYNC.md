@@ -108,6 +108,28 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-01B在空间足迹门停止，未运行编码器（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节与 `feat: add guarded lesion token recovery research branch` 同一提交；任务基线8a4d435、代码基线56eb4e2。仅研究脚本/测试/当前交接，用户AGENTS.md差异保持；工作会话完成本失败包并释放写入权，交独立复核，不推送。持续目标active，本失败不代表总目标完成或暂停。
+Scope completed: 实现固定240默认token∪病灶全部足迹的研究变体及前向前守门；唯一受监护尝试在两种空间足迹不一致时按约定停止。没有为了运行模型删除断言、改阈值、换病例或重试。
+Files changed: `experiments/neurovfm_lesion_feature_probe.py`、`tests/test_neurovfm_lesion_feature_probe.py`、本文件当前交接。
+
+- 研究分支固定VS-SEG-240候选SHA ce900c6f62aece1030db878352b2e006078df748dd05deb5e358d7d0da30e8c0，13460体素；默认provider及来源/几何/只读身份核查、读盘池≤4、官方源码与权重核查沿用既有实现。主CLI禁旧203前向，只允许明确240 + --recover-lesion-tokens；203只读reader预检保留。官方图像预处理仅调用一次，同一准备数组与背景mask供官方tokenize_volume分别默认过滤/完整patch拆分，原函数/强度/方向未改。
+- 变体函数逐坐标/逐字节证明默认float32 patch在完整数组中相同，构造默认集合∪全部候选足迹，保留原默认前景非病灶对照，数量相同/不重叠且总数≤512；该上下文明确标LESION_TOKEN_RECOVERY_RESEARCH_VARIANT，不是官方默认推理。空间前置要求物理NN重采样mask的patch集合与源体素中心投影集合相同，任何失败先于模型构造/forward intent。
+- 实际分母：固定病例1、监护任务尝试1、forward intent=0、encoder前向尝试/完成=0/0；真实状态STOPPED_BEFORE_FORWARD，failure_code=two_spatial_footprint_methods_disagree。I/O池请求上限[4]，组RSS38样本、峰值2050424832B，任务4.76958秒，组清理及临时文件删除确认。本运行未抵达默认/完整patch值比对、并集≤512或模型构造，相关门为NOT_RUN_AFTER_SPATIAL_FAILURE，不能称已通过。
+- 原始唯一报告 `Annotation_Projects/neurovfm-lesion-240-coverage-20261101/report.json` SHA256 `500c933a5af4249aac3986f606d25aab1ab8cb7466df768b8490048099f5e9fa`，保留原字节；child.log及6份实现SHA留本地。源候选与旧203/reader回执未改变，旧KCL203/240及7例OOD未重跑，类型始终unknown。
+- 独立后验解释仅使用固定候选mask与其已封存affine构造**零值合成SimpleITK几何体**，运行固定官方函数重建尺寸/方向/重采样/裁剪几何；没有重读MR像素、重跑原真实预检或前向。源中心投影足迹12，物理最近邻mask采样足迹8；4个仅中心法存在的patch分别承载87/82/194/32个源候选体素中心（合计395），NN独有足迹0。该回放提示两种离散采样支持集可在边缘不同，不证明两个方法数学上应相等；原一致性门仍失败、未放宽。后验报告 `geometry-only-diagnostic.json` SHA `16e831543398304e89ebac289ca0518056b924ef6505a8ad24f7aa430946e82f`明确标no_patient_mr_read/no_model_forward/no_actual_preflight_retry；不是原运行内捕获的token分母或新的成功输入。
+
+Validation（仓库根目录）：
+- `PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe`：12/12、exit0。保留原身份/变换/120片读盘守门，新增默认过滤丢病灶的合法恢复、默认同坐标patch值不一致、缺足迹/空足迹、超512拒绝、物理NN与中心法合成正例及粗采样消失拒绝、监护失败不能构造编码器或写forward intent。未用真实模型调试反例。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/neurovfm_lesion_feature_probe.py tests/test_neurovfm_lesion_feature_probe.py`、`git diff --check`通过，文档两项定向门36/36通过。
+- 唯一真实命令 `PYTHONPATH=experiments:. PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 /opt/miniconda3/envs/boa/bin/python experiments/neurovfm_lesion_feature_probe.py --case VS-SEG-240 --recover-lesion-tokens --output Annotation_Projects/neurovfm-lesion-240-coverage-20261101/report.json`：按失败策略exit1；单次沙箱外执行审核允许供ps组监护，无网络/训练/GPU/下载/推送。无重试或候补病例。
+Known limits / failures: 本包没有取得240特征，不是分类进展验收通过。原失败报告未捕获完整/默认token计数及两组足迹坐标，后验诊断只解释空间采样差异并清楚分离；未伪造这些为运行时回执。现有空间一致性要求在240未满足，需独立决定是否有依据建立版本化的研究足迹覆盖合同，不能直接删去NN一致性检查让模型运行。OS线程峰值仍非已测，配置和进程组采样不是硬隔离。原203前向线程限制、部分token及未知类型结论保持。
+Decision requested: 当前不问用户重复确认；先交独立复核此失败与后验解释。
+Next safe task: 审查会话只读核原失败、两种足迹差异及12项合成守门。下一步针对离散mask采样与完整候选足迹的关系形成可执行、有误差界的版本化研究覆盖规则和同形反例；保留本次失败，不追认新规则为旧通过，不重复旧前向。只有新有界执行包明确授权覆盖时才再进入模型；同步推进具体病灶分类模型/固定开发训练的可行实现准备，不返回无边界来源审计。
+
+
 ### 独立复核通过；下一项为候选病灶token覆盖的受控模型实验（2026-11-01）
 
 - Review passed：`56eb4e2`相对`4acb770`仅改白名单研究脚本/测试和本交接，`study_data.py`及用户`AGENTS.md`原字节未纳入。审查会话重跑`test_neurovfm_lesion_feature_probe` 8/8、Ruff、`git diff --check`、文档门36/36，均exit0；核新`neurovfm-lesion-203-reader-preflight-20261101/report.json` SHA`11ce0b9056ec468de2f202fc5bfaeacfb3d94a76c2e14361378f5fc8da860074`、实现pin与旧模型报告SHA`1ff661f2621f9a250afab433822622956e401799feb1b6b6fb5273028725e9db`相符。无前向实际对照：原/受限路径分别请求16/4个reader worker，120帧像素、affine、逐片Dataset/SOP顺序和source/geometry/candidate绑定相同；本会话另用仅观察的ThreadPoolExecutor子类在同一203源读取中实际计到受限路径创建4个worker。现报告字段`*_workers_created`由池工厂记录的是**请求上限**而非实际活跃线程峰值；可证明受控池上限≤4，不能声称全OS进程≤4。无新forward、Torch未加载，旧203前向仍不追认为符合原线程合同；其233×768有限特征及4个候选足迹仅1个被官方保留的结果保持技术观察，不是完整病灶或瘤种证据。

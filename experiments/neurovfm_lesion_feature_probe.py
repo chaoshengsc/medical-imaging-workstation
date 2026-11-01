@@ -20,6 +20,22 @@ ENCODER = HUB/'models--mlinslab--neurovfm-encoder/snapshots/d5194fc70a162185f8ef
 HEAD = HUB/'models--mlinslab--neurovfm-dx-mri/snapshots/628b661744482e528374d9c9ef1b54aded3d4c6e/pytorch_model.bin'
 WHEEL = ROOT/'Annotation_Projects/neurovfm-static-20260923/dependency-source/positional_encodings-6.0.3-py3-none-any.whl'
 PATCH = (4, 16, 16)
+CASE240_SHA = 'ce900c6f62aece1030db878352b2e006078df748dd05deb5e358d7d0da30e8c0'
+VARIANT = 'LESION_TOKEN_RECOVERY_RESEARCH_VARIANT'
+
+
+def activate_case(case):
+    global CASE, CANDIDATE, CANDIDATE_SHA, DICOM
+    require(case in ('VS-SEG-203', 'VS-SEG-240'), 'unsupported_case')
+    CASE = case
+    if case == 'VS-SEG-203':
+        CANDIDATE = ROOT/'Annotation_Projects/goal-20261024/P4-vs-seg-pkg00-203/VS-SEG-203_bound_candidate.npz'
+        CANDIDATE_SHA = '9a367ec6afbbd8ca156e1500e05d659319e98caf366f37299e9b8ca572eae11d'
+        DICOM = ROOT/'Annotation_Projects/vs-seg-test-20260923/rtutils-dicom/case_203/T1'
+    else:
+        CANDIDATE = ROOT/'Annotation_Projects/goal-20261024/P4-vs-seg-pkg01-240/VS-SEG-240_bound_candidate.npz'
+        CANDIDATE_SHA = CASE240_SHA
+        DICOM = ROOT/'Annotation_Projects/vs-seg-test-20260923/rtutils-dicom/case_240/T1'
 
 
 class ProbeRejected(ValueError):
@@ -177,8 +193,62 @@ def validated_candidate(reader_workers=None):
     candidate = load_bound_candidate_npz(CANDIDATE, card, series, request=request, prepared=prepared)
     require(candidate.type_status == 'unknown' and candidate.candidate_origin == 'attested_vs_t1_worker', 'candidate_origin_or_type')
     require(not candidate.mask_zyx.flags.writeable, 'candidate_not_readonly')
-    require(np.count_nonzero(candidate.mask_zyx) == 8449, 'candidate_foreground_changed')
+    require(np.count_nonzero(candidate.mask_zyx) == (8449 if CASE == 'VS-SEG-203' else 13460), 'candidate_foreground_changed')
     return series, candidate
+
+
+def recover_token_selection(full_values, full_coords, default_values, default_coords, lesion_coords):
+    """Change only token selection; retain exact official default patch values."""
+    import numpy as np
+    full_values, default_values = np.asarray(full_values), np.asarray(default_values)
+    full_coords, default_coords, lesion_coords = map(np.asarray, (full_coords, default_coords, lesion_coords))
+    require(full_values.ndim == default_values.ndim == 2 and full_values.shape[1] == default_values.shape[1], 'patch_value_shape')
+    require(len(full_values) == len(full_coords) and len(default_values) == len(default_coords), 'patch_count_mismatch')
+    require(full_coords.ndim == default_coords.ndim == lesion_coords.ndim == 2
+            and all(c.shape[1] == 3 and np.issubdtype(c.dtype, np.integer)
+                    for c in (full_coords, default_coords, lesion_coords)), 'recovery_coords_invalid')
+    lookup = {tuple(c): i for i, c in enumerate(full_coords)}
+    require(len(lookup) == len(full_coords) and len({tuple(c) for c in default_coords}) == len(default_coords), 'recovery_duplicate_coords')
+    require(len(lesion_coords) > 0, 'recovery_empty_lesion')
+    require(all(tuple(c) in lookup for c in default_coords), 'default_coord_missing_from_full')
+    default_indices = np.array([lookup[tuple(c)] for c in default_coords], dtype=int)
+    matched = full_values[default_indices]
+    require(matched.dtype == default_values.dtype and matched.shape == default_values.shape
+            and matched.tobytes() == default_values.tobytes(), 'default_patch_values_changed')
+    require(all(tuple(c) in lookup for c in lesion_coords), 'lesion_coord_missing_from_full')
+    lesion_indices = {lookup[tuple(c)] for c in lesion_coords}
+    selected = np.array(sorted(set(default_indices.tolist()) | lesion_indices), dtype=int)
+    require(len(selected) <= 512, 'recovered_token_budget_exceeded')
+    return selected, {'variant': VARIANT, 'full_tokens': len(full_coords),
+        'default_tokens': len(default_coords), 'recovered_tokens': len(selected),
+        'added_lesion_tokens': len(set(selected)-set(default_indices)),
+        'all_candidate_footprints': len(lesion_indices), 'all_candidate_footprints_covered': True,
+        'default_patch_values_bit_identical': True, 'token_budget': 512,
+        'official_default_attention_context': False}
+
+
+def nearest_neighbor_footprints(mask_zyx, source_affine, processed_affine, size_xyz, view):
+    import numpy as np
+    import SimpleITK as sitk
+    def image_for(array, affine):
+        image = sitk.GetImageFromArray(array)
+        spacing = np.linalg.norm(affine[:3, :3], axis=0)
+        direction = affine[:3, :3] / spacing
+        require(np.allclose(direction.T @ direction, np.eye(3), atol=1e-6), 'resample_direction_not_orthonormal')
+        image.SetSpacing(spacing.tolist()); image.SetDirection(direction.ravel().tolist())
+        image.SetOrigin(affine[:3, 3].tolist())
+        return image
+    original = image_for(mask_zyx, source_affine)
+    reference = image_for(np.zeros(tuple(size_xyz)[::-1], dtype=np.uint8), processed_affine)
+    mapped = sitk.Resample(original, reference, sitk.Transform(3, sitk.sitkIdentity), sitk.sitkNearestNeighbor, 0, sitk.sitkUInt8)
+    arr = sitk.GetArrayFromImage(mapped)
+    permutation = ((0, 1, 2), (1, 0, 2), (2, 1, 0))[view]
+    indices = np.argwhere(arr.transpose(permutation))
+    require(len(indices) > 0, 'nearest_neighbor_empty_candidate')
+    coords = {tuple(c) for c in indices // PATCH}
+    return coords, {'method': 'SIMPLEITK_PHYSICAL_NEAREST_NEIGHBOR_IDENTITY',
+                    'processed_foreground_voxels': len(indices), 'patch_footprints': len(coords),
+                    'resampled_mask_sha256': array_digest(arr), 'mask_saved': False}
 
 
 def child(work):
@@ -197,7 +267,7 @@ def child(work):
         require(contract['all_checks_passed'], 'model_asset_audit_failed')
         reader_workers = []
         series, candidate = validated_candidate(reader_workers)
-        result['reader_workers_created'] = reader_workers
+        result['reader_worker_limits_requested'] = reader_workers
         from unittest.mock import patch
 
         import torch
@@ -225,15 +295,42 @@ def child(work):
             data = raw_prepare(*args, **kwargs)
             require(data is not None, 'official_array_preparation_failed')
             trace['view'] = data[2]
+            trace['array_and_foreground'] = (data[0][0], data[1])
             return data
         with patch.object(io_module, 'load_dicom_file', side_effect=observe_load), \
              patch.object(io_module, 'preprocess_image', side_effect=observe_preprocess), \
              patch.object(pp_module, 'prepare_for_inference', side_effect=observe_prepare):
             batch = preprocessor_class().load_study([DICOM], modality='mri')
-        coords = batch['coords'].numpy()
+        require(CASE == 'VS-SEG-240', 'previous_case_forward_not_authorized')
+        import numpy as np
+        from neurovfm.data.preprocess import tokenize_volume
+        default_coords = batch['coords'].numpy()
+        full_values, full_coords, _ = tokenize_volume(*trace['array_and_foreground'], patch_size=PATCH, remove_background=False)
+        full_values = full_values.astype(np.float32)
+        full_lesion, _, full_mapping = token_partition(candidate.mask_zyx, series.affine,
+            trace['processed_affine'], trace['processed_size_xyz'], trace['view'], full_coords)
+        full_mapping.pop('control_policy', None)
+        full_mapping['controls_used_for_forward'] = False
+        nn_footprints, nn_info = nearest_neighbor_footprints(candidate.mask_zyx, series.affine,
+            trace['processed_affine'], trace['processed_size_xyz'], trace['view'])
+        require(nn_footprints == {tuple(c) for c in full_coords[full_lesion]}, 'two_spatial_footprint_methods_disagree')
+        selected, recovery = recover_token_selection(full_values, full_coords, batch['img'].numpy(),
+                                                    default_coords, full_coords[full_lesion])
+        coords = full_coords[selected]
         lesion, control, mapping = token_partition(candidate.mask_zyx, series.affine,
             trace['processed_affine'], trace['processed_size_xyz'], trace['view'], coords)
-        tokens = batch['img']
+        require(mapping['candidate_tokens_dropped_by_background_filter'] == 0, 'candidate_coverage_incomplete')
+        require(all(tuple(coords[i]) in {tuple(c) for c in default_coords} for i in control), 'control_not_default_foreground')
+        tokens = torch.from_numpy(full_values[selected]).float()
+        batch['img'], batch['coords'] = tokens, torch.from_numpy(coords).long()
+        batch['series_cu_seqlens'] = torch.tensor([0, len(tokens)], dtype=torch.int32)
+        batch['study_cu_seqlens'] = batch['series_cu_seqlens'].clone()
+        batch['series_max_len'] = len(tokens)
+        result.update(variant=VARIANT, recovery=recovery, nearest_neighbor_check=nn_info,
+                      original_full_mapping=full_mapping)
+        with (work/'coverage-preflight.json').open('x') as f:
+            json.dump({'case': CASE, 'recovery': recovery, 'nearest_neighbor': nn_info,
+                       'mapping': mapping, 'forward_started': False}, f, indent=2)
         require(batch['mode'] == ['mri'] and tokens.shape == (len(coords), 1024)
                 and torch.isfinite(tokens).all(), 'invalid_official_batch')
         require(batch['series_cu_seqlens'].tolist() == [0, len(tokens)], 'invalid_series_boundaries')
@@ -241,6 +338,7 @@ def child(work):
         normalize = normalization_class(custom_stats_list=config.get('normalization_stats'))
         normalized = normalize.normalize(tokens.clone(), batch['mode'], batch['path'],
                                         cu_seqlens=batch['series_cu_seqlens'], sizes=batch['size'])
+        require(torch.isfinite(normalized).all(), 'nonfinite_normalized_tokens')
         encoder = _build_cpu_class(SOURCE, WHEEL)(**config['params']).eval()
         encoder.load_state_dict(torch.load(ENCODER, map_location='cpu', weights_only=True, mmap=True), strict=True)
         (work/'forward-intent.json').write_text('{"attempt":1}\n')
@@ -257,6 +355,7 @@ def child(work):
             forward_seconds=time.monotonic()-started,
             model={'source_commit': contract['source']['commit'], 'encoder_sha256': contract['encoder']['sha256'],
                    'mri_head_sha256_verified_not_run': contract['diagnostic']['sha256'], 'threads': torch.get_num_threads(),
+                   'interop_threads': torch.get_num_interop_threads(),
                    'cpu_operator_equivalence_to_official_gpu': 'UNPROVEN'},
             candidate_sha256=CANDIDATE_SHA, mask_sha256=array_digest(candidate.mask_zyx),
             source_geometry_sha256=array_digest(series.affine), processed_geometry_sha256=array_digest(trace['processed_affine']),
@@ -287,13 +386,17 @@ def parent(output):
     output.parent.mkdir()
     from remind_mr_input_preflight import supervise
     work = Path(tempfile.mkdtemp(prefix='worker-', dir=output.parent))
-    command = [sys.executable, str(Path(__file__).resolve()), '--child-work', str(work)]
+    command = [sys.executable, str(Path(__file__).resolve()), '--case', CASE,
+               '--recover-lesion-tokens', '--child-work', str(work)]
     resources = supervise(command, work, timeout=900, rss_limit=12*1024**3)
     result = {'case': CASE, 'type_status': 'unknown', 'status': resources['status'],
               'forward_completed': False, 'resources': resources,
               'forward_attempt_intent_recorded': (work/'forward-intent.json').exists()}
     if resources['status'] == 'COMPLETED' and (work/'result.json').is_file():
         result.update(json.loads((work/'result.json').read_text()))
+    if (work/'coverage-preflight.json').is_file():
+        with (output.parent/'coverage-preflight.json').open('xb') as dest:
+            dest.write((work/'coverage-preflight.json').read_bytes())
     if (work/'child.log').is_file():
         with (output.parent/'child.log').open('xb') as dest:
             dest.write((work/'child.log').read_bytes())
@@ -375,15 +478,22 @@ def reader_preflight(output):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--case', choices=[CASE], default=CASE)
+    p.add_argument('--case', choices=['VS-SEG-203', 'VS-SEG-240'], default='VS-SEG-203')
+    p.add_argument('--recover-lesion-tokens', action='store_true')
     p.add_argument('--output', type=Path)
     p.add_argument('--reader-preflight-only', action='store_true')
     p.add_argument('--child-work', type=Path, help=argparse.SUPPRESS)
     args = p.parse_args()
+    activate_case(args.case)
     if args.child_work:
+        require(args.case == 'VS-SEG-240' and args.recover_lesion_tokens, 'forward_case_or_variant_not_authorized')
         return child(args.child_work)
     require(args.output is not None, 'output_required')
-    return reader_preflight(args.output) if args.reader_preflight_only else parent(args.output)
+    if args.reader_preflight_only:
+        require(args.case == 'VS-SEG-203' and not args.recover_lesion_tokens, 'reader_case_not_authorized')
+        return reader_preflight(args.output)
+    require(args.case == 'VS-SEG-240' and args.recover_lesion_tokens, 'forward_case_or_variant_not_authorized')
+    return parent(args.output)
 
 
 if __name__ == '__main__':
