@@ -108,6 +108,28 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-11固定MEN-v3有界目录探测工具与精确申请（2026-11-01，待提交后终审）
+
+Feedback for review
+Commit: 本节与 `feat: add bounded MEN archive directory probe request` 同一本地提交；base5074829，指定两新增源码/测试及当前交接，用户AGENTS差异SHA2189c859…a2d77d不动。申请/协议验证仅忽略目录 `Annotation_Projects/p5-men-directory-probe-request-20261101/`。提交后释放本包写入权，目标active；不把内部工具完成当真实病例取得或分类完成。
+Scope completed: 实现真实可注入transport、有限ZIP/ZIP64目录解析、离线prepare和显式执行CLI，已生成绑定最终实现的v2精确申请。实际仅运行本地prepare/离线协议反例，真实HTTP/令牌读取/ZIP目录/影像/临床表/encoder/fit均0；尚无真实Range支持、真实成员清单或15例配对。
+Files changed: experiments/p5_men_archive_directory_probe.py、tests/test_p5_men_archive_directory_probe.py（新增），docs/AGENT_SYNC.md；未改旧产品/几何/研究输入/准入或封存产物。
+
+- 固定P510 index-v2 bf86aeea…3008/request89a92ea5…f5baed以及完整训练syn51514055/v3/file126637483/20178168566B/MD5 96de39aceab975e36b245034dc7f5b25。prepare和执行前都核21文件与实现pin，不能改成FIX/validation/临床表。默认缺flag、缺请求/错误SHA/来源/实现/范围/授权引用在读凭据或连接前拒绝；prepare只读本地固定来源和实现。显式execute flag/引用只是调用者意图，不证明人类同意；对应实际人类许可须由调度核实，本包未自授。
+- 官方只读取URL使用[POST fileHandle/batch](https://rest-docs.synapse.org/rest/POST/fileHandle/batch.html)，固定单一关联/handle、请求实际FileHandle及preSignedURL，逐项核id/size/MD5/filename；该POST是元数据查询，不是批准/表单提交或上传。临时URL只在内存，固定HTTPS S3 host profile，令牌只发官方API，不转发/保存至对象host、日志或异常；原生opener禁止自动重定向，0重试/无整包或其它源回退。API响应JSON有界64KiB，超声明长度先拒绝；所有响应流关闭。
+- 预审发现不能用GET签名URL发HEAD（方法签名合同不等）；原初HEAD已删除。首个精确末尾22字节Range GET在206/准确Content-Range总size/强ETag后建立identity，后续Range必须If-Match且同ETag、identity编码/实际长度；200/redirect/身份或长度变化在读正文前拒绝。正常ZIP64为API1+EOCD/locator/record/CD4=5请求，保留最多6上限。请求metadata body预留字节+实际读取response body合计≤4194304B（比仅response更保守），不含TLS/IP或未读socket缓冲；连接/分块读取/解析/保存和最终报告发布纳同一120秒remaining期限，串行无重试。进程主线程SIGALRM约束阻塞操作并恢复原handler，不覆盖外来活动alarm；这是独立CLI，不在GUI线程运行。
+- 有限profile明确无comment/单卷/未加密/无扩展ZIP64 EOCD，精确读取EOCD22、必要locator20/record56及已定位CDF，绝不先抓65KiB尾部或请求local header/member data。核普通/ZIP64计数和连续offset/size、TLV长度/溢出、重复/大小写或规范化歧义/上级绝对路径/符号链接/目录类型、stored尺寸、ZIP64最小版本、最小local区间重叠；未知结构停留NOT_READY。未查看local header不能证明完整压缩数据范围或CRC；目录CRC/publisher MD5不冒称已重算20GB文件摘要，文件名不冒充NIfTI网格/TC资格。失败尾部字节不宣称已证明是目录；输出不保存未知member内容，只成功解析的目录原字节及纯元数据清单。
+- 在制品独立审查实际发现并修复：已知local最小区间重叠、stored compressed/uncompressed不等、ZIP64 entry needed=20；三坏例在实际parser按根因拒绝。另最终report不可写时曾被main误报REFUSED_BEFORE_EXECUTION，现以安全stdout返回STOP_AFTER_ATTEMPT_PUBLICATION_UNKNOWN、原stage/status/已发生requests与body、保留attempt/发布UNKNOWN/不重试，不丢分母或假完成。原生transport曾吞真实SIGALRM并改成连接失败，现已知ProbeRejected/KeyboardInterrupt透传；最终publish也受remaining deadline。无新数据/依赖或阈值放宽。
+
+Validation:
+- `PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_men_archive_directory_probe`：17/17、exit0（最终0.094s），定向Ruff通过。普通ZIP与逻辑20178168566B稀疏ZIP64均只PROTOCOL_FIXTURE；实际read区间限metadata，GET签名fake明确拒绝HEAD、首Range后If-Match，0解压/模型/真实网络。反例覆盖缺flag/错source/target/impl/pin/许可引用前0凭据、巨200/redirect且body0read、错range/total/ETag/编码、分块短/超长/字节和6请求/时间预算、取消/流清理、路径/ZIP64/目录计数等，保存损坏不发布。真实NativeTransport+SIGALRM证明超时不吞，main→完整fake探测→报告OSError保留5次/字节/attempt，以及报告真实signal超时亦回after-attempt未知；异常/产物无token/签名URL。
+- 独立预审也17/17及Ruff通过，复核上述坏例和发布归因；另用Python标准库zipfile writer+稀疏内存生成逻辑20178168566B的真实ZIP64格式（仅322B物理fixture），与stdlib start_dir作oracle：本工具4次fetch全部位于真实CD/EOF记录区、API+4Range=5次，不手抄本工具结构证明自己；0member/真实HTTP/数据/模型。不是实际20GB包目录已验。
+- 实际本地prepare-v2命令：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/p5_men_archive_directory_probe.py --prepare-request --output Annotation_Projects/p5-men-directory-probe-request-20261101/request-v2 --run-output Annotation_Projects/p5-men-directory-probe-request-20261101/run-once` exit0，网络/凭据0。有效request-v2 SHA **414dc29333b359a166a2e799bf3a50f163fd6777d660c066aff6b4add8d59aa5**，源码SHA **0424ed25908f5ea9da8b998a4b6ae35535fca769bb24949207ae5adda2adff58**、测试SHA **cfda8f64c27bbbdffe3992d140852eace3d2bf6d36468c8e24879d0fa88f45cb**。execution-argv.json SHA e97f49a9a1632175623f515bfde8983010b3d9fe12f1bdcf535f62b60dac51b4，列精确request/external SHA/output和PENDING_HUMAN_CONFIRMATION占位；占位实际被拒绝，不是可直接运行许可。
+- 已独立新进程安全重开v2并核source全部21、impl、limits/argv；run-once仍不存在、实际探测attempt0，旧11/原cohort616f…c218/用户AGENTS不变，证据request-v2/validation.json。独立审查也只本地load_request相同核验通过。初次prepare-v1 request d5beece366051d3f903b89d673c00e6b58e7bfab260df635556369198434263d保留，但后续timeout/publication修复已使impl变更；实际旧请求以source_or_implementation_changed在凭据前拒绝，request-v1-superseded.json留史；不能拿旧pin申请/执行。文档门和diff提交前核；无96/GUI/encoder重跑。
+Known limits: 工具可运行与协议通过不等真实S3签名URL/Range/ZIP布局已支持，更不等取得MRI/SEG或医学/模型准入。目标支持有限profile，真实格式不符会停止，不加预算/盲尾读/换源/重试；全archive MD5及member payload/网格/标签未核，类型unknown。真实外部metadata探测尚未执行，执行时须核对实际已有授权是否覆盖；用户接受站点条款本身不替代执行许可。
+Decision requested: 先终审最终提交与v2外部pin，再核现有人类授权是否明确覆盖固定v3的一次≤6请求/应用body≤4MiB/120秒目录metadata读取；只有未覆盖部分才提出一次具体问题，不重复已给授权，不以本包/站点条件自授。范围不含影像、表、整包、新模型/训练/GPU/上传。当前未执行该动作。
+Next safe task: 独立终审同一源码/测试与最终v2请求，记录P512精确元数据探测任务/权限边界；若获对应人类许可再按此request一次执行，实际未知/失败保留、不重试。取得真实目录后才能提出具体成员/小子集/配对和下载预算，不制造15病例或暗换45队列；总目标继续active。
+
 ### 独立复核通过；下一项固定MEN完整包的有界目录探测工具（2026-11-01）
 
 - Review passed（P5-10来源/申请包范围）：`5af9e1c`仅改当前交接19行。审查独立核9份公开HTTP快照实际长度/SHA、4文件实体与对应filehandle/版本、AR/wiki、作者changelog原文；主包`syn51514055` v3/file126637483/20178168566B/MD5`96de39aceab975e36b245034dc7f5b25`与作者v3记录一致。原`syn51718026`只是47例origin修补，不是完整训练集，历史对象保留。用户截图的本人接受条款与之后同账号canDownload=true成立，不再等待同意；该状态不自动授权新数据下载。本审查未读取令牌、下载新数据或推送。
