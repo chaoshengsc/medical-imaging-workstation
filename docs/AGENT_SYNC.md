@@ -108,6 +108,16 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核通过；下一项固定VS004一次CPU冻结编码，等待本次精确授权（2026-11-01）
+
+- Review passed（P5-06A执行实现/安全持久化/申请工程范围）：base=`de6567a`，仅新增指定features模块/测试与当前交接。审查独立73/73、定向Ruff及diff通过；最终源码SHA`41882a43d3d31b93f336f3d676fdf4ea267744b8aa548a3522af5305f14bde99`、测试SHA`34e3f76ffebdd3f431ddff5ecb0237a5c0bba4694b58bb3228d8cf1cdd460b37`与提交相符。独立读取request并执行只读read_request核13实现pin、固定输入/原参考2835体素和资源合同一致；运行目录尚不存在。申请SHA`907e55a77a6a753c35ddd8b150dd15e95aa0d85c7bcae9db3a6bd4e51dda1c37`，未改旧报告或重跑输入，当前真实004encoder/权重读取/像素解码/新准备/fit均0。文档门在本次交接提交前核验，用户AGENTS.md原差异SHA2189c859…a2d77d保持，不纳入提交；本会话未推送。
+- 失败路径复核：审查用纯协议fixture独立复现原超时intent计0、清理失败仍可加载、干净PYTHONPATH导入失败、取消逃逸无报告；工作已修复。本轮再次直接注入timeout仅intent得到attempt1/forward完成UNKNOWN、无正式receipt；清理OSError得到STOP_CLEANUP且无正式receipt；KeyboardInterrupt得到STOP_CANCELLED、无法证明的启动/encoder计数/清理为null或UNKNOWN并保留现场，无假零/假成功。实际observe_preparation/encode_real的stub正路径、254 packed边界、默认REAL拒SIM及安全保存重开均在73项中通过。最终delta核先清理、pending逐位重开及独占发行，log失败不发行；实际模型/GPU等价与分类效果尚未验证。
+- **唯一下一执行任务：P5-06B固定VS-SEG-004恰好一次冻结encoder、特征保存重开与绑定packet验收。** 代码基线`de6567a`，允许Git修改仅本文件当前交接，实际结果只写既定新忽略目录；不改产品/准入/旧probe/head/新执行器/测试/原数据或封存产物。不把本复核或目标模式当新forward授权：本次由root调度会话统一按下列已准备的范围向人类申请一次，审查会话不重复提问；获可核实的人类明确答复后才由工作会话认领运行。旧203/240授权已消耗，不外推；request自身authorized=false是构建时状态，不修改旧request以伪造人类许可。未获答复保持NOT_RUN，目标active，不重复真实预检或试跑。
+- 获准后仅运行已核`Annotation_Projects/p5-vs004-feature-execution-request-20261101/validation.json`的actual_future_argv/cwd/environment：根目录`/Users/sc/01_Projects/MUI`，解释器`/opt/miniconda3/envs/boa/bin/python`，脚本`/Users/sc/01_Projects/MUI/experiments/p5_expert_target_features.py`，参数`--execute-single-encoder --request /Users/sc/01_Projects/MUI/Annotation_Projects/p5-vs004-feature-execution-request-20261101/request.json --request-sha256 907e55a77a6a753c35ddd8b150dd15e95aa0d85c7bcae9db3a6bd4e51dda1c37 --case VS-SEG-004`。PYTHONDONTWRITEBYTECODE=1，OMP/OPENBLAS/MKL/VECLIB/NUMEXPR/ITK线程环境均4、torch4/interop1、reader≤4；仅1次encoder尝试/不重试，900秒、12GiB采样进程组RSS停止线（非硬隔离），组及临时清理。使用现有固定权重，不下载/安装/GPU/训练/74类head/旧病例模型/批次扩样/远端动作。包含此唯一执行内部必要原MR读取和准备，不另做零前向预检或重新生成mask。
+- 运行前只读核request SHA和13实现pin、004 preflight/registry/reference/input pin及原输出目录不存在。旧参考/0002/240/cohort等原字节保持；有任何不符即停，不改参数/代码/旧request放行。一次尝试失败或超时/RSS/取消/任何来源、空间、标签、输入值/坐标/预算或清理失败，保留原失败、分母/已知阶段/UNKNOWN和日志，不换例、不重试、不补跑模型；需修产品/门/执行代码则交回可复现失败，由审查另立最小修复任务。
+- 验收实际新`Annotation_Projects/p5-vs004-expert-features-20261101/`：report逐阶段和attempt/intent/completed分开，资源采样/清理真实；仅在完成门通过时产生254×768有限float32、254坐标、7参考/7非重叠原默认对照及外部SHA绑定的正式NPZ/执行receipt。用默认REAL loader按外部期待文件/receipt摘要在独立新Python进程重开，数组/metadata/身份逐位比对，生成并核既有768维pooling packet；此重开不调用encoder。成功报告1/1/1/0/0，失败保持真实分母。数值特征不是分类、源临床标签不是预测，typeunknown、病理/fit/训练/产品false，三类fit-ready仍0。
+- 提交同一Feedback：实际argv/版本/输入pin、精确计数与时间/RSS样本/停止及清理、feature/receipt/report外部SHA、独立重开证据、所有失败与局限；只本地提交当前交接并释放写入权。验证使用已审73项基线，本包若无代码变化不为记录重复全套GUI；实际结果只做上述有意义保存重开/绑定验证，另跑git diff --check及文档门。通过后直接制定下一真实三类输入任务，MEN现存病灶/多灶、ReMIND来源配对、3个VS alias、独立阴性/OOD/预测mask端到端仍保留，单例编码不构成总目标完成。
+
 
 ### 当前执行反馈：P5-06A固定VS004真实冻结特征执行器与精确运行申请（2026-11-01，待独立最终复核）
 
