@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### G2工程准备阶段审查通过；下一项解决新术前MEN输入合同（2026-11-02）
+
+- 已复核`4ec0717`相对6f9418a全部差异，限head/test/当前交接，源码4289ffc0…3e15/测试dc8052af…dcd1与独立执行及提交一致。独立head+专家特征39项、专家输入12项均通过（共51，无本地真实用例skip），原14项head测试保留；Ruff/diff通过。先前541B坏头抵达np.load的问题已同阶段修：独立同形反例现np.load0调用；目标竞争创建保留原文件，验证后link前损坏不留下错误最终文件，协议模型正常保存重开及伪造训练回执不获见证/准入亦覆盖。未删检查或放宽旧临床、几何、模型/产品门；只通过工程准备，G2真实能力验证仍未开始。
+- 独立新进程核package-index SHA`47fcd2f96ddcedde1301202ea8525b23c877bb61ba1ee48f9b2c553d88f437a2`及6件内容/实施pin，实际重开清单75c354a8…393d，004池化摘要==G1==新witness；重新生成申请与c87353d4…c5315逐字段相同，仍1候选/NOT_READY/不可执行/授权与argv为null。8项病例/封存别名/来源/参考/训练/病理/假origin/receipt篡改独立拒绝，prepare/encode spies0。原11/用户AGENTS、G1完整11件及P512/P514七份原失败/批准守卫通过；G1源索引只出现预期head代码新版本，历史pin未重写。P516未启动，原false/unknown保持，无新增真实训练或推理，不从回执一致性推断训练真实性。
+- **唯一直接认领任务：新术前MEN原生NIfTI来源/空间/标签合同与定向取件预检方案，同一离线包完成。** base=`4ec0717`及本审查提交。允许新增`experiments/p5_preop_men_input_contract.py`、`tests/test_p5_preop_men_input_contract.py`及当前交接；若必须提取通用核验，仅可最小修改`experiments/p5_native_feature_input_preflight.py`和其直属测试，旧MEN-RT0002 CLI、pin、医学范围与拒绝语义保持。先读既有原生NIfTI与物理网格实现/测试，复用真正通用部分，不造新encoder、拟合器或通用下载框架，不改产品/DICOM门、head、旧来源常量或旧产物。新证据/合同/预检日志/未执行申请独占`Annotation_Projects/preop-men-input-contract-20261102/`。
+- 合同须显式绑定已审P510来源索引/请求、syn51514055/v3/file126637483/固定归档身份及外部核准的逐case/member角色/摘要；新术前来源与MEN-RT/GTV分离，不靠改文件名或同shape冒充。病例/检查/实际患者分组分开，分组未证不得猜测或准入训练。声明SRI24/atlas坐标而非原DICOM患者空间，核NIfTI mm单位、qform/sform/原数组轴序、RAS↔LPS、image-mask完整物理网格及图像/标签合法性；保留既有严格核验，不静默重采样或改头兜底。按已审作者定义仅1+3生成肿瘤core、逐标签计数，2及4不并入，保留多连通域/病灶未知，不取最大块、不把source专用名当瘤种预测或逐病灶病理。无原患者逆变换时禁止贴回产品DICOM；输出仅研究输入资格，训练/类型/产品false。
+- 同包完成目标形状正反例：明确PROTOCOL的小NIfTI正例及错来源/角色/病例或分组、错摘要、轴序/全网格漂移、qform-sform冲突/无效单位、错误标签/all-nonzero或最大块捷径、假DICOM身份、坏/部分文件、保存重开绑定等拒绝；协议结果不得冒称新真实MEN预检。CLI默认只验证/prepare且不取数/运行模型，冻结一次小批真实输入预检的前置与边界：目录成员未获真实证据时病例/逐件SHA/预算如实NOT_READY，明确下一项仅需补什么，不捏造可执行申请或新问泛授权。P516现有问题保留且不重复；只有对应直接许可到达才按已审原工具执行其固定范围，合同开发不自授下载/读取新MR/前向/fit权限。验收`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_preop_men_input_contract test_p5_native_feature_input_preflight`、改动文件Ruff、文档门及diff check，并本地新进程重开新包/原件守卫。原来源证据不足、需要放宽旧门或新权限即停相关分支保留分母；整体反馈提交后释放阶段审查，不再扩展模拟分类头，不把合同完成当真实模型有效。
+
 ### G2工程准备反馈：真实开发候选清单与拟合合同已接入，待阶段审查
 
 - root依据6f9418a完成同一工程包，限head/直属测试/当前交接。原protocol API保持；新增真实开发候选schema只复用已审004特征/report/receipt/cohort外部pin及既有reader/packet/pool，不另造encoder。临床tier、参考mask条件、完整病灶/病例/来源/网格/参考/特征身份均绑定；原usable_for_training/real_fit_allowed/病理/类型准入false和unknown继承，收录不是训练资格。新清单阻止封存/隔离病例、来源别名混用、跨split或重复病灶、坏外部pin及候选字段/资格/标签改写。
