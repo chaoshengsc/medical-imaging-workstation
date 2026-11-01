@@ -370,5 +370,71 @@ class LesionFeatureProbeTests(unittest.TestCase):
 
 
 
+    def test_loader_snapshot_excludes_before_and_after_capture_replacements(self):
+        import io
+        arrays, _, bindings = self.feature_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            target, other = Path(tmp)/'target.npz', Path(tmp)/'other.npz'
+            receipt = probe.save_research_features(target, arrays['features'], arrays['coordinates'],
+                arrays['lesion_indices'], arrays['control_indices'], bindings)
+            probe.save_research_features(other, arrays['features']+1, arrays['coordinates'],
+                arrays['lesion_indices'], arrays['control_indices'], bindings)
+            original, replacement = target.read_bytes(), other.read_bytes()
+            real_open = Path.open
+            opens = []
+            def before(path, *args, **kwargs):
+                if path == target and args == ('rb',):
+                    opens.append(path)
+                    # File is replaced immediately before the snapshot open.
+                    target.write_bytes(replacement)
+                return real_open(path, *args, **kwargs)
+            with patch.object(Path, 'open', before), self.assertRaisesRegex(probe.ProbeRejected,'file_sha_mismatch'):
+                probe.load_research_features(target, bindings, expected_file_sha=receipt['file_sha256'])
+            self.assertEqual(len(opens),1)
+            target.write_bytes(original); opens.clear()
+            class ReplaceAfterRead(io.BytesIO):
+                def read(self, size=-1):
+                    captured = super().read(size)
+                    target.write_bytes(replacement)
+                    return captured
+            def after(path, *args, **kwargs):
+                if path == target and args == ('rb',):
+                    opens.append(path)
+                    return ReplaceAfterRead(original)
+                return real_open(path, *args, **kwargs)
+            with patch.object(Path, 'open', after):
+                loaded, _ = probe.load_research_features(target,bindings,expected_file_sha=receipt['file_sha256'])
+            self.assertEqual(len(opens),1)
+            self.assertEqual(loaded['features'].tobytes(), arrays['features'].tobytes())
+            self.assertNotEqual(target.read_bytes(), original)
+            with self.assertRaisesRegex(probe.ProbeRejected,'file_sha_mismatch'):
+                probe.load_research_features(target,bindings,expected_file_sha=receipt['file_sha256'])
+
+    def test_loader_bounded_snapshot_refuses_growth_before_numpy(self):
+        import io
+        arrays, _, bindings = self.feature_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)/'features.npz'
+            receipt = probe.save_research_features(target, arrays['features'], arrays['coordinates'],
+                arrays['lesion_indices'], arrays['control_indices'], bindings)
+            original = target.read_bytes()
+            sizes = []
+            class GrowingStream(io.BytesIO):
+                def read(self,size=-1):
+                    sizes.append(size)
+                    return super().read(size)
+            real_open = Path.open
+            def growing(path,*args,**kwargs):
+                if path == target and args == ('rb',):
+                    return GrowingStream(original+b'x'*(8*1024**2))
+                return real_open(path,*args,**kwargs)
+            with patch.object(Path,'open',growing), patch.object(np,'load') as numpy_load:
+                with self.assertRaisesRegex(probe.ProbeRejected,'file_size'):
+                    probe.load_research_features(target,bindings,expected_file_sha=receipt['file_sha256'])
+                numpy_load.assert_not_called()
+            self.assertEqual(sizes,[8*1024**2+1])
+
+
+
 if __name__ == '__main__':
     unittest.main()

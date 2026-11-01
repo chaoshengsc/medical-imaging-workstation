@@ -434,18 +434,23 @@ def validate_feature_arrays(arrays, metadata, expected_bindings):
 
 
 def load_research_features(path, expected_bindings, *, expected_file_sha):
+    import io
     import zipfile
 
     import numpy as np
-    require(Path(path).is_file() and Path(path).stat().st_size <= 8*1024**2, 'research_feature_file_size')
-    require(digest(path) == expected_file_sha, 'research_feature_file_sha_mismatch')
-    with zipfile.ZipFile(path) as z:
+    # One bounded immutable snapshot owns every subsequent identity/format check.
+    # Reopening the path after hashing would admit replacement-file races.
+    with Path(path).open('rb') as stream:
+        snapshot = stream.read(8*1024**2+1)
+    require(0 < len(snapshot) <= 8*1024**2, 'research_feature_file_size')
+    require(hashlib.sha256(snapshot).hexdigest() == expected_file_sha, 'research_feature_file_sha_mismatch')
+    with zipfile.ZipFile(io.BytesIO(snapshot)) as z:
         infos = z.infolist()
         expected = {'features.npy', 'coordinates.npy', 'lesion_indices.npy', 'control_indices.npy', 'metadata_json.npy'}
         require(len(infos) == 5 and {i.filename for i in infos} == expected
                 and all(0 < i.file_size <= 4*1024**2 and not i.flag_bits & 1 for i in infos)
                 and sum(i.file_size for i in infos) <= 8*1024**2, 'research_feature_archive_members')
-    with np.load(path, allow_pickle=False) as data:
+    with np.load(io.BytesIO(snapshot), allow_pickle=False) as data:
         meta = data['metadata_json']
         require(meta.dtype == np.uint8 and meta.ndim == 1 and len(meta) <= 65536, 'research_feature_metadata')
         metadata = json.loads(meta.tobytes().decode('utf8'))

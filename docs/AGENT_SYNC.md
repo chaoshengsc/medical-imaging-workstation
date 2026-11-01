@@ -108,6 +108,22 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：研究特征同一字节快照读取修复完成（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `fix: validate research features from one bounded byte snapshot` 同一提交；任务基线92c99f7、代码基线c801645。仅加载部分、定向测试及当前交接；用户AGENTS.md差异未改，提交后工作会话释放写入权，不推送，目标active。
+Scope completed: 消除外部文件SHA核查与ZIP/NumPy按路径重开之间的置换竞态；只读重验既有真实NPZ，不重新运行模型或输入预检。
+Files changed: experiments/neurovfm_lesion_feature_probe.py、tests/test_neurovfm_lesion_feature_probe.py、docs/AGENT_SYNC.md。
+
+- 加载器一次open(rb)、至多read(8MiB+1)，超界先拒绝；外部SHA256、ZIP成员/展开大小/加密检查及np.load(allow_pickle=False)均读取同一不可变bytes/BytesIO。不再stat→hash→路径重开；保留完整绑定、数组dtype/shape/有限/索引/摘要及sealed禁止训练门。快照后路径置换不会改变返回的原已核字节，亦不承诺磁盘路径随后仍指原文件。
+- 新实际入口反例：打开捕获前置换且自带数组SHA更新→外部SHA拒绝；捕获后立即替换为features+1且自带SHA更新→仅返回原快照数组、打开计数1，下一次加载以原期待SHA拒绝替换文件；读取时增长至超8MiB→只读取8MiB+1并在np.load前拒绝。合法往返及原20项负向门保持。
+- 独立新Python进程使用修复加载器、原report外部文件SHA/绑定重读既有244×768；所有四数组摘要/封存禁训练metadata一致。原run SHA fa8aa47fd4208bb33c8bf062fd92555fccaa5f0fa4f6a32148dc6e9d50a8723b、NPZ SHA 0b93ba13fc9c6e897219d85ef0f48c1b0527f52e2135ead300220cbb359c10c5及零前向预检SHA 7e3a4bdc3cb2edcf70bd64ff1a98093d6eb051898f5f1315556abbecfedb04dc均未变；旧6源码pin按历史c801645匹配，不改原report。新snapshot-reader-validation.json仅忽略目录补件；模型/预检新增次数0/0。
+
+Validation: PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe：22/22、exit0；定向Ruff、git diff --check通过，文档两门在提交前复核。独立真实产物安全重读通过，无GPU/训练/下载/远端动作。
+Known limits / failures: c801645曾存在可复现TOCTOU，保留独立审查失败历史；原真实NPZ无置换证据，本修复不追认旧读取实现无漏洞。仅修复读取身份，类型仍unknown、240不得train/val/tune；研究/模型限制保持。
+Decision requested: 无新用户决定；交独立复核。
+Next safe task: 复核快照置换/增长反例与既有真实NPZ重读，通过后立即给真正病灶类型模块/训练评估入口工程任务，训练数据不得默认使用45例旧ROI或240技术特征，不重复单例前向。
+
 ### 独立审查：c801645真实编码成立，特征读取身份竞态未通过（2026-11-01）
 
 - 已核事实：提交仅改三白名单文件；审查重跑20/20、Ruff及diff通过。原报告SHA`fa8aa47fd4208bb33c8bf062fd92555fccaa5f0fa4f6a32148dc6e9d50a8723b`、6份实现pin及特征文件SHA`0b93ba13fc9c6e897219d85ef0f48c1b0527f52e2135ead300220cbb359c10c5`匹配；独立新进程重读244×768特征与run的数组摘要相同，已审输入匹配、一次编码及清理有回执。研究身份/type unknown、usable_for_training=false及封存240禁止train/tune保持，不把技术特征当瘤种证据。原运行产物未发现置换，但下述加载器失败路径阻断P5-01C完整验收。
