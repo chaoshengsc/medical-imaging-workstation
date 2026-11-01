@@ -108,6 +108,30 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+
+### 当前执行反馈：P5-08三例VS作者元数据与原靶区别名来源适配提案（2026-11-01，待独立最终复核）
+
+Feedback for review
+Commit: 本节随 `feat: bind VS target aliases to author case and object evidence` 同一本地提交；任务基线dc859d1、原target/feature代码未改。仅两新增指定文件和当前交接，用户AGENTS现场SHA2189c859…a2d77d差异保留；用户本轮两次新文字指令已遵守，不写入/覆盖其文件。提交后释放写入权，不push，目标active。
+Scope completed: 固定作者源码/三份首6行元数据→不可变外部来源包→原registry可信witness与实际MR/RTSS header→新版本真实qualification→45项只三变的registry提案。无坐标payload、像素解码、新mask/预处理/模型或训练；提案不是执行许可。
+Files changed: experiments/p5_vs_target_alias_evidence.py（新增）、tests/test_p5_vs_target_alias_evidence.py（新增）、docs/AGENT_SYNC.md。来源/新registry仅忽略目录Annotation_Projects/p5-vs-target-alias-evidence-20261101/。
+
+- 固定原作者KCL-BMEIS/VS_Seg commit33410a2d44e3f57b4df1c3ed005e6d40c0824aa6，GitHub fetch_file对008/015/017仅start_line1/end_line6；每份仅PatientID/MR SeriesUID/RTSS SOPUID/原首结构名，tumour/AN/an原样不改名TV。API全文件Git blob SHA1分别bbfb41af…4cf9、dd219973…07f8、8e5f161e…d786；只核API报告和固定版本/path，不为重算全文hash偷取原轮廓。精确6行摘录SHA256分别5f2f77f8e619852bbef13d363005a89100b2867ec3a182d2c82a2e0894e73234、8b69f58ece08efb6643ad3628e4f129071c42fb4141417cb3d9eb9d4f5cf8cdb、1ee176b20c15b8266368674e3f68bddac0acc6d24f6fe03aaff6a2dc20476d5f；不能称整JSON SHA256已核。
+- 同commit的preprocessing/createBIDSdataset/data_conversion_BIDS.py静态全文可读、不执行；Git blob9b29bf99ced7bfc6a71834a18f6512e8b7910bce与全源码SHA256 bdb2d7d2ede58a9d143d0ac909821fe97c934c7ee7c52e0f469d791098da0284独立重算一致。原程序保留structure_contour_list顺序、只选segmentIndex0、nb_structures=1，且明确首结构为tumour；AST和固定完整源码摘要共同核角色，不按AN缩写常识猜测。来源包author-package.json SHA37b1ed78daf2ece2adcac3a5f86de2e0a490b70d1a84d47a4341421a1d9eebb1记录repo/ref/path/API blob/1:6/精确摘录/抓取日期与方法。来源UID/静态原文只留忽略包，不纳Git。
+- 新load_package从一次有界不可变byte snapshot核调用方外部期待SHA，精确核作者版本/源码/blob/摘录/path/六行第一对象结构和字段顺序；proof保留源snapshot，qualification重新核原snapshot/已解析内容，不能改SIM标志/解析后对象自授真实资格。PROTOCOL_FIXTURE只能走显式模拟，输出development_component_qualified=false，公共CLI没有模拟模型/影像执行flag。
+- 新qualification必须另有**原0821 registry的不可变bytes**，REAL重算固定SHA后完整比较原bindings与当前witness（含原split、archive/member/RTSS/身份/几何全部字段），缺原可信snapshot拒绝。再用P5-03外部输入/index、所选原RTSS与全部360张MR header核Patient/Study/Series/Frame/SOP/完整header witness及作者metadata精确MR Series/RTSS SOP、唯一ROI1与原大小写名/首结构角色。008为train，015/017原字符串validation原样保留，未改名val或借同shape另一序列升证。VS/BraTS封存及别名隔离保持，ReMIND-008不混为VS008。
+- 在制品审查实际复现015原validation被拒、改train/归档SHA后反而自洽通过的问题，已修复而非仅放宽split常量：上述原registry snapshot是必需信任依据，CLI和直接qualification都检查完整旧witness。精确坏例覆盖validation→train及archive/member/rtss/source摘要同时自洽改entry+witness仍拒绝；审查侧已用实际015头和真实来源包独立复放原validation正例、改train/归档和缺snapshot反例，无像素/模型。旧失败披露保留。
+- 实际新schema MUI_GRADED_TARGET_LABEL_WITH_AUTHOR_ALIASES_V2，basis AUTHOR_FIRST_STRUCTURE_TUMOUR_WITH_EXPLICIT_CASE_MR_RTSS_LINKS；真实CLI实际调用新qualification，三例状态DEVELOPER_COMPONENT_SOURCE_LINK_VERIFIED。45 case/split/label对原cohort逐项不变，条目差异恰008/015/017，其余原12 VS及30病例级条目42项逐项相同。新registry提案SHAcdda08f01b81f718ffb98f26572fd8309c67bdba64586f9ea5eab8bb3586cbdb，15临床组件/30CASE_LEVEL，proposal_only=true、仍待独立期待SHA复核，不覆盖0821旧registry。
+- 原qualify_label保持TV严格门，新alias条目在旧入口仍拒绝；新开发组件不是原mask/feature输入全部合格。病理/训练/realfit/产品/模型运行均false，postoperative CASE_LEVEL_UNKNOWN、typeunknown；原JSON非插值与RTSS插值参考版本明确不相等，无栅格化或新预检，不把作者首结构角色当病理/已识别类型。
+
+Validation：
+- `PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_vs_target_alias_evidence test_p5_expert_target_features test_p5_expert_target_input test_p5_native_feature_input_preflight test_p5_lesion_type_head test_neurovfm_lesion_feature_probe`：新10+旧73=83/83，exit0；审查侧也独立83/83。来源错误repo/commit/blob/摘录/path/行顺序/非首结构/093替代、case/series/RTSS/ROI/Frame/完整旧witness、改名TV/未知alias、病理/训练/类型资格升级、封存VS/BraTS、source snapshot读取间置换/错误SHA/缺外部原registry及默认CLI参数均拒绝；所有单位例明确协议fixture不升级真实资格。
+- 实际命令（根目录）：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/p5_vs_target_alias_evidence.py --propose-registry-only --inputs Annotation_Projects/p5-real-input-execution-package-20261101/inputs.json --inputs-sha256 142a661f54b66d78de476b6be71828e440100a7f9b664dfa8e7f3a2555227d79 --original-registry Annotation_Projects/p5-expert-target-vs004-20261101/label-registry.json --original-registry-sha256 0821417561cb13d4d1ed2e3842de50f7fa951552d7b191cd70392a62b1387457 --author-package Annotation_Projects/p5-vs-target-alias-evidence-20261101/author-package.json --author-package-sha256 37b1ed78daf2ece2adcac3a5f86de2e0a490b70d1a84d47a4341421a1d9eebb1 --output Annotation_Projects/p5-vs-target-alias-evidence-20261101/proposal/label-registry-v2.json`，exit0。报告SHA7eae5af60ec9c085a6ce484ed99ef846b7ce9a18c936105b095f408dd230f77a，实际3例/360头/资格3、改3/保持42；像素解码/raster/preprocess/encoder/fit0，未读原权重或取原JSON坐标。
+- 新源码SHA13c7a543fea680341be797f4d3c8c9e5c5abd5fbd2070c8b97495b281fe34885、测试SHA3df69964db546d1c710f90c3df7a62d4c860649cd7fb0ca8c6d44dc73f496648，定向Ruff通过；旧9产物+原registry及004 request共11项原字节不变，validation.json记录。无产品代码变化，不重跑完整GUI/真实encoder。git diff --check及文档门提交前核验。
+Known limits / failures: 三例只补开发临床label组件，不是新参考mask或冻结特征；15组件仅004有本轮新真实特征，尚未真实训练三类头。MEN的现存病灶/术后/多灶语义、ReMIND原NRRD访问和组件源配对、跨来源三类/独立阴性OOD/预测mask端到端仍未完成。CPU/GPU数值等价未知，类型保持unknown，总目标未完成。
+Decision requested: 本包无新下载/运行/训练授权；先审查新source包/registry提案及资格范围，不能用提案自动运行新病例。
+Next safe task: 只读最终提交/83反例/真实3身份来源与完整旧witness/原15划分和registry只三变，独立确认新作者证据与registry SHA；不重跑模型/预处理或抓取原轮廓。通过后优先把其它两类的真实标签/来源输入缺口推进成可实际验证的包，再确定新增参考准备/feature/fit所需具体权限；不以继续堆单类metadata或合成头替代三类目标。目标active，提交后交审并继续。
+
 ### 独立复核通过；下一项三例VS原作者靶区别名证据适配（2026-11-01）
 
 - Review passed（P5-07来源定位/补件包范围，非原NRRD配对通过）：`68ca96a`仅改当前交接。外部index SHA`75dc10ffa3df9b0c4e6fecde283297caf0f8b215f80745025229ad9de4082494`、v2申请SHA`9cc8685049c90771ff54e82d9aa7a32dd4d76cb0c2a8870046d9c3086b9d9835`、15例期待值SHA`fde247cee5bdf8490609efc90c2be9f63ccc52c4a7cf627798cb148f6a9cd5b1`相符；审查独立离线14项/23文件摘要通过，另直接重核15个原MR archive及全部2994 member SHA/真实头、患者/Study/Series/Frame/各帧几何/物理有序SOP与原split/label全匹配，未解像素。当前755和旧423/417不同、SPA壳不算payload、候选匿名GET落MFA/401且完整app入口未验证的局限均诚实，不能推出个人账号必需。NRRD取得申请NOT_READY、组件准入0；不继续认证、发验证码或发送草稿。原9产物/用户AGENTS差异不变，文档36/diff在本交接提交前核；本会话不push。
