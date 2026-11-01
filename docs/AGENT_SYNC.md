@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核通过与阶段2唯一下一任务（2026-11-01）
+
+- Review passed：独立核`b5e4b23`相对`a976077`仅改允许的生成器、测试与本交接，完整`infolist()`在任何成员读取前拒绝目录项；三种同形目录坏例与正常含PixelData但只读头的对照均通过。审查会话重新执行`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence`为10/10，Ruff及`git diff --check`通过；独立`build_report(Path('.'))`与原`report-final.json`逐项相等，原SHA`ee167658973c1a7b55cddf825b9c87ed0374497558947aa21a6adcdb52871874`不变。固定15例仍为ZIP30/30、MR头2994、bounded13/15、产品完整网格5/15、008/022拒绝、SEG UNVERIFIED15/15、全部不可运行。此前0b6a99b未通过的事实保留，修复在此范围关闭；这不是像素准备、模型/参考效果或临床验收。
+- 唯一下一任务：以`b5e4b23`为代码基线、以本交接提交为任务基线，只允许新增`experiments/remind_mr_input_preflight.py`、`tests/test_remind_mr_input_preflight.py`并更新本文件“当前交接”，做固定本地ReMIND MR的**零前向技术输入准备**。新批次仅含头级bounded通过且不属于旧封存三例的11例：ReMIND-013/015/018/020/025/028/034/037/045/050/059，顺序固定，不挑成功者替换。002与010保留原冻结结果且本批`NOT_RUN_FROZEN`，008与022本批`NOT_RUN_GEOMETRY_REJECTED`；旧002 PASS / 008 FAILED / 010 NOT_RUN的1/1/1不重跑不改写。先核固定manifest/cohort/ledger及15例头级报告SHA、病例/Study/Series/FoR/SOP、ZIP清单与既有几何门（FoR仅核非空且整列一致，manifest无独立FoR真值）；再仅对这11例的MR DICOM按固定顺序临时安全提取、运行现有`prepare_research_dicom_input`，记录每例实际准备/拒绝/未运行、源与准备数组摘要、native/model shape、轴置换/翻转、非对称合成标记往返、强度及资源摘要。SEG只保留`UNVERIFIED`，不传参考文件、不读SEG像素、不评分；`SeriesDescription`不能自动变成已确认增强T1，输出只能叫技术预检，不能标模型可运行/适用。
+- 运行边界与失败策略：每例隔离CPU单线程子进程，120秒/例、采样进程组RSS 16GiB停止线（非硬内存上限），监护失败/超时/越线或清理未确认即停止全批并保留剩余`NOT_RUN_AFTER_STOP`；来源/身份/几何pin失配也停止全批，不解码该例及后续像素。现有适配器明确拒绝的强度/像素输入记`FAILED_INPUT`并按预定顺序继续，不重试、不换病例；全部15例始终在分母中。只写小型JSON/log与SHA到新的Git忽略路径，不保存完整体数据/掩码，不覆盖旧报告或运行回执。实现前以合成合法及同形错患者/FoR、篡改ZIP、非恒等/非有限rescale、退化强度、监护失败/超时与清理失败证明正确停止；不得改`study_data`、`dicom_geometry`、研究适配器或准入门来使病例通过。
+- 验收命令（仓库根目录）：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_input_preflight`；`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_mr_input_preflight.py tests/test_remind_mr_input_preflight.py`；`git diff --check`；真实运行一次`PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/remind_mr_input_preflight.py --output Annotation_Projects/remind-mr-preflight-20261101.json`，须验证固定15例状态、11例尝试与失败/未运行分母、来源与资源回执，并复核原头级报告及旧三例回执SHA不变。脚本须拒绝覆盖已有输出。完成后同一本地提交交Feedback for review；不推送。
+- 停止条件：上述pin或病例身份失配、同形坏例被接受、008/022或冻结三例进入本批像素准备、资源监护/清理不能证明安全、任何模型forward/权重使用或需要下载/训练/GPU/更改现有门时立即停止受影响分支，保留原始失败与剩余分母并交回审查。若实际运行需超出既有本地病例读取授权，先停该动作并写明具体缺口。
+
 ### ZIP目录项修复反馈（2026-11-01，待独立复核）
 
 Feedback for review
