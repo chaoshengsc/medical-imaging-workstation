@@ -108,6 +108,25 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-10术前MEN具体来源与最小取件申请包（2026-11-01，待提交后独立终审）
+
+Feedback for review
+Commit: 本节与 `docs: preserve preoperative MEN source and bounded acquisition request` 同一本地提交；base9ab04c7，Git仅本文件当前交接，用户AGENTS差异SHA2189c859…a2d77d保留。来源/申请/离线核验脚本仅忽略目录 `Annotation_Projects/p5-preop-men-source-request-20261101/`，没有新增产品或模型代码。提交后释放写入供终审；目标active。
+Scope completed: 查实术前MEN区域语义、具体完整/修订对象、用户操作后实际权限及下一次最小目录元数据探测提案；不是已取得MRI/SEG/临床表，不是组件/训练准入通过。请求仍NOT_READY_FOR_PAYLOAD_DOWNLOAD；病例清单、t1c/seg配对、15例实际成员、Range能力和解包预算均null/未验证，不制造清单或暗换原45。
+
+- 已捕获原字节：作者论文PMC11096318的HTTP200/219975B、集合/主包/修订包/验证包/临床表5个官方entity、AR9606684及wiki633059、作者数值标签提问页面（壳）、作者changelog10314，原始文件与GET时点/URL/status/长度/SHA见public-sources和public-source-receipts.json/author-changelog-receipt.json。全部只读原文/元数据，不含影像、mask、临床表payload、权重、token或签名URL。sanitized权限观察有自身文件SHA，明确不是完整HTTP响应的SHA。
+- **已纠正具体对象角色**：原列 `syn51718026` v1/file125817507，931703897B/MD5 7ec72979ccaa467b1e0e1144b8e7d0ec，是作者2023-06-16对47例origin修订的单独包，不能冒充1000例完整训练集；保留该对象但不在最小新取件中重复请求。真正完整训练源 `syn51514055` 当前v3/file126637483，20178168566B/MD5 96de39aceab975e36b245034dc7f5b25，实际entity/合法可见filehandles均200，且MD5与[原作者2023-07-06更新说明](https://www.synapse.org/Synapse:syn51156910/discussion/threadId=10314)一致（另有约10–15例mask修正）。未下载或本地重算完整ZIP MD5；不能只取旧修订包便称最新v3。v3约20.178GB/18.793GiB，旧20G口径有歧义，不据此自动授权整包。
+- 验证对象 `syn51930467` v1/file126633597，2829554202B/MD5 01825309e24cff25d7a004f9252f0283；文件是否含真SEG未查，不能据validation命名当带标签独立test，当前不属最小取件必需。临床表 `syn58633127` v1/file139834465，128167B/MD5 6ce19f8f311aa54b846252881f3efffc，仅文件元数据，尚未读取任何病例grade/手术状态。完整训练+表压缩传输20178296733B，完整解压未知；记录可用磁盘约57.1GB不当全量解包可行证明。
+- 用户本轮主动截图显示已登录、本人接受条款；随后用其既有唯一profile令牌fresh GET，账号与截图匹配true、四对象canView/canDownload均true。access-after-user-action.json SHA63dddb5a4e68f9cfa3403d1417afc508caf63860e881e2bf30f0a3ba6d0bff0e；之前false是旧时点观察，不继续等待同意/要求重做。AR/wiki明确非商用、引用以及向组织者提供下载活动/用户名profile信息的条件，完整公开条款已封存；未代签/POST/登录或改配置。账号有权访问与本包实际payload下载授权仍分开，未发生数据下载。
+- 语义：术前/治疗前；影像或病理诊断，不一律病理确认。TC=1（非增强肿瘤）+3（增强肿瘤）；2为SNFH周围FLAIR异常，不能用全部>0作核心或复制胶质瘤NCR解释。数值标签作者回复来自[Dominic LaBella原答复](https://www.synapse.org/Synapse:syn51156910/discussion/threadId=11038)，精确22词摘录及出处存author-label-excerpt.json SHA668456a68261d5cce9c05d68aaac92dc0605b59edf2ebeadfa7b45c8d08d09e8；HTTP标签页只有提问/壳，绝不冒称作者纠正全文。官方replies缺默认参数曾400，按官方显式分页/排序/过滤后200得2bundle；其messageUrl可取但文本GET403，原因未知，未重试/保存签名URL，不能据此宣称影像下载客户端失效。完整回复raw/SHA及精确作者reply-ID映射保持未知。论文完整原文可核SRI24配准/1mm/去颅骨空间，非native DICOM且颅外部分不全；患者五位ID与末尾检查号分开，同患者不跨split，不取最大连通域冒充唯一病灶。当前只定义待取得后验证的临床研究组件，实际组件资格false。
+- 最小下一动作已具体化为**仅完整v3主包目录/传输元数据探测提案**：固定syn51514055/v3/file126637483，最多6次元数据请求、应用层捕获≤4194304B，尚未执行或证明Range/ZIP布局；不取影像entry、不整包回退、不向对象存储转发Synapse凭据，Range返回200/身份size改变/超预算/未知布局即停。目的先取得成员名/size与是否能小子集取t1c+seg的依据，再提出精确实际payload方案；不是本包自授执行许可。未将本次用户接受条款扩成新下载/encoder/fit权限。
+- 在制品精确反例发现v1实际validate_request会放过探测对象/版本、验证handle、临床bytes、实际组件/旧MEN门和主metadata实体等7处错误声明；root已独立内存复现，review-counterexamples-v1.json留失败史，旧index6c468fe6…84a5/verify_package.py保持原字节。新增verify_package_v2.py逐项对齐四对象的实际entity/version/handle/bytes/MD5/filename、当前权限及原始来源，强制组件/旧MEN门不升级、next探测固定主包及全部停止/预算/不转发条件。没有改真实来源来配测试。
+
+Validation: 当前外部index-v2 SHA **bf86aeeafc0c5d09dcb3a5bd4bba69c8cb844938885704be820d26e81da23008**，覆盖21个实际来源/记录/脚本文件；request SHA89a92ea501d000532902653e11da41a4b02d05e677bc4e47f8bf837ca6f5baed，verifier-v2 SHA3a73c81c2ea79e08f6cbf12f8bc8aaee3cf265f30a3d94f54ea05f41be4c7a0d。实际运行 `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python Annotation_Projects/p5-preop-men-source-request-20261101/verify_package_v2.py --index-sha256 bf86aeeafc0c5d09dcb3a5bd4bba69c8cb844938885704be820d26e81da23008` exit0，22个直接语义反例均拒绝；另wrong外部index及临时副本篡改真实request文件的CLI均exit1，共24负例通过。包括错对象版本/patch冒充full/TC含2/native或病理过度声明/权限当授权/无成员强称READY/静换45/冒充完整作者raw/跨患者split/探测错对象和预算等；不是只靠重新索引后自洽。validation-v2.json SHA bd734242cc1324129d3cc3f934ab7fd53ef6537bc2513c6e3cc245efed4aca44保存结果。独立预审也已运行v2及原7坏例均按根因拒绝；提交后终审尚待回执。原11产物、cohort616f…c218及用户AGENTS字节不变。文档门/差异提交前核；不重跑96/GUI/encoder。
+Known limits: 取得了公开原文及文件元数据，没有取得新真实MRI/SEG/临床表、组成15患者子集、执行目录探测或生成MEN输入/特征。论文/来源定义正确不等于实际组件/模型准入；source-class混杂、三类分类器/阴性OOD/独立验证仍缺，typeunknown，模型/训练0。
+Decision requested: 目前不再请求用户接受同一条款；下一项只先把上述固定元数据探测制成可审阅的受测入口/具体申请，运行需对应授权。真实payload方案要等成员/size/配对和预算实证后再定，不申请盲下20.18GB整包。
+Next safe task: 终审此文档提交和index-v2/四对象/语义/访问变化/旧产物不变；通过后把固定v3元数据探测做成默认不执行、严格预算和停止条件的具体工具/申请，保留零影像/模型边界，不重复鉴权/论坛文本403或ReMIND MFA分支，不继续VS重跑。
+
 ### 独立复核通过；下一项术前MEN组件来源与有界取件申请（2026-11-01）
 
 - Review passed（P5-09输入工程范围）：`3f8e7824a822bb0fca114587063a876e6ff7a5f4`仅新增指定模块473行、测试298行及当前交接；现场源码SHA`9c266011f75a25edf884f3240634dcbcd1c78c171db936c16a3968cf3f9dfd49`、测试SHA`bdf52c37314c3d101e68f34313a14b2c46b4c14612d52f36f2535bdee67d7bee`及实际报告SHA`59e40a73c8fd9b335b899e1bb0b2ab7c77c74a56fada07b5fb2936fd8fec4935`匹配。审查已独立执行96/96及定向Ruff通过，直接复核已修的004参考冒充005、源身份字段删改后自洽digest反例；没有删检查或放宽旧几何/轮廓门。root另有新进程安全重开7份参考及原11产物不变回执；本审查无模型重跑或push，用户AGENTS差异保持。文档36项及diff在本交接提交前核。
