@@ -1,6 +1,7 @@
 """Sparse protocol ZIP fixtures. No original archive, network, token or model."""
 import contextlib
 import copy
+import http.client
 import io
 import json
 import signal
@@ -19,6 +20,13 @@ TOKEN = 'PROTOCOL_BEARER_SECRET'
 URL = 'https://s3.amazonaws.com/protocol/archive?X-Amz-Signature=PROTOCOL_SIGNATURE_SECRET'
 SOURCE = {'index_sha256': probe.SOURCE_INDEX, 'request_sha256': probe.SOURCE_REQUEST}
 AUTH = 'PROTOCOL_APPROVAL_NOT_REAL_123456'
+
+
+def api_document():
+    return {'requestedFiles': [{'fileHandleId': probe.TARGET['file_handle'],
+        'fileHandle': {'id': probe.TARGET['file_handle'], 'contentSize': probe.TARGET['bytes'],
+            'contentMd5': probe.TARGET['md5'], 'fileName': probe.TARGET['filename']},
+        'preSignedURL': URL}]}
 
 
 def entry(name, local=0, *, flags=0x800, mode=stat.S_IFREG, extra=b''):
@@ -63,8 +71,9 @@ class Response:
 
 class Transport:
     """The object signature permits GET only: any HEAD is refused, not faked."""
-    def __init__(self, records, mode=None):
+    def __init__(self, records, mode=None, *, api_status=201):
         self.records, self.mode = records, mode
+        self.api_status = api_status
         self.calls = []; self.responses = []; self.gets = 0
 
     def __call__(self, method, url, headers, body, timeout):
@@ -75,13 +84,11 @@ class Transport:
             request = json.loads(body)
             assert request['requestedFiles'] == [{'fileHandleId': probe.TARGET['file_handle'],
                 'associateObjectId': probe.TARGET['entity'], 'associateObjectType': 'FileEntity'}]
-            file = {'id': probe.TARGET['file_handle'], 'contentSize': probe.TARGET['bytes'],
-                    'contentMd5': probe.TARGET['md5'], 'fileName': probe.TARGET['filename']}
+            document = api_document(); result = document['requestedFiles'][0]; file = result['fileHandle']
             if self.mode == 'wrong_handle': file['id'] = '125817507'
             address = 'https://attacker.invalid/archive?secret=PROTOCOL_SIGNATURE_SECRET' if self.mode == 'wrong_host' else URL
-            raw = json.dumps({'requestedFiles': [{'fileHandleId': probe.TARGET['file_handle'],
-                'fileHandle': file, 'preSignedURL': address}]}).encode()
-            response = Response(200, {'Content-Type': 'application/json'}, raw, chunk=3,
+            result['preSignedURL'] = address; raw = json.dumps(document).encode()
+            response = Response(self.api_status, {'Content-Type': 'application/json'}, raw, chunk=3,
                                 cancel=self.mode == 'cancel')
             if self.mode == 'api_huge': response.headers['Content-Length'] = str(20*1024**3)
         else:
@@ -115,11 +122,31 @@ class DirectoryTests(unittest.TestCase):
             pin = probe.prepare_request(out, run)
         return out/'request.json', pin, run
 
+    def test_official_created_response_through_native_transport_and_http_parser(self):
+        """Parse a real HTTP/1.1 response; the opener is mocked, never connected."""
+        raw = json.dumps(api_document()).encode()
+        for status in (200, 201):
+            wire = (f'HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\n'
+                    f'Content-Length: {len(raw)}\r\n\r\n').encode()+raw
+            response = http.client.HTTPResponse(Mock(makefile=Mock(return_value=io.BytesIO(wire))))
+            response.begin()
+            native = probe.NativeTransport(); native.opener = Mock()
+            native.opener.open.return_value = response
+            with self.subTest(status=status):
+                client = probe.Budget(native)
+                self.assertEqual(probe.locate(client, TOKEN), URL)
+                self.assertEqual(client.requests, 1); self.assertEqual(client.response_bytes, len(raw))
+                self.assertEqual(client.events[0]['http_status'], status)
+                self.assertTrue(response.closed); native.opener.open.assert_called_once()
+                request = native.opener.open.call_args.args[0]
+                self.assertEqual(request.get_method(), 'POST'); self.assertEqual(request.full_url, probe.API)
+                self.assertEqual(json.loads(request.data)['requestedFiles'][0]['fileHandleId'], probe.TARGET['file_handle'])
+
     def test_source_scale_zip64_and_ordinary_zip_transport_roundtrip(self):
-        for zip64 in (False, True):
+        for zip64, api_status in ((False, 200), (False, 201), (True, 200), (True, 201)):
             total, records, cd = sparse(zip64)
-            with self.subTest(zip64=zip64), tempfile.TemporaryDirectory() as tmp, patch.dict(probe.TARGET, bytes=total):
-                root = Path(tmp); request, pin, run = self.request(root); transport = Transport(records)
+            with self.subTest(zip64=zip64, api_status=api_status), tempfile.TemporaryDirectory() as tmp, patch.dict(probe.TARGET, bytes=total):
+                root = Path(tmp); request, pin, run = self.request(root); transport = Transport(records, api_status=api_status)
                 with patch.object(probe, 'source_contract', return_value=SOURCE):
                     code = probe.execute(request, pin, run, AUTH, transport=transport, token_reader=lambda: TOKEN)
                 self.assertEqual(code, 0)
@@ -129,6 +156,7 @@ class DirectoryTests(unittest.TestCase):
                 self.assertEqual(len(report['members']), 2)
                 self.assertEqual((run/'central-directory.bin').read_bytes(), cd)
                 self.assertEqual(report['resources']['requests_attempted'], 5 if zip64 else 3)
+                self.assertEqual(report['resources']['events'][0]['http_status'], api_status)
                 self.assertLessEqual(report['resources']['body_bytes_charged'], probe.LIMITS['body_bytes'])
                 self.assertTrue(all(r.closed for r in transport.responses))
                 self.assertTrue(all(c[0] != 'HEAD' for c in transport.calls))
@@ -136,6 +164,66 @@ class DirectoryTests(unittest.TestCase):
                 self.assertNotIn('PROTOCOL_SIGNATURE_SECRET', text); self.assertNotIn(TOKEN, text)
                 with patch.object(probe, 'source_contract', return_value=SOURCE), self.assertRaises(probe.ProbeRejected):
                     probe.execute(request, pin, run, AUTH, transport=transport, token_reader=self.fail)
+
+    def test_api_other_statuses_reject_before_body_and_without_object_request(self):
+        for status in (202, 204, 206, 299, 301, 307, 401, 403, 429, 500, 503):
+            response = Response(status, {'Content-Type': 'application/json', 'Location': URL},
+                                b'PROTOCOL_SIGNATURE_SECRET')
+            native = probe.NativeTransport(); native.opener = Mock()
+            native.opener.open.return_value = response
+            with self.subTest(status=status):
+                client = probe.Budget(native)
+                with self.assertRaisesRegex(probe.ProbeRejected, 'API_HTTP_STATUS'): probe.locate(client, TOKEN)
+                native.opener.open.assert_called_once(); self.assertEqual(response.reads, [])
+                self.assertEqual(client.requests, 1); self.assertEqual(client.response_bytes, 0)
+                self.assertTrue(response.closed)
+
+    def test_created_response_still_rejects_bad_identity_json_access_and_headers(self):
+        cases = []
+        for field, bad in (('id', '125817507'), ('contentSize', probe.TARGET['bytes']+1),
+                           ('contentSize', float(probe.TARGET['bytes'])), ('contentSize', True),
+                           ('contentMd5', '0'*32), ('fileName', 'FIX.zip')):
+            document = api_document(); document['requestedFiles'][0]['fileHandle'][field] = bad
+            cases.append((field+str(type(bad)), document, {}, None, 'api_fixed_file_identity', False))
+        for field, bad, reason in (('fileHandleId', '125817507', 'api_fixed_file_identity'),
+                ('failureCode', 'UNAUTHORIZED', 'API_FILE_ACCESS_REJECTED'),
+                ('preSignedURL', 'https://attacker.invalid/archive', 'unsupported_object_host'),
+                ('preSignedURL', URL.replace('https:', 'http:'), 'unsupported_object_host')):
+            document = api_document(); document['requestedFiles'][0][field] = bad
+            cases.append((field+bad, document, {}, None, reason, False))
+        cases.extend([
+            ('empty_results', {'requestedFiles': []}, {}, None, 'one_fixed_file_result', False),
+            ('multiple_results', {'requestedFiles': api_document()['requestedFiles']*2}, {}, None,
+             'one_fixed_file_result', False),
+            ('missing_schema', {}, {}, None, 'METADATA_PROBE_EXCEPTION', False),
+            ('bad_json', None, {}, b'{', 'METADATA_PROBE_EXCEPTION', False),
+            ('wrong_type', None, {'Content-Type': 'text/plain'}, b'not JSON', 'api_content_type', True),
+            ('encoding', None, {'Content-Encoding': 'gzip'}, b'not JSON', 'http_content_encoding', True),
+            ('huge_declared', None, {'Content-Length': '65537'}, b'x', 'api_declared_body_limit', True),
+            ('huge_stream', None, {}, b'x'*65537, 'HTTP_RESPONSE_TOO_LONG', False),
+            ('stream_length', None, {'Content-Length': '2'}, b'{', 'api_stream_length', False),
+        ])
+        for name, document, headers, raw, reason, before_read in cases:
+            if raw is None: raw = json.dumps(document).encode()
+            response = Response(201, {'Content-Type': 'application/json', **headers}, raw, chunk=3)
+            native = probe.NativeTransport(); native.opener = Mock()
+            native.opener.open.return_value = response
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                request, pin, run = self.request(Path(tmp))
+                with patch.object(probe, 'source_contract', return_value=SOURCE):
+                    self.assertEqual(probe.execute(request, pin, run, AUTH, transport=native, token_reader=lambda: TOKEN), 1)
+                report_text = (run/'report.json').read_text(); report = json.loads(report_text)
+                self.assertEqual(report['stop_code'], reason); self.assertEqual(report['failure_stage'], 'FIXED_FILE_METADATA')
+                self.assertEqual(report['origin'], 'PROTOCOL_FIXTURE')
+                self.assertEqual(report['resources']['requests_attempted'], 1)
+                self.assertEqual(report['resources']['events'][0]['http_status'], 201)
+                self.assertEqual(report['resources']['response_body_bytes_read'], 0 if before_read else len(raw))
+                self.assertFalse(report['metadata_directory_complete']); self.assertNotIn('members', report)
+                self.assertFalse((run/'central-directory.bin').exists()); self.assertTrue(response.closed)
+                self.assertEqual(report['encoder_forwards'], 0); self.assertEqual(report['fit_runs'], 0)
+                native.opener.open.assert_called_once()
+                self.assertNotIn(TOKEN, report_text); self.assertNotIn('PROTOCOL_SIGNATURE_SECRET', report_text)
+                if before_read: self.assertEqual(response.reads, [])
 
     def test_status_identity_and_stream_negatives_use_actual_reader_and_close(self):
         _, records, _ = sparse()

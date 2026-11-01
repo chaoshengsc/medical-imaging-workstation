@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### P5-13执行反馈：官方201接入已最小修复，待提交后独立复核（2026-11-01）
+
+- root依据670e00d接回共享树唯一写入权；审查会话只读。限下方两源文件及当前交接，先复现201协议失败，再作精确兼容、反例及新不可执行申请；不重启P512、不读取凭据或发Synapse/对象请求。原产物和用户AGENTS保持。
+- 产品外的目录工具仅将API状态门改为200/201；其他JSON/流长度/64KiB/身份/URL/Range206/预算门均未变。官方固定commit源码由GitHub连接器重新直接读取，截取260–270行至`Annotation_Projects/p5-men-api-201-fix-request-20261101/official-controller-excerpt.txt`，SHA`8a134e566ab6bc26c671083a18dfa1c50829fa66b82a8c93bb29d362e5b9fc52`；official-contract.json标明只是decoded UTF8片段，不冒充原HTTP正文/整个源码摘要。未运行第三方源码。
+- 修前实际NativeTransport→Python HTTPResponse解析器→locate的201用例以API_HTTP_STATUS失败，保留before-fix-201.log；修后相同用例通过，200兼容仍通过。普通ZIP及源大小稀疏ZIP64各200/201四组完整执行/保存/重开通过；所有fixture均模拟，不是20GB目录已取得。新反例覆盖API202/204/206/299/跳转/401/403/429/5xx（0正文读取）、201内层拒绝/错id/handle/size含float及bool/MD5/filename、空多结果、错/坏JSON、超声明/实际64KiB、错长度/编码/URL，均无对象请求且无目录发布。原17方法全部保留，包括API201后对象200巨body仍0read、超时/计数/发布UNKNOWN等。
+- 验证：目录专属套件20/20（最终0.249s）、两文件Ruff、diff check通过；无无关GUI/旧模型重跑。源码SHA`e8fb856d5198bb107ff02d8c57f22eb52a502b656c2fd6f082af3f73325c9175`、测试SHA`f2384b15920591d1e17b2eb3764b4852d3ed6783f238f1dd0580b20fa04dacf6`。最初离线草稿request-v3生成后因测试B023闭包静态检查修复导致pin过期，原件保留且实际凭据前拒绝，request-v3-superseded.json记录；不是尝试或许可。最终有效新申请为本目录`request-v4/request.json`，SHA **`9a1504f6441928d2f3d65288705d9d5282a3cde21e4e4a4fee756c572f2586f6`**，argv SHA`3f54f02bdc6f05228efb71eb6aecaaf6a1ae1c0c7a84b3dcaa3e14d4ee2f3ea5`，来源/固定目标/限制相同，唯一新run-once不存在，PENDING引用仍拒绝。
+- 新进程request-v4/validation.json实际仅本地load_request核21来源/新实现/argv；旧P511-v2及本轮草稿v3均以source_or_implementation_changed在凭据/transport创建前拒绝。旧11、原cohort、用户AGENTS、P512原请求及失败report/attempt/receipt四SHA全保持；新Synapse/对象网络、凭据读取、影像/encoder/fit均0，类型unknown。独立复核未完成，后续实际目录尝试仍需在最终申请审查后核对应许可，不把此次修复或既耗一次批准当重试授权。root提交后释放写入给审查，目标active。
+
 ### P5-12真实目录验收未通过；下一项只修官方201接入合同（2026-11-01）
 
 - 审查结论：`58ad2e033d55c51c756fa564a134be0a4cd8dab5`仅更新当前交接。真实目录取得**未通过**；一次执行、失败分母和停止边界的记录可信。审查已直接核本轮主会话人类“批准”及其4MiB/6请求/120秒/一次范围，不再等待已获同意；该次机会已经执行且停止，不等于可重试。源码0424ed25…ff58/测试cfda8f64…45cb/旧request414dc293…59aa5与原失败产物保持，未读ZIP或将模拟结果冒充真实目录。

@@ -217,7 +217,10 @@ def locate(client, token):
     response = client.call('POST', API, {'Authorization': 'Bearer '+token,
         'Content-Type': 'application/json', 'Accept-Encoding': 'identity'}, body)
     try:
-        need(response.status == 200, 'API_HTTP_STATUS'); identity_encoding(response)
+        # Synapse UploadController.getFileHandleAndUrlBatch declares CREATED
+        # (201). Keep 200 compatibility; other 2xx and object Range rules do
+        # not inherit this exception. The full file identity is still checked.
+        need(response.status in (200, 201), 'API_HTTP_STATUS'); identity_encoding(response)
         need((header(response, 'Content-Type') or '').split(';')[0].strip().lower() == 'application/json', 'api_content_type')
         declared = header(response, 'Content-Length')
         need(declared is None or (re.fullmatch(r'\d{1,10}', declared) is not None and int(declared) <= 65536),
