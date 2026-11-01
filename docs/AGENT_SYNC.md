@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### G1阶段独立审查通过；G2先完成真实开发接入与拟合合同工程准备（2026-11-02）
+
+- 已审`36fc321`相对6058789的全部差异，仅当前交接；package-index SHA`9e09c2c19176538dcde517b06fbf20606e47c301a808f8b86dc4d52759d8c95b`、11件包内容及18项源文件实际字节核合。审查在独立新进程临时目录执行已读build_g1.py，5份核心JSON与final逐项相同；再执行原verify_g1的只读核验段（不重写已封存verification.json），9个真实004反例、5个语义坏包均按预期拒绝，旧11/用户AGENTS及P512/P514七份原失败/批准摘要不变，P516未启动。草稿/首次helper失败不与final混用。本审查无网络、MR像素、encoder或fit；G1验收的是可行性裁决，不是模型或产品通过。
+- 关键结论已直接复核：两套45患者集合分离，P4最新阳性账本45完成，P5分类开发30train+15validation/独立test0且三来源与三类完全绑定；45原ROI不是45份真实token。VS实际1缓存+7新输入通过+7失败，共8输入、仅004真实专家特征；ReMIND技术11通过仍不提供15例当前病灶配对证明。既有真实reader→packet→pool可用，无需再造读取桥；原生NIfTI研究链存在但固定MEN-RT，新术前MEN/SRI24仍缺版本化来源/网格/语义合同。5%阴性FPR、零FP时所需59个独立患者的单侧95%样本数已按二项式直接核算，只是设计示例，阈值/负例队列/桌面预算均未获验收。真实三类fit、阴性/OOD、预测mask联合链及产品门继续NO-GO。
+- **唯一直接认领任务G2工程准备包：把原004真实开发候选接入版本化清单，补拟合产物合同与默认不执行的fit申请准备。** base=`36fc321`及本审查提交；仅允许`experiments/p5_lesion_type_head.py`、`tests/test_p5_lesion_type_head.py`和当前交接，新产物独占`Annotation_Projects/brain-mri-development-ingestion-20261102/`。复用已审load_features/bound_packet/pool，禁止另造reader/encoder或改产品。真实004作为唯一既有真实正例：清单须绑定外部特征/receipt及来源、病例、病灶、参考版本和完整identity，记录clinical-linked tier与expert-reference mask条件；继承原usable_for_training/real_fit_allowed/病理/产品false及typeunknown，候选收录不是训练资格。协议夹具与真实来源保持可判别；全部封存45及既定隔离病例不得通过改名、来源别名或新清单进入训练。
+- 同一包补齐明确版本的拟合模型envelope/安全保存重开及验证：严格类顺序/共同表征、有限dtype/shape/数值/数组摘要，绑定训练数据清单、患者划分、预处理/标准化合同和外部训练回执。结构可读、训练证据核合、研究可运行、产品准入是不同状态；缺真实训练回执不能自称trained/verified，模拟权重/回执不得伪装真实已拟合。保留旧protocol API及反例语义，实际不构造模型、不创建伪真实权重、不运行优化器/fit/forward。fit申请builder须从清单导出病例/标签及参考层级/分划/资源/停止条件，拒绝跨split患者、封存病例、错绑定/损坏pin、源类混杂却宣称泛化、缺三类或独立验证、临床tier擅称病理/训练许可等；授权字段/本地JSON不能自授权限。当前真实仅004且G1缺件未消除，实际申请必须NOT_READY且不可执行，不发空泛运行批准问题。
+- 本阶段一次交付代码、目标形状正反例、真实004候选清单及新进程重开、协议模型schema保存重读和对应拒绝、实际NOT_READY申请及明确下一最小缺件/安全任务。验收命令为`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_lesion_type_head`及受影响的既有专家特征/输入测试、两文件Ruff、文档门/`git diff --check`；保存失败、坏包、来源伪装和错误放行必须实际测试。只读既有小型特征/元数据，无新凭据/网络/下载/真实前向/训练/GPU或推送；不重复旧阳性模型或无改动GUI。G1包/所有旧产物原字节保留，旧source-index中的源码SHA是历史基线，G2合法代码修改另钉新版本，不改旧index/receipt来凑当前代码。若需降低旧医学资格、改产品、实际模型执行或扩大文件范围，停相应动作并反馈，继续其余已授权工程。整体提交后释放独立阶段审查，G2真实能力验证与总目标仍未完成。
+
 ### G1执行反馈：离线可行性已裁决，待阶段独立审查（2026-11-01）
 
 - root依据6058789完成同一G1包；Git仅当前交接，未改产品/研究入口或测试代码。完整本地包`Annotation_Projects/brain-mri-validation-feasibility-20261101/package-index.json` SHA **`9e09c2c19176538dcde517b06fbf20606e47c301a808f8b86dc4d52759d8c95b`**，钉11个文件，权威产物在final/，其source-index另钉18个既有来源/代码/真实小文件。初次helper负例异常类期望及源文件路径问题已修，未改产品；不完整草稿保留在根目录，build-notes.json标明，不与final混用。
