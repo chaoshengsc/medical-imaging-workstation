@@ -108,6 +108,29 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+
+### 当前执行反馈：P5-06A固定VS004真实冻结特征执行器与精确运行申请（2026-11-01，待独立最终复核）
+
+Feedback for review
+Commit: 本节随 `feat: prepare fixed expert-target feature execution request` 同一本地提交；任务基线5fdd2de、代码基线346b8e3。仅新增指定实验/测试与当前交接，用户AGENTS.md差异SHA2189c859e12e03a1513f05a77fee944508c281bfe14ba0f18b84bd5453a2d77d保持；提交后释放共享写入权。本包未push，目标active。
+Scope completed: 已审原件/参考/分级临床证据→可实际执行的固定004冻结encoder路径→安全特征IO/768维packet→精确一次CPU运行申请。实际只执行build-request，未构造真实encoder/head、未读真实权重、未解原MR像素、未重跑预处理/栅格、未forward或fit。
+Files changed: experiments/p5_expert_target_features.py（新增）、tests/test_p5_expert_target_features.py（新增）、docs/AGENT_SYNC.md。
+
+- 外部期待preflight5ed385d5…e2624d、registry08214175…87457、reference5b029f0e…9df7及P5-03 input142a661f…79保持。请求构建用有界不可变快照，核原参考mask数组/身份/参考版本/临床tier/原train划分、来源witness、全部输入门/单次资源与清理、旧7实现pin及source/config metadata。小config与15官方源码可读，权重仅声明已有期待SHA而不读取。没有把usable_for_model_execution=false改为true或自动批准运行；原003/240封存及旧loader/head/产品文件均未改。
+- 后续可执行分支完整实现：监护许可先于原MR读取；只消费已保存参考，不生成第二份mask；原MR archive/member快照→Patient/Study/Series/Frame/SOP全网格/恒等rescale与实际reference绑定→纯观察钩子复用旧prepare_tokens、完整支撑v2。任何encoder构造/权重读取前核实际254×1024、C7/7对照、整份prepared报告及坐标/patch字节摘要一致，实际source→processed矩阵有限一致；默认250恢复254后同步img/coords、series/study cu_seqlens=[0,254]和series_max_len=254，mode/path/size保持官方语义。source/输入/probe旧代码不改。
+- 固定encoder SHA744cf058…8fc7、官方commit9240021d…d42f、normalization c7a4ef6a…aef9与position wheel钉住；实际分支权重先核SHA，再同一FD复核与weights_only加载，防路径替换。仅一次encoder intent/attempt/forward；无74类head/旧203/240/KCL前向。CPU4/interop1/reader≤4、900秒/12GiB采样组RSS非硬隔离、无重试/GPU/训练。CPU替代算子对官方GPU数值等价仍UNPROVEN；未来特征不是分类预测。
+- 新特征schema为254×768有限float32+真实坐标、参考/对照int64索引、非pickle metadata。外部文件/执行receipt摘要与一次有界快照贯穿ZIP精确成员、NPY头/shape/dtype/展开大小、数组摘要与索引身份；真实source/processed几何、原source/reference file+mask版本/registry/tier/preflight/model/归一化/实现与资源回执完整绑定。正式receipt与NPZ须在进程组及临时文件清理均成功、pending文件写后安全重开逐位/metadata一致后才发行，独占hard link不替换旧文件；失败保留证据，不发行可加载完成特征。现有768维pooling通过显式packet复用，不更改旧sealed240/PROTOCOL_ONLY或训练门。
+- 源临床schwannoma/EXPERT_CLINICAL_LINKED_TARGET与模型预测分字段，pathology=false、typeunknown、head未训练、real_fit_allowed/usable_for_training/lesion_type_admission=false；非C对照不是已确认健康阴性。PROTOCOL_SIMULATION模拟产物由默认REAL loader拒绝，不能改名当真实病例结果；单类单病例即便未来编码完成也不是三类fit-ready。
+- 在制品独立预审复现并修复：①supervisor无最终回执但已有intent时被假记0次/丢阶段；现有原子有界阶段标记及case/request绑定intent，保留来源PASS、准备中断/未达encoder，完成未知不猜成功。②清理OSError后已有可加载完成产物；现先清理再验证/发行。③干净PYTHONPATH无法启动；新入口仅引入已知项目目录，真实subprocess --help/缺参数路径可用且0模型。④KeyboardInterrupt/监督器异常在try外逃逸；现报告STOP_CANCELLED/STOP_SUPERVISOR_EXCEPTION，无回执无法确认的启动/完成/清理写null或UNKNOWN，保留现场/失败分母，不重试。原预审失败没有隐藏，也未放宽输入/类型门。
+
+Validation（根目录）：
+- `PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_expert_target_features test_p5_expert_target_input test_p5_native_feature_input_preflight test_p5_lesion_type_head test_neurovfm_lesion_feature_probe`：新16+旧57，共73/73、exit0。正路径以明确模拟torch/normalizer/CPU类、假本地权重字节走实际observe_preparation/encode_real函数，归一化/encoder收到正确254和packed边界、构造/load/intent/forward各1；同时完整模拟持久化/重开/packet，不是实际torch模型运行。反例含输入值/坐标/250旧边界/几何/来源/标签/坏模型SHA、NPY/ZIP超限头/置换/数组/索引/qualification、source或encoder/save/reopen失败、timeout仅intent/阶段、清理失败、取消/监督器异常及默认/干净环境CLI拒绝。所有模拟回执明确SIM，真实模型计数0。
+- 新模块/测试Ruff及git diff --check通过；文档两门提交前执行。最终源码SHA41882a43d3d31b93f336f3d676fdf4ea267744b8aa548a3522af5305f14bde99、测试SHA34e3f76ffebdd3f431ddff5ecb0237a5c0bba4694b58bb3228d8cf1cdd460b37。没有不相关GUI/产品代码改动，本包未重跑完整GUI。
+- 实际命令为`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/boa/bin/python experiments/p5_expert_target_features.py --build-execution-request --case VS-SEG-004 --preflight Annotation_Projects/p5-expert-target-vs004-20261101/report.json --preflight-sha256 5ed385d53ff1f1d4bd1db23c09c4d9e0fe2f38fbb6a992707ecf5a1abfe2624d --registry Annotation_Projects/p5-expert-target-vs004-20261101/label-registry.json --registry-sha256 0821417561cb13d4d1ed2e3842de50f7fa951552d7b191cd70392a62b1387457 --reference Annotation_Projects/p5-expert-target-vs004-20261101/source-grid-reference.npz --reference-sha256 5b029f0e35784e405086b26a28dd90b505def36ec50da2756192d478058d9df7 --inputs Annotation_Projects/p5-real-input-execution-package-20261101/inputs.json --inputs-sha256 142a661f54b66d78de476b6be71828e440100a7f9b664dfa8e7f3a2555227d79 --output Annotation_Projects/p5-vs004-feature-execution-request-20261101/request.json --run-output Annotation_Projects/p5-vs004-expert-features-20261101/report.json`，exit0。request SHA907e55a77a6a753c35ddd8b150dd15e95aa0d85c7bcae9db3a6bd4e51dda1c37，READY_FOR_AUTHORIZATION_REQUEST/authorized=false；同目录validation.json列精确future argv/cwd/env，evidence-check.json核13实现pin及旧004/reference/0002/240NPZ+run/cohort6项不变。输出运行目录尚不存在；build申请不消耗encoder授权，实际forward/fit/像素/新预处理均0。
+Known limits / failures: 当前真实004研究feature尚未生成，分类器仍未真实训练/校准；本包仅实测申请与模拟执行协议。MEN现存病灶/多灶、ReMIND组件原件配对、三个VS alias、跨来源三类数据、阴性/OOD和独立端到端类型验证仍缺，source-class混杂未消除。输入PASS或未来冻结特征不代表有效分类；总目标未完成。
+Decision requested: 本包无新权限动作；最终复核后按request精确范围向用户申请固定004一次CPU encoder（不含head/fit/GPU/下载/产品准入），此前旧203/240授权不外推。代码或测试变化需新版本申请，不改旧request。
+Next safe task: 对本提交/73反例/最终delta和request外部pin、CLI可执行环境及0新模型边界独立复核，不重跑旧输入。通过后沿具体授权执行一次004冻结特征提取；等待权限时可继续已有资料的MEN/ReMIND标签配对证据闭合，不以合成头/库存循环代替类型目标。提交后唯一写入权交审，目标active。
+
 ### 独立最终复核通过；下一项固定VS004冻结特征执行器与精确运行申请（2026-11-01）
 
 - Review passed（分级开发标签/参考与输入工程范围）：`346b8e3`仅新增指定两文件和当前交接；独立57/57、Ruff/diff、文档36门通过。审查重算registry 45条/15份原始对象witness，12临床TV组件、008/015/017三个未证alias及其它30病例级组件保持；回传期待registry SHA`0821417561cb13d4d1ed2e3842de50f7fa951552d7b191cd70392a62b1387457`后才执行004唯一预检。报告SHA`5ed385d53ff1f1d4bd1db23c09c4d9e0fe2f38fbb6a992707ecf5a1abfe2624d`、reference NPZ SHA`5b029f0e35784e405086b26a28dd90b505def36ec50da2756192d478058d9df7`与7实现pin相符；另独立扫描线按原SOP/轮廓核2835体素，缺失0/多加0，未解MR像素、未写第二份参考或重跑预处理。C7/P5/Q4、254输入token/7参考+7对照、默认值不变，39组RSS样本峰1625636864B、4.992195秒及清理成立。原cohort、P5-03、0002、240NPZ/run均未改。三项WIP失败路径修复已实测保留；类型/病理/训练/产品门仍关闭，本阶段不构成分类效果验收。
