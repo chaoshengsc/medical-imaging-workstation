@@ -108,6 +108,30 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+
+### 当前执行反馈：P5-07固定ReMIND原始参考精确定位与取得边界（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `docs: locate original ReMIND reference package and preserve acquisition boundary` 同一本地提交；任务基线ffe7491、产品/模型/执行代码未改。Git仅当前交接；源元数据/15例期待值与辅助脚本仅独占忽略目录Annotation_Projects/p5-remind-original-reference-request-20261101/。用户AGENTS差异保持，不push；提交后释放写入权，目标active。
+Scope completed: 从官方现行集合页定位Faspex5包755，区分历史417/423，实际只读匿名取得尝试止于额外验证/401；保留固定15个原MR身份/全头期待值及诚实NOT_READY补件包、可实际运行离线核验/坏例。没有数据payload下载、像素解码、NRRD解析/转换/预处理、模型/fit或准入升级。
+Files changed: docs/AGENT_SYNC.md。
+
+- 新一手来源路径：历史wiki原页[version22/page177111046](https://wiki.cancerimagingarchive.net/pages/viewpage.action?pageId=177111046)经本机公开HTTP读取200（98788B，SHAb8421455fd4e01814ebbdf4275cc0c0cf9f2bf5099de1a4bee42f60d1e2a8c39）；同页Data Access的NRRD为external_deliveries/423，Version1 Current2023/09/26段为/417，内部不同对象不互换。两地址HEAD/仅HTML200均4803B、同SHA7013fa0b…a67；内容是现行Faspex5.0.18 SPA壳，不是NRRD数据或精确payload大小，旧包内容/版本与新版等价未证。
+- [现行TCIA集合页](https://www.cancerimagingarchive.net/collection/remind/)此前web代理500，本轮在新历史端点/服务升级线索下本机一次直接HTML GET200（300385B，SHAe69bda67f9f42679ab8c0906e2c24c7fbd24050e04f6fccb19fd2fb211ff232e），发现**现行公开包id=package_id755**、resource=packages/type=external_download_package，路径/aspera/faspex/public/package。现行链接与旧417/423分列；原始公开context含收件人/口令只保存在忽略的来源HTML，不展示或纳Git。CC BY4.0/引用要求由当前NRRD表行核对；页面“208mb”仍只是约数，755实际文件清单/精确字节/15子集能力未知。
+- 仅保存并静态读取官方公开前端JS（7344398B，SHA0f036b367882413274eaf5b60fcdecbbabdc09087693efefa07d25e68485bc00）和公开config（267B），未执行JS/安装。前端公开helper给出/authorize_public_link及GET /api/v5/packages/{context.id}元数据流程；无凭据HEAD包755返回401。本次新建内存匿名Cookie会话，按公开H5/z5 helper只GET，最终200到/auth/mfa/enter_code、标题IBM Aspera Enterprise，随后755 metadata GET仍401。未提交验证码/重发/个人账号登录/表单/条款/POST/token exchange/transfer spec；未读取浏览器或系统凭据，cookie不落盘。到该访问门即止，不绕过、不改context收件人、不查邮箱/要求公开收件人验证码。服务自动邮件副作用未知，不声称无；MFA完整HTML刻意未保留，证据限实际HTTP状态/终点/标题执行回执，不伪称完整原文或已跑完总入口浏览器流程，不能据此断言个人账户必需/包失效。
+- 官方[IBM升级说明](https://www.ibm.com/docs/en/aspera-faspex/5.0?topic=5x-upgrading-faspex-4x-server)解释旧4.x公开邀请与5.x不兼容；本轮官方搜索原文读取，直接本机页面403如实留记录、不绕过。版本解释不替代755实际取得证据；没有试POST外部upload/authenticate等错误分支或猜API授权绕401。原作者通用nrrd_to_dicom_seg.py说明从文件名提取structure/ref_scan并选择唯一Preop/Intraop目录，但它不是这15例的历史导出回执。
+- 固定原15例002/008/010/013/015/018/020/022/025/028/034/037/045/050/059及原split/病例级标签不变。以P5-03 input/index、已钉MR/SEG报告/cohort/ledger为来源，重核既有MR压缩归档SHA/成员大小，只读2994张MR的指定头字段、stop_before_pixels，无图像值解码。expected-cases.json保留Patient/Study/Series/Frame、全SOP有序集合、各帧IOP/IPP/spacing/shape期待值与摘要、原MR/SEG拒绝状态及原件引用；原NRRD具体member/组件/时点/scan引用仍null，mapping NOT_VERIFIED。008/022网格拒绝、002/010冻结状态不改。原始UID仅忽略包，不进Git或外部查询。
+- 取得后计划明确要求合法原对象/版本/成员清单与摘要、作者原case/timepoint/structure及稳定reference-scan标识；原NRRD早于DICOM转换，不假定它必含后来生成的DICOM UID。须有原source-volume引用或发布方唯一支持的逐例scan/export映射与期待MR相连，再核真实NRRD空间/轴序/方向/spacing/origin/裁剪offset及完整患者网格/前景支撑。仅shape/画面对齐、文件名近似、旧SEG几何兼容或病例级glioma病理不授予组件资格；whole tumor/target/old cavity/residual/cerebrum/ventricle分开，不造未见格式的NRRD转换器。
+- 新下载申请download-request-v2.json SHA9cc8685049c90771ff54e82d9aa7a32dd4d76cb0c2a8870046d9c3086b9d9835，status NOT_READY/authorized=false/data_payload_bytes0；精确bytes、清单、15子集能力和实际可用传输命令均未证，唯一缺件为**包755可匿名读取的发布方清单/精确大小及支持的取得方法**。ascp PATH及四个常见Connect位置未发现，HTTP Gateway未知；未安装，亦未因网页提示就断言必须安装。磁盘构包时约57.7GB可用。旧MR/SEG许可上限1610612736B，ledger保留reserved284164096B、现存ZIP总229059568B；这是既有额度/文件口径而非完整网络传输计量，也不自动覆盖新NRRD。没有用旧剩余额度暗自下载或以208mb约数凑预算。
+- 给出当前官方NRRD入口和仅草稿的TCIA补件询问：请求755的匿名访问清单、文件名/字节/摘要及传输方式，优先固定15子集；未发送或联系任何人。未核对象内容与实际预算前不提空泛下载授权；若后续需要外联须人类明确授权。两个WIP保留：首次头构建误把CSV成员送DICOM reader报InvalidDicomError，随后显式选择.dcm/排除.csv，无force解析或医学门放宽；旧request.json对MFA副作用措辞改为v2保留未知，旧文件不覆盖。
+
+Validation：
+- 已存在且实际执行的本地核验命令：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python Annotation_Projects/p5-remind-original-reference-request-20261101/verify_bundle.py --index-sha256 75dc10ffa3df9b0c4e6fecde283297caf0f8b215f80745025229ad9de4082494`，exit0；固定15/2994头、23项原始元数据/脚本文件摘要、14个命名正反例检查通过，重放0网络/像素/模型。wrong patient/series/timepoint/role、强称mappingPASS、删换病例/改split、仅约数/缺清单客户端强称READY均拒绝；同shape+旧SEG兼容仍NOT_VERIFIED。额外真实错误index SHA命令exit1/external_index_sha，确认守门会失败；verification.json记录。
+- 本包没有原NRRD，因此组件准入0、训练/类型/产品仍false；该脚本是具体来源包回放守门，不能据此称真实NRRD解析/配对通过。原004参考/preflight、0002、240NPZ+run/cohort及新004 feature/report/receipt共9项字节再次不变。产品/执行代码无变化，不重跑73/GUI/encoder。git diff --check及文档门提交前核验；所有来源HTML/JS/匿名回应摘要、原MR身份仅本机忽略目录，Git只本记录。
+Known limits / failures: 外部公开包匿名元数据取得受额外验证门阻拦；755精确字节/文件清单/15子集与传输方法尚缺，MFA正文及完整app-entry匿名流程未捕获/未执行，不能伪称已证。现有15例原NRRD仍未取得/组件仍未配对；三类训练与独立类型准确性未完成。此分支有具体补件门，不拖住其它可用的作者来源线索；总目标未完成。
+Decision requested: 当前不申请下载/客户端/外联或验证码操作；无合格新执行权限包，停止该访问分支。
+Next safe task: 独立离线复核当前提交、23文件index/14坏例/15病例来源与MFA边界，不重复网络认证或模型。通过后直接用原作者固定commit中三例BIDS JSON首部元数据/首结构肿瘤导出角色与原本地RTSS SOP/ROI/MR身份闭合VS008/015/017别名证据，保留原JSON非插值与RTSS插值mask版本差异，不按名字白名单松门；审查侧已找到具体metadata线索，交下一唯一任务。目标active。
+
 ### 独立复核通过；下一项ReMIND原始参考的精确补件与来源配对申请（2026-11-01）
 
 - Review passed（P5-06B单例真实冻结编码/持久化范围）：`b85df22`仅更新当前交接；代码仍`de6567a`，源码41882a43…bde99、测试34e3f76…460b37和13实现pin不变。审查直接读取root人类async答复“批准这一次 CPU 编码”，核实际一次CLI exit0；报告SHA`a21dc3ae900a20e0b9c8cf8f8400591be14d689938e4b60289eb8f0e4542b28d`、NPZ SHA`1dcfb388e080517df3f48132af021614e390b89d281c18f3bbc78e51f6031e1a`、执行receipt SHA`9a0c95f50a94a427c1fad40ab65a965b89d3abd801df5b7e4a7f60b9f83c2c73`逐项匹配。审查独立新dicom_gui进程用默认REAL loader重开，254×768有限float32、254坐标与原摘要一致，7参考/7对照索引、全部数组摘要、病灶身份/参考版本和768维逐位均值packet成立；没有调用模型或重做输入。原6产物摘要/AGENTS用户差异保持、无pending/运行临时目录残留。原73项代码基线不变，本包不重复跑模型/全套GUI；文档36门及diff在交接提交前核验。
