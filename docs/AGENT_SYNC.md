@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核：P5-01B按原门停止；下一项为版本化中心覆盖合同（2026-11-01）
+
+- 失败复核：`b978aca`仅改约定三文件；审查会话重跑定向12/12、Ruff及diff检查通过。真实报告SHA`500c933a5af4249aac3986f606d25aab1ab8cb7466df768b8490048099f5e9fa`及实现pin相符，固定240分母1、任务尝试1、前向意图/完成0/0，空间门后续NOT_RUN，38次组RSS样本及清理确认。这是正确停止，**P5-01B模型实验未通过**。后验诊断SHA`16e831543398304e89ebac289ca0518056b924ef6505a8ad24f7aa430946e82f`与原运行分离，不追认为当时输入通过。
+- 规划纠正及依据：我此前要求源中心法与NN采样足迹必相等，混淆了源中心覆盖与粗网格采样占用。独立合成16×32×32、单位spacing、仅[2,2,1]前景，目标2mm网格时，空间矩阵合法但中心足迹1、NN足迹0。另只读240固定候选mask/封存affine，在零值合成几何体上用固定官方预处理重建processed几何，独立逐点SimpleITK物理坐标变换得到中心足迹12、NN8、NN独有0，中心独有块源中心数32/82/87/194（共395），与后验报告完全一致；未读真实MR像素或运行模型。故需要明确新的研究表示合同，不能只删NN断言后重跑。
+- **唯一可认领任务：P5-01B-v2零前向合同实现与实测。** base commit=`b978aca`；只允许改`experiments/neurovfm_lesion_feature_probe.py`、`tests/test_neurovfm_lesion_feature_probe.py`及本文件“当前交接”。保留v1的NN集合相等门和旧失败原字节，新增显式`SOURCE_VOXEL_CENTRE_PATCH_COVERAGE_V2`研究分支：canonical定义为每个源前景体素中心经患者LPS映射到官方processed连续索引，再按现有[-0.5,size-0.5)与patch单元边界规则赋值。覆盖只指所有源中心，不声称完整体素物理支撑、可逆mask、临床病灶或分类正确。独立oracle必须用官方原始loaded SimpleITK图像的TransformIndexToPhysicalPoint及实际processed图像的TransformPhysicalPointToContinuousIndex逐点核对矩阵路径；不能仅从同一待核矩阵构造两个oracle。原loaded/source 0.001mm全角点门保留；两条逐点路径物理误差≤1e-6mm、13460个中心全部在裁剪内且各唯一赋值、足迹集合相同才合格。NN集合只作独立采样诊断，保留差集/每块源中心数及采样分母，不把NN丢失判成几何正确或篡改mask。默认token必须与完整patch对应项逐字节相同；并集覆盖全部canonical足迹、原默认非病灶对照等数/无交集、总token≤512等既有门保持。
+- 验收命令（仓库根目录）：`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe`、`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/neurovfm_lesion_feature_probe.py tests/test_neurovfm_lesion_feature_probe.py`、`git diff --check`。新增合法同网格、粗采样消失/边界12vs8类正对照及同shape错病例/方向翻转/轴置换/错误affine/spacing/裁剪外/边界归属/默认值变化等实际入口反例；v1原坏例仍拒绝，v2真实错几何仍拒绝。只运行一次新零前向CLI `PYTHONPATH=experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/boa/bin/python experiments/neurovfm_lesion_feature_probe.py --case VS-SEG-240 --recover-lesion-tokens --coverage-contract source-centres-v2 --preflight-only --output Annotation_Projects/neurovfm-lesion-240-centres-v2-preflight-20261101/report.json`；固定既有候选/原T1，受控读盘池≤4、900秒/12GiB组RSS监护，所有实际token/差集/误差/门状态和失败分母存新独占安全报告，未到达的门明确NOT_RUN。不构造encoder/head、不产生forward intent；实现/输入/旧报告SHA复核后，同一本地提交完整Feedback并释放写入权，不推送。
+- 停止条件：oracle缺少独立loaded/processed几何、逐点或集合不符、原身份/角点门失守、任何中心未覆盖/默认值变化/对照或预算失败、监护清理失败，或需要改产品reader/官方预处理/模型/训练/GPU/下载时，停受影响路径并交失败。此包**零模型前向**；通过独立复核后再交新的有界前向包，不将v2通过改写v1失败或203资源限制。
+
 ### 当前执行反馈：P5-01B在空间足迹门停止，未运行编码器（2026-11-01，待独立复核）
 
 Feedback for review
