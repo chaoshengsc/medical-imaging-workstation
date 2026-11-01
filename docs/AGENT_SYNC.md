@@ -108,6 +108,29 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-03真实三类原始输入与执行申请包完成（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `docs: pin real three-class inputs and bounded execution prerequisites` 同一提交；任务基线2b250dd、代码基线bd8ffa6。Git仅更新当前交接，其余脚本/证据/清单在独占忽略目录；用户AGENTS.md差异原SHA保持。提交后工作会话释放写入权，交独立复核，不推送，目标active。
+Scope completed: 固定45例原始影像/标注归档及逐成员摘要、原临床标签与语义、现有空间回执及具体补件/未来提取和fit范围；当前三类输入尚不合格，执行申请明确不可执行，不是新模型或分类结果。
+Files changed: docs/AGENT_SYNC.md（Git唯一）；本地Annotation_Projects/p5-real-input-execution-package-20261101/含inputs.json、evidence-index.json、execution-request.json、official-source-notes.json、summary.json及生成/校正/独立重读脚本。
+
+- 45例顺序/patient/source/train-validation身份逐项对应原cohort SHA616f3ba2bbeedaf50d7f8ee27c4dd453eea32436111a1849195a2fdb2473c218，仍30train/15validation、独立test0；不把validation改test，不借封存240。独立重读87个证据/归档共12152442061字节，4984个ZIP成员SHA/字节相符；76个原归档（VS45、MEN1、ReMIND30），45份原ROI摘要相符。只读NIfTI348字节头/ZIP字节哈希及既有metadata/回执，无原MRI像素解码、ROI重建/预检/encoder/fit。
+- VS逐例钉15MR+30RTSTRUCT ZIP及所有成员，RTSTRUCT每例只有1个selected：实际archive+00000001.dcm成员SHA与已抽取paired对象原字节相同，Patient/Series/SOP相同，target ROI及MR series/轮廓引用SOP经原_target_rt_reference核验。其余15归档明确not_selected；抽取后alias文件名单独保存，不能当ZIP成员名。原WIP误把alias填为两归档选中成员，预审识别后已保留inputs-wip-rt-locator-rejected.json原字节，rtstruct-locator-correction.json记录15选中/15不选；缺成员同形坏例会失败。
+- VS标签保留临床队列/专家靶区层级，不填逐病灶病理=true；病例术后状态与当前mask原版本需审定，RTSS插值版不冒充原contours.json版。依据原作者[Methods/Data Records](https://pmc.ncbi.nlm.nih.gov/articles/PMC8553833/)；临床靶区标签可否进入明确开发原型，应版本化标签证据层级审查，不能伪填当前pathology-only registry，也不需假称所有病人都有手术病理。
+- MEN15原生t1c/gtv NIfTI成员SHA/bytes、352字节读取中的348字节header、units/spacing/sform/qform/affine摘要与原临床grade行已钉住，15对header affine一致仅为观测，不代替独立患者空间合同。GTV可能含术后风险区且未证为单个现存病灶，病例级术后/region归属/稳定患者分组仍缺；[作者论文](https://arxiv.org/abs/2405.18383v3)支持这一区分。固定官方NeuroVFM源码本来支持NIfTI，当前MUI研究runner仅固定DICOM，需独立RESEARCH_NIFTI_IMAGE_MASK_BINDING_V1适配与独立RAS-LPS/8角/单位/双form/错病例反例，不伪造DICOM或改官方预处理。
+- ReMIND15 MR/SEG原ZIP及所有成员摘要、临床histopathology原值/WHO grade与旧回执均钉住；病例级病理不自动绑定到SEG组件。原11像素输入PASS/2冻结NOT_RUN/2网格拒绝保持；008/022不重试，SEG10仅几何兼容/5拒绝、显式来源15未证。NRRD可作为具体补件候选，但现有通用作者脚本/描述/同shape不授予配对。[TCIA官方索引](https://www.cancerimagingarchive.net/collection/remind/)列原NRRD208mb/114人356标注/CCBY4/AsperaConnect，直接页面本次500；精确字节、下载endpoint及固定15子集可否取均未知，无下载/插件安装/外部提交。既有临床114行另只有017一例meningioma、无schwannoma，不能由它凭空构成同来源三类新队列。
+- 审查侧在制品只读预审另核修正后15对RTSS对象/1840MR帧及165条目标ContourImage引用均属本例SOP；重读30个MEN成员完整头和扩展，15对image/mask以及各自启用q/s form、mm单位、全外角点最大差0mm，未解像素。这是审查侧预审补件，不冒充本工作会话完整头读取或最终复核通过，也不改变标签/现存病灶资格。
+- execution-request把每例拟encoder次数≤1、现状态NOT_RUN_INPUT_EVIDENCE_MISSING、所读原件与缺项关联；全部45目前提取合格0/fit可执行0。提出真实病例schema/受监护回执/可信registry桥接、NIfTI适配、typed标签证据及DEV_TRAINVAL_ONLY显式研究模式等具体待实现点，现模块并不支持这些未来CLI，文件名/argv均标supported_now=false，不提供伪可执行命令。
+- 若输入真正合格后再申请：串行45例每例至多一次新encoder，计算≤4/interop1/reader≤4、900秒/12GiB采样组RSS/监护先于I/O/清理/失败不重试，逐项保留失败及NOT_RUN；最坏45×900=40500秒（11.25小时）仅上限，不把单240的9秒外推实际批时。特征独占安全落盘重读后才拟一次2307参数冻结encoder小头SGD（lr0.01/weight_decay0.0001/200epochs/seed20261101、300秒/2GiB），不自动执行或声称授权已覆盖。开发fit、独立多来源三类test、健康阴性/OOD拒识、预测mask端到端及产品门分开，来源与类别100%混淆仍阻最终泛化结论。
+
+Validation: 本地verify_package.py独立重读全部87文件/归档及4984成员与45 ROI、原划分/隔离；选中RTSS alias原字节/成员与引用验证15/15，缺ZIP成员反例拒绝。原cohort/240NPZ/run SHA均未改；无模型/fit/新下载/GPU/推送。生成脚本首次用仅352字节尝试解析NIfTI扩展失败，改为348字节header构造后完成，仅重做无像素哈希/头读取，未改旧模型或预检报告。文档两门及diff在提交前核验。
+
+新摘要：inputs.json SHA142a661f54b66d78de476b6be71828e440100a7f9b664dfa8e7f3a2555227d79；evidence-index.json SHA65802f16f2326c8ec6108292e8b1d23dab9d0a04e764f64999dace6eb06e71c8；execution-request.json SHAdd179bc8669b889b730f94069ba519f688b51d8cf5af81ea362683e907d9054b。summary.json另索引实际数量/失败及所有新产物SHA，本地原件不进Git。
+Known limits / failures: 三类完整可执行输入仍为0，申请明确NOT_EXECUTABLE_THREE_CLASS_INPUTS_INCOMPLETE；原始文件定位/摘要完整不等于标签/空间/模型准入。NRRD下载不是万能配对证明、MEN术后/多病灶问题不能靠猜测解决、临床证据不能冒充病理。没有新分类器或性能结论，不把本包完成当总目标完成。
+Decision requested: 当前不给用户一个虚假的可执行训练许可申请；先复核这些具体依赖，再一次性提出确能关闭缺口的最小补件/新运行权限。
+Next safe task: 独立确认 corrected RTSTRUCT原件定位及45类标签语义/原始SHA，再按既有工程授权优先落实确实必要的原生NIfTI image-mask空间入口与分级标签证据合同；获取具体可核官方NRRD传输对象和MEN病例现存病灶原始证明后，才发对应小范围请求。不重复纯合成头/库存统计，不重跑旧模型或放宽008/022，不将任一类缺失静默缩为双类。
+
 ### 独立复核通过；下一项固定真实三类输入及最小执行申请（2026-11-01）
 
 - Review passed（文件工程协议范围）：`bd8ffa6`仅改约定模块、测试及当前交接；独立重跑36/36、Ruff、diff通过。重新用外部原SHA打开manifest/registry并逐文件回放9个协议文件，结果与报告相等，状态仍PROTOCOL_FILE_BRIDGE_PASSED_NOT_FIT_READY、真实特征0/fit0。报告SHA`77033847c20fcd6c9c7dc98759d2ca3c6de7acbc4ec5a73667c6c6b9e64b72dd`及两个实现pin匹配；真实240在新loader中以training_feature_archive_members拒绝，NPZ/run/45例清单原SHA保持。单次不可变快照、身份/用途/封存及伪造真实审批门保持；仅PROTOCOL_FIXTURE被支持，是明确限制，未验收真实训练reader或分类器。内部usable_for_training仅协议校验，后续不能据此fit；产品类型门关闭。
