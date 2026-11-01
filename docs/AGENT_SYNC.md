@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### P5-15执行反馈：有限官方下载地址合同及安全诊断已实现，待独立复核（2026-11-01）
+
+- root依据e9bb483认领唯一写入；限目录工具/专属测试/当前交接及新忽略证据目录。官方固定来源已直接读取，先保留CDN/区域S3修前失败，再一次完成精确支持、安全分项诊断、完整协议链/反例、新申请和旧失败守卫；不读凭据、不发Synapse/对象请求、不把P514过去真实地址从静态来源推定。
+- 有限URL合同：仅精确prod CDN `data.prod.sagebase.org`、S3 global path、AWS标准regional path和原virtual-hosted形式，仍要求HTTPS/443、无userinfo/fragment、绝对path、有效DNS标签。先按格式/解析/HTTPS/端口/userinfo/fragment/path/host逐项判断，download_url_check仅固定枚举和布尔，不保存任意hostname、URL、签名、路径、query/API正文；未知host拒绝且0对象请求。原签名URL原样交NativeTransport，不重建/规范化。fallback发布UNKNOWN也保留同一安全诊断及既有失败分母。未放行任意cloudfront/sagebase/amazonaws后缀，未放宽API201/身份/64KiB、Range206/ETag/If-Match、ZIP或预算。
+- `Annotation_Projects/p5-men-url-contract-request-20261101/`保存5个固定GitHub源码/教程片段及AWS已读URL示例、来源/行范围/reported blob，明确decoded/工具摘录不是原HTTP或完整源码；evidence-index.json SHA`d11cc13d41d90eceecbe2214ceea9577877d2fdd2b928a47b25dbbc8e85b70d0`钉实际文件字节。before-fix-url.log保留精确CDN和区域S3两个修前拒绝。修后专属23/23方法（原20保留，最终0.366s）、两文件Ruff和diff通过；7地址×200/201×普通/源规模ZIP64共28个完整NativeTransport→execute→保存重开协议场景通过、URL逐字符保持，仍是PROTOCOL_FIXTURE/0真实网络。23个坏地址场景分项拒绝，主机/路径/用户信息/签名哨兵不出现在report或stdout；API后只有1请求、无对象或目录发布，原有坏身份/流/对象200巨正文/发布/期限等继续通过。
+- 新请求schema明确V2并钉download_url_policy（profile/精确CDN/拒绝未知/保留签名/诊断边界）；ZIP profile/目标/6HTTP/4MiB/120秒/零重试不变。最终`request-v5/request.json` SHA **`6f9abecbf739cfa35ee29b113aeacdcb607c21ef8895b66ec3c25f600e75050a`**、argv SHA`e8cf1637df27ec74c8325022c36a8d331d7d20ffe7a51bf06ce3e536665b07a1`、源码SHA`ecdc8df7322a7be475310f20f3121e3d6966f876455d55088d1c7482d3c43f07`、测试SHA`0f0ad555bfaaf8186df079bb58af65d4ca46ede201aa664267c27231d2ba91e9`。申请仅本地prepare，PENDING/未执行，新run-once不存在；同一次先安全URL分类、合格才原有限目录Range，不添加真实读取模式或自动换源。
+- 新进程request-v5/validation.json实际load_request核原P510 21来源/政策/实现/argv；旧v4因新schema/政策合同以fixed_request_contract在凭据/transport前拒绝，当前PENDING也拒绝，非把它算作新执行。旧11/cohort/用户AGENTS及P512/P514两次原失败/批准回执7个摘要不变。实际新Synapse/对象请求、凭据读取、影像/encoder/fit均0；P514过去具体URL失败维度仍UNKNOWN，目录/MEN输入/分类未完成，类型unknown。root提交后释放写入供独立复核，复核前不提出或运行新的真实申请。
+
 ### P5-14目录验收未通过；下一项P5-15离线补齐官方地址合同和安全诊断（2026-11-01）
 
 - 定向复核`d09270a368118b40e08e7dcb6e7c450daa014a00`及实际产物：本审查直接核到主会话本轮人类“批准”，新进程重开report f18db61e…7bc8/attempt 2c0a5587…cb9f/receipt c579b2e0…7fd、批准引用摘要、原request/实现及stdout/stderr摘要相符；child exit1、NOT_READY/FIXED_FILE_METADATA/unsupported_object_host，1POST201、API读1521B+请求220B=1741B、probe1.105332s/wrapper1.155548s。0对象/CDF/member/模型；旧11/cohort/用户AGENTS/P512失败守卫通过。真实目录验收未过，失败记录和停止行为可信，不重跑未改动的20项/GUI。合并URL门还含scheme/port/userinfo/fragment/path，**实际失败分项、hostname和文件后端类型未知**；不能从停止码断言实际CloudFront，也不重新读取已关闭正文或推断用户权限错误。

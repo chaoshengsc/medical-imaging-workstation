@@ -71,9 +71,9 @@ class Response:
 
 class Transport:
     """The object signature permits GET only: any HEAD is refused, not faked."""
-    def __init__(self, records, mode=None, *, api_status=201):
+    def __init__(self, records, mode=None, *, api_status=201, download_url=URL):
         self.records, self.mode = records, mode
-        self.api_status = api_status
+        self.api_status, self.download_url = api_status, download_url
         self.calls = []; self.responses = []; self.gets = 0
 
     def __call__(self, method, url, headers, body, timeout):
@@ -86,13 +86,13 @@ class Transport:
                 'associateObjectId': probe.TARGET['entity'], 'associateObjectType': 'FileEntity'}]
             document = api_document(); result = document['requestedFiles'][0]; file = result['fileHandle']
             if self.mode == 'wrong_handle': file['id'] = '125817507'
-            address = 'https://attacker.invalid/archive?secret=PROTOCOL_SIGNATURE_SECRET' if self.mode == 'wrong_host' else URL
+            address = 'https://attacker.invalid/archive?secret=PROTOCOL_SIGNATURE_SECRET' if self.mode == 'wrong_host' else self.download_url
             result['preSignedURL'] = address; raw = json.dumps(document).encode()
             response = Response(self.api_status, {'Content-Type': 'application/json'}, raw, chunk=3,
                                 cancel=self.mode == 'cancel')
             if self.mode == 'api_huge': response.headers['Content-Length'] = str(20*1024**3)
         else:
-            assert url == URL and not any(k.lower() in ('authorization', 'cookie') for k in headers)
+            assert url == self.download_url and not any(k.lower() in ('authorization', 'cookie') for k in headers)
             if method != 'GET': return Response(403, {}, b'method-bound download URL')
             self.gets += 1
             assert ('If-Match' not in headers) if self.gets == 1 else (headers.get('If-Match') == '"'+'a'*32+'"')
@@ -121,6 +121,95 @@ class DirectoryTests(unittest.TestCase):
         with patch.object(probe, 'source_contract', return_value=SOURCE):
             pin = probe.prepare_request(out, run)
         return out/'request.json', pin, run
+
+    def test_documented_cdn_and_regional_path_forms_are_not_rejected(self):
+        for url in ('https://data.prod.sagebase.org/opaque?Signature=PROTOCOL_SIGNATURE_SECRET',
+                    'https://s3.us-west-2.amazonaws.com/protocol/opaque?X-Amz-Signature=PROTOCOL_SIGNATURE_SECRET'):
+            with self.subTest(profile=url.split('/')[2]):
+                self.assertEqual(probe.object_url(url), url)
+
+    def test_all_supported_host_profiles_through_native_execute_roundtrip(self):
+        profiles = (
+            ('SYNAPSE_PROD_CDN', 'https://data.prod.sagebase.org'),
+            ('SYNAPSE_PROD_CDN', 'https://DATA.PROD.SAGEBASE.ORG:443'),
+            ('S3_GLOBAL_PATH', 'https://s3.amazonaws.com'),
+            ('S3_REGIONAL_PATH', 'https://s3.us-west-2.amazonaws.com'),
+            ('S3_VIRTUAL_HOSTED', 'https://protocol.s3.amazonaws.com'),
+            ('S3_VIRTUAL_HOSTED', 'https://protocol.s3.us-east-1.amazonaws.com'),
+            ('S3_VIRTUAL_HOSTED', 'https://protocol.s3-us-west-2.amazonaws.com'))
+        for profile, address in profiles:
+            url = address+'/PROTOCOL_PATH_SECRET%2Fpart?Signature=PROTOCOL_SIGNATURE_SECRET&z=%2B&x=1&x=2'
+            for zip64, status in ((False, 200), (False, 201), (True, 200), (True, 201)):
+                total, records, cd = sparse(zip64)
+                with self.subTest(profile=profile, address=address, zip64=zip64, status=status), \
+                     tempfile.TemporaryDirectory() as tmp, patch.dict(probe.TARGET, bytes=total):
+                    request, pin, run = self.request(Path(tmp))
+                    transport = Transport(records, api_status=status, download_url=url)
+                    native = probe.NativeTransport(); native.opener = Mock()
+                    def route(req, timeout, target=transport):
+                        spelling = {'authorization': 'Authorization', 'range': 'Range', 'if-match': 'If-Match'}
+                        headers = {spelling.get(k.lower(), k): v for k, v in req.header_items()}
+                        return target(req.get_method(), req.full_url, headers, req.data, timeout)
+                    native.opener.open.side_effect = route
+                    with patch.object(probe, 'source_contract', return_value=SOURCE):
+                        self.assertEqual(probe.execute(request, pin, run, AUTH, transport=native, token_reader=lambda: TOKEN), 0)
+                    text = (run/'report.json').read_text(); report = json.loads(text)
+                    details = report['download_url_check']
+                    self.assertEqual(details['host_profile'], profile)
+                    self.assertTrue(details['accepted']); self.assertEqual(details['stage'], 'ACCEPTED')
+                    self.assertTrue(report['safe_roundtrip']); self.assertEqual(report['origin'], 'PROTOCOL_FIXTURE')
+                    self.assertEqual((run/'central-directory.bin').read_bytes(), cd)
+                    self.assertEqual(len(report['members']), 2)
+                    self.assertEqual(report['resources']['requests_attempted'], 5 if zip64 else 3)
+                    self.assertTrue(all(call[1] == url for call in transport.calls[1:]))
+                    self.assertTrue(all(r.closed for r in transport.responses))
+                    self.assertEqual(native.opener.open.call_count, len(transport.calls))
+                    self.assertEqual(report['encoder_forwards'], 0); self.assertEqual(report['fit_runs'], 0)
+                    for secret in (TOKEN, 'PROTOCOL_SIGNATURE_SECRET', 'PROTOCOL_PATH_SECRET', address):
+                        self.assertNotIn(secret, text)
+
+    def test_url_rejections_have_secret_free_exact_failure_dimensions(self):
+        cases = [
+            ('https://data.prod.sagebase.org/\nPATH_SECRET', 'object_url_format', 'FORMAT'),
+            ('https://[HOST_SECRET/path', 'object_url_parse', 'PARSE'),
+            ('http://data.prod.sagebase.org/PATH_SECRET', 'object_url_requires_https', 'HTTPS'),
+            ('https://data.prod.sagebase.org:444/PATH_SECRET', 'object_url_port', 'PORT'),
+            ('https://data.prod.sagebase.org:PORT_SECRET/PATH_SECRET', 'object_url_port_syntax', 'PORT'),
+            ('https://data.prod.sagebase.org:99999/PATH_SECRET', 'object_url_port_syntax', 'PORT'),
+            ('https://USER_SECRET:PASS_SECRET@data.prod.sagebase.org/PATH_SECRET', 'object_url_userinfo', 'USERINFO'),
+            ('https://data.prod.sagebase.org/PATH_SECRET#FRAGMENT_SECRET', 'object_url_fragment', 'FRAGMENT'),
+            ('https://data.prod.sagebase.org/PATH_SECRET#', 'object_url_fragment', 'FRAGMENT'),
+            ('https://data.prod.sagebase.org?Signature=PROTOCOL_SIGNATURE_SECRET', 'object_url_path', 'PATH'),
+        ]
+        for host in ('data.prod.sagebase.org.attacker.invalid', 'attacker.data.prod.sagebase.org',
+                     'data.dev.sagebase.org', 'unknown.cloudfront.net', 's3.amazonaws.com.attacker.invalid',
+                     's3.us-east-1.amazonaws.com.attacker.invalid', 's3.fake.amazonaws.com',
+                     'protocol..s3.amazonaws.com', '127.0.0.1', '169.254.169.254', '[::1]',
+                     'HOST_SECRET.invalid', 'data.prod.sagebase.org.'):
+            cases.append(('https://'+host+'/PATH_SECRET?Signature=PROTOCOL_SIGNATURE_SECRET',
+                          'unsupported_object_host', 'HOST'))
+        for url, reason, stage in cases:
+            document = api_document(); document['requestedFiles'][0]['preSignedURL'] = url
+            raw = json.dumps(document).encode()
+            response = Response(201, {'Content-Type': 'application/json'}, raw)
+            native = probe.NativeTransport(); native.opener = Mock(); native.opener.open.return_value = response
+            with self.subTest(reason=reason, case=cases.index((url, reason, stage))), tempfile.TemporaryDirectory() as tmp:
+                request, pin, run = self.request(Path(tmp)); stdout = io.StringIO()
+                with patch.object(probe, 'source_contract', return_value=SOURCE), contextlib.redirect_stdout(stdout):
+                    self.assertEqual(probe.execute(request, pin, run, AUTH, transport=native, token_reader=lambda: TOKEN), 1)
+                text = (run/'report.json').read_text(); report = json.loads(text); details = report['download_url_check']
+                self.assertEqual(report['stop_code'], reason); self.assertEqual(details['stage'], stage)
+                self.assertFalse(details['accepted']); self.assertTrue(response.closed)
+                self.assertEqual(report['resources']['requests_attempted'], 1)
+                self.assertEqual(report['resources']['response_body_bytes_read'], len(raw))
+                self.assertFalse(report['metadata_directory_complete']); self.assertNotIn('members', report)
+                self.assertFalse((run/'central-directory.bin').exists()); native.opener.open.assert_called_once()
+                for secret in (TOKEN, 'HOST_SECRET', 'PATH_SECRET', 'USER_SECRET', 'PASS_SECRET',
+                               'PORT_SECRET', 'FRAGMENT_SECRET', 'PROTOCOL_SIGNATURE_SECRET', url):
+                    self.assertNotIn(secret, text+stdout.getvalue())
+                allowed_enums = {probe.URL_POLICY['id'], 'FORMAT', 'PARSE', 'HTTPS', 'PORT', 'USERINFO',
+                                 'FRAGMENT', 'PATH', 'HOST', 'UNKNOWN'}
+                self.assertTrue(all(type(v) is bool or v in allowed_enums for v in details.values()))
 
     def test_official_created_response_through_native_transport_and_http_parser(self):
         """Parse a real HTTP/1.1 response; the opener is mocked, never connected."""
@@ -188,7 +277,7 @@ class DirectoryTests(unittest.TestCase):
         for field, bad, reason in (('fileHandleId', '125817507', 'api_fixed_file_identity'),
                 ('failureCode', 'UNAUTHORIZED', 'API_FILE_ACCESS_REJECTED'),
                 ('preSignedURL', 'https://attacker.invalid/archive', 'unsupported_object_host'),
-                ('preSignedURL', URL.replace('https:', 'http:'), 'unsupported_object_host')):
+                ('preSignedURL', URL.replace('https:', 'http:'), 'object_url_requires_https')):
             document = api_document(); document['requestedFiles'][0][field] = bad
             cases.append((field+bad, document, {}, None, reason, False))
         cases.extend([
@@ -245,12 +334,14 @@ class DirectoryTests(unittest.TestCase):
     def test_fixed_request_guards_precede_credentials_and_transport(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); path, pin, run = self.request(root); original = json.loads(path.read_text())
-            for mode in ('pin', 'implementation', 'target', 'source', 'budget', 'authorization'):
+            for mode in ('pin', 'implementation', 'target', 'source', 'budget', 'authorization', 'url_policy', 'url_policy_missing'):
                 doc = copy.deepcopy(original)
                 if mode == 'implementation': doc['implementation'][probe.IMPL[0]] = 'f'*64
                 elif mode == 'target': doc['target']['entity'] = 'syn51718026'
                 elif mode == 'source': doc['source']['index_sha256'] = 'f'*64
                 elif mode == 'budget': doc['limits']['body_bytes'] += 1
+                elif mode == 'url_policy': doc['download_url_policy']['exact_cdn_host'] = 'attacker.invalid'
+                elif mode == 'url_policy_missing': del doc['download_url_policy']
                 changed = root/(mode+'.json'); raw = json.dumps(doc).encode(); changed.write_bytes(raw)
                 expected = 'f'*64 if mode == 'pin' else probe.sha(raw)
                 reader = Mock(); transport = Mock()
@@ -427,6 +518,8 @@ class DirectoryTests(unittest.TestCase):
             receipt = json.loads(stdout.getvalue())
             self.assertEqual(receipt['status'], 'STOP_AFTER_ATTEMPT_PUBLICATION_UNKNOWN')
             self.assertEqual(receipt['resources']['requests_attempted'], 5)
+            self.assertTrue(receipt['download_url_check']['accepted'])
+            self.assertEqual(receipt['download_url_check']['host_profile'], 'S3_GLOBAL_PATH')
             self.assertGreater(receipt['resources']['response_body_bytes_read'], 0)
             self.assertTrue(receipt['attempt_reserved']); self.assertFalse(receipt['automatic_retry'])
             self.assertTrue((run/'attempt-reservation.json').is_file())

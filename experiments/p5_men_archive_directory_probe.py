@@ -34,6 +34,11 @@ TARGET = {'entity': 'syn51514055', 'version': 3, 'file_handle': '126637483',
     'filename': 'ASNR-MICCAI-BraTS2023-MEN-Challenge-TrainingData.zip'}
 LIMITS = {'http_requests': 6, 'body_bytes': 4194304, 'seconds': 120, 'retries': 0}
 PROFILE = 'NO_COMMENT_SINGLE_VOLUME_UNENCRYPTED_ZIP_DIRECTORY_V1'
+URL_POLICY = {'id': 'FIXED_SYNAPSE_PROD_CDN_LIMITED_S3_V1',
+    'exact_cdn_host': 'data.prod.sagebase.org',
+    'host_profiles': ['SYNAPSE_PROD_CDN', 'S3_GLOBAL_PATH', 'S3_REGIONAL_PATH', 'S3_VIRTUAL_HOSTED'],
+    'https_only': True, 'port': 443, 'preserve_signed_url': True,
+    'unknown_host_action': 'REJECT_BEFORE_OBJECT_REQUEST', 'diagnostics': 'ENUMS_AND_BOOLEANS_ONLY'}
 API = 'https://repo-prod.prod.sagebase.org/file/v1/fileHandle/batch'
 IMPL = ('experiments/p5_men_archive_directory_probe.py', 'tests/test_p5_men_archive_directory_probe.py')
 
@@ -81,8 +86,8 @@ def implementation(): return {name: sha((ROOT/name).read_bytes()) for name in IM
 def prepare_request(output, run_output):
     need(not output.exists() and not run_output.exists(), 'exclusive_output_required')
     source = source_contract()
-    request = {'schema': 'MUI_FIXED_MEN_DIRECTORY_REQUEST_V1', 'target': TARGET, 'limits': LIMITS,
-        'profile': PROFILE, 'source': source, 'implementation': implementation(),
+    request = {'schema': 'MUI_FIXED_MEN_DIRECTORY_REQUEST_V2', 'target': TARGET, 'limits': LIMITS,
+        'profile': PROFILE, 'download_url_policy': URL_POLICY, 'source': source, 'implementation': implementation(),
         'status': 'PREPARED_NOT_EXECUTED', 'human_authorization': 'SEPARATE_CONFIRMATION_REQUIRED',
         'network_requests': 0, 'credential_reads': 0, 'run_output': str(run_output.resolve()),
         'member_payload_allowed': False, 'full_archive_fallback': False, 'type_status': 'unknown'}
@@ -99,8 +104,9 @@ def load_request(path, pin, output, authorization_reference):
     need(isinstance(authorization_reference, str) and authorization_reference != 'PENDING_HUMAN_CONFIRMATION'
         and re.fullmatch(r'[A-Za-z0-9_:.\-]{12,160}', authorization_reference) is not None, 'human_authorization_reference_required')
     value = json.loads(snapshot(path, pin, 65536))
-    need(value.get('schema') == 'MUI_FIXED_MEN_DIRECTORY_REQUEST_V1' and value.get('target') == TARGET
+    need(value.get('schema') == 'MUI_FIXED_MEN_DIRECTORY_REQUEST_V2' and value.get('target') == TARGET
         and value.get('limits') == LIMITS and value.get('profile') == PROFILE
+        and value.get('download_url_policy') == URL_POLICY
         and value.get('status') == 'PREPARED_NOT_EXECUTED'
         and value.get('human_authorization') == 'SEPARATE_CONFIRMATION_REQUIRED'
         and value.get('member_payload_allowed') is False and value.get('full_archive_fallback') is False
@@ -197,12 +203,46 @@ class Budget:
             'elapsed_seconds': self.clock()-self.start, 'events': self.events}
 
 
-def object_url(value):
-    need(isinstance(value, str) and value == value.strip() and all(32 < ord(c) < 127 for c in value), 'object_url_format')
-    parsed = urllib.parse.urlsplit(value); host = parsed.hostname or ''
-    need(parsed.scheme == 'https' and parsed.port in (None, 443) and parsed.username is None
-        and parsed.password is None and not parsed.fragment and parsed.path.startswith('/')
-        and (host == 's3.amazonaws.com' or re.fullmatch(r'[a-z0-9.-]+\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com', host)), 'unsupported_object_host')
+def object_url(value, diagnostics=None):
+    # Never persist any URL component, including an untrusted hostname. Fixed
+    # enums/booleans identify the failed check without disclosing signatures.
+    details = {} if diagnostics is None else diagnostics
+    details.clear(); details.update(policy=URL_POLICY['id'], stage='FORMAT', accepted=False)
+    details['format_ok'] = isinstance(value, str) and value == value.strip() and all(32 < ord(c) < 127 for c in value)
+    need(details['format_ok'], 'object_url_format')
+    details['stage'] = 'PARSE'
+    try:
+        parsed = urllib.parse.urlsplit(value); host = parsed.hostname or ''
+    except ValueError:
+        details['parse_ok'] = False
+        raise ProbeRejected('object_url_parse') from None
+    details.update(parse_ok=True, stage='HTTPS', https=parsed.scheme == 'https')
+    need(details['https'], 'object_url_requires_https')
+    details['stage'] = 'PORT'
+    try: port = parsed.port
+    except ValueError:
+        details['port_syntax_ok'] = False
+        raise ProbeRejected('object_url_port_syntax') from None
+    details.update(port_syntax_ok=True, port_ok=port in (None, 443))
+    need(details['port_ok'], 'object_url_port')
+    details.update(stage='USERINFO', userinfo_absent=parsed.username is None and parsed.password is None)
+    need(details['userinfo_absent'], 'object_url_userinfo')
+    details.update(stage='FRAGMENT', fragment_absent='#' not in value)
+    need(details['fragment_absent'], 'object_url_fragment')
+    details.update(stage='PATH', path_absolute=parsed.path.startswith('/'))
+    need(details['path_absolute'], 'object_url_path')
+    details.update(stage='HOST', host_profile='UNKNOWN', host_present=bool(host))
+    dns_ok = len(host) <= 253 and all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label)
+                                     for label in host.split('.'))
+    if dns_ok:
+        if host == URL_POLICY['exact_cdn_host']: details['host_profile'] = 'SYNAPSE_PROD_CDN'
+        elif host == 's3.amazonaws.com': details['host_profile'] = 'S3_GLOBAL_PATH'
+        elif re.fullmatch(r's3\.[a-z]{2}(?:-[a-z0-9]+)+-\d+\.amazonaws\.com', host):
+            details['host_profile'] = 'S3_REGIONAL_PATH'
+        elif re.fullmatch(r'[a-z0-9.-]+\.s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com', host):
+            details['host_profile'] = 'S3_VIRTUAL_HOSTED'
+    need(details['host_profile'] != 'UNKNOWN', 'unsupported_object_host')
+    details.update(stage='ACCEPTED', accepted=True)
     return value
 
 
@@ -210,7 +250,7 @@ def identity_encoding(response):
     need((header(response, 'Content-Encoding') or 'identity').lower() == 'identity', 'http_content_encoding')
 
 
-def locate(client, token):
+def locate(client, token, url_diagnostics=None):
     body = json.dumps({'requestedFiles': [{'fileHandleId': TARGET['file_handle'],
         'associateObjectId': TARGET['entity'], 'associateObjectType': 'FileEntity'}],
         'includeFileHandles': True, 'includePreSignedURLs': True, 'includePreviewPreSignedURLs': False}).encode()
@@ -233,7 +273,7 @@ def locate(client, token):
         need(result['fileHandleId'] == file['id'] == TARGET['file_handle']
             and type(file['contentSize']) is int and file['contentSize'] == TARGET['bytes'] and file['contentMd5'] == TARGET['md5']
             and file['fileName'] == TARGET['filename'], 'api_fixed_file_identity')
-        return object_url(result['preSignedURL'])
+        return object_url(result['preSignedURL'], url_diagnostics)
     finally: response.close()
 
 
@@ -345,7 +385,8 @@ def read_token():
 
 
 def probe(client, token, state):
-    state['stage'] = 'FIXED_FILE_METADATA'; url = locate(client, token)
+    state['stage'] = 'FIXED_FILE_METADATA'; state['download_url_check'] = {}
+    url = locate(client, token, state['download_url_check'])
     # A download URL is GET-signed; it must not be reused for HEAD. The first
     # exact EOCD GET establishes the strong identity used by later If-Match.
     identity = {'etag': None}
@@ -404,6 +445,7 @@ def execute(request, pin, output, authorization_reference, *, transport=None, to
             'stage': 'FINAL_PUBLICATION', 'previous_stage': state['stage'],
             'probe_status': state['status'], 'probe_stop_code': state.get('stop_code'),
             'attempt_reserved': True, 'resources': client.report(),
+            'download_url_check': state.get('download_url_check'),
             'metadata_directory_published': False, 'report_persistence': 'UNKNOWN',
             'automatic_retry': False, 'error_type': type(exc).__name__}))
         return 1
