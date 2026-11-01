@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立审查：c801645真实编码成立，特征读取身份竞态未通过（2026-11-01）
+
+- 已核事实：提交仅改三白名单文件；审查重跑20/20、Ruff及diff通过。原报告SHA`fa8aa47fd4208bb33c8bf062fd92555fccaa5f0fa4f6a32148dc6e9d50a8723b`、6份实现pin及特征文件SHA`0b93ba13fc9c6e897219d85ef0f48c1b0527f52e2135ead300220cbb359c10c5`匹配；独立新进程重读244×768特征与run的数组摘要相同，已审输入匹配、一次编码及清理有回执。研究身份/type unknown、usable_for_training=false及封存240禁止train/tune保持，不把技术特征当瘤种证据。原运行产物未发现置换，但下述加载器失败路径阻断P5-01C完整验收。
+- 可复现问题：`load_research_features`先对路径`digest(path)`，随后`ZipFile(path)`与`np.load(path)`再次打开同一路径。纯合成fixture保存合法特征后，在digest已取得原SHA、返回前替换为features+1且同步更新自带arrays_sha256的NPZ（外部bindings不变），函数仍接受替换数组，实际文件SHA已不等于expected_file_sha。自带数组摘要不足以替代外部文件SHA；现20项未覆盖这一检查/读取间置换。
+- **唯一最小修复任务**：base commit=`c801645`，只改`experiments/neurovfm_lesion_feature_probe.py`的特征加载及其必要小助手、`tests/test_neurovfm_lesion_feature_probe.py`和本文件当前交接。一次打开并至多读取8MiB+1的有界字节快照，超界先拒绝；外部SHA、ZIP清单/展开大小/加密/成员检查及`np.load(allow_pickle=False)`必须都作用于**同一不可变字节快照**（BytesIO等），不再按路径二次打开，不删既有绑定/数组/训练隔离门。新增实际加载入口同形置换反例：捕获快照后路径被替换，函数只能返回与原外部SHA一致的快照数组或拒绝，绝不能接收替换数组；捕获前已替换则SHA拒绝；增长/超限文件在numpy载入前拒绝。合法往返及原篡改/错绑定/伪装mask/封存禁训练反例保持。
+- 验收（根目录）：沿用`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe`、定向Ruff和`git diff --check`。在独立Python进程只用修复后加载器及外部原文件SHA/原report绑定，重读现有240 research-features.npz并核244×768/数组摘要/隔离元数据相同；核原run/NPZ/preflight摘要不变。**不执行任何模型、输入预检或训练，不覆盖真实产物**；旧源码pin按历史c801645核，不据新源码重写旧回执。完成后同一本地提交完整Feedback并释放写入权，不推送。
+- 停止条件：任一置换能使返回数组不属于外部SHA所验字节、需要弱化SHA/ZIP/绑定/训练隔离检查、读取超预算或改产品/模型时，停并保留原始失败。修复通过后直接进入真正病灶类型模块与训练/评估入口的工程实现及明确真实训练授权准备，不再增加单例距离探针；240技术特征永不纳入train/val/tune。
+
 ### 当前执行反馈：P5-01C已审输入单次编码及研究特征持久化完成（2026-11-01，待独立复核）
 
 Feedback for review
