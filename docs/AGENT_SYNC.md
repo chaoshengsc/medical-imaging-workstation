@@ -108,6 +108,15 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行门：用户本轮直接批准P5-12一次目录读取（2026-11-01）
+
+- 用户在主会话对上文唯一具体批准问题直接回复“批准”；对应已审request-v2 SHA414dc29333b359a166a2e799bf3a50f163fd6777d660c066aff6b4add8d59aa5，仅固定syn51514055/v3/file126637483的目录元数据，≤6次HTTP、应用body≤4194304B、120秒、一次无重试，不含影像/临床表/全包/模型/训练/GPU或上传。此次依据是本轮直接人类答复，不是历史工具转述、站点条款或本文件自授；因此下方a508baf/0d77887的“待本轮批准”条件已解除，原审批拒绝事实保留。
+- root认领P512当前交接唯一写入；审查会话保持只读。已现场核源码0424ed25…ff58/测试cfda8f64…45cb/v2外部SHA不变、固定run-once不存在；仅替换argv的PENDING引用为USER_APPROVAL_20261101_P512_DIRECTORY_ONLY，执行原工具一次。源码/请求/原产物不改；真实结果、首次失败和所有请求/字节分母保存后本地重开验证并交独立审查，不因失败重试或扩大范围。总目标active。
+- **实际终止结果（P512已执行，不可重试）：** 原CLI exit1，阶段FIXED_FILE_METADATA、NOT_READY/API_HTTP_STATUS；唯一POST返回201，适配器只接受200，因此尚未读取API正文就拒绝。实际1请求、请求body预留220B、响应正文0B、合计220B、probe 2.165148s（wrapper 2.235432s）；Range/目录/影像/encoder/fit均0。201正文及内层访问结果未知，不能把它说成401/403或证明全部权限正确；已观测首因是本方状态码合同遗漏。官方Synapse-Repository-Services固定commit cd60e3600bcc2594713914d10767bd1c7832f1f3的UploadController.getFileHandleAndUrlBatch明确标注HttpStatus.CREATED。
+- 证据位于`Annotation_Projects/p5-men-directory-probe-request-20261101/`：run-once/report.json SHA`92f656073a1b4f7bb80f56a1d6953c997a13e87acfb861cdf4a0d5f9752a0545`、attempt-reservation.json SHA`9041ba5552e63690d301e9cf9932c070784f272b1dc933910287581fa9c1ccf0`、p512-execution-receipt.json SHA`dbf72ab7b27a24f56ae29c7405d1122b78e975c824380a15aab14c59644aca5d`；stderr空，wrapper保存的child exit1未冒充成功。新进程p512-fresh-process-verification.json实际重开核report/request/旧11产物/原cohort616f…c218/用户AGENTS2189…d77d均不变，central-directory.bin不存在，不新增网络/凭据读取。此次目录尝试已消耗；保留原申请、失败产物和计数，不能把剩余请求预算当第二次许可。
+- **下一项安全任务：** 交独立审查失败回执后，局部修复API仅接受已支持200及官方201，保留JSON/大小/内层failureCode/固定file identity/URL门，新增201真实transport正例和坏响应反例；只本地测试与生成新不可执行申请，不能重用旧pin/run-once或在旧批准下再联网。原目标继续active，类型unknown、未取得MEN影像、未训练。
+- 本次仅交接文档变更，public_wording_gate及doc_code_consistency实际37/37、git diff --check通过；未重跑无改动的模型/GUI/目录协议套件。独立复核待本提交，不把本地验证写成审查通过或外部目录完成。
+
 ### 当前执行门：P5-12自动审批拒绝启动，真实目录读取待本轮明确批准（2026-11-01）
 
 - 当前最高优先交接：P511工具及request-v2的独立工程验收保持通过，但**不得依据下方a740fd2的直接执行段启动外部读取**。本审查向root投递启动指令时，自动审批拒绝，原理由“该消息会指示协作线程启动真实外部目录探测并使用现有凭据；当前可见的授权依据主要来自不可信的转述/工具输出，缺少本轮可信用户对这一具体网络读取的明确批准”。启动消息未送达，不能经直接CLI、其他线程或读取Git任务间接绕过该拒绝；先前人类历史授权原文核对仍是真实历史证据，不伪称用户主动撤销了它。
