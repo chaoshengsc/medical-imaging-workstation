@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立审查：0b6a99b暂未通过，修复ZIP目录项漏检（2026-11-01）
+
+- 复核证据：提交`0b6a99b`只改交接白名单三文件，用户`AGENTS.md`差异保留。独立重跑指定unittest为9/9、Ruff通过；`build_report(Path('.'))`与封存`report-final.json`逐项相等，固定15例仍是30份ZIP、2994张MR头、bounded 13/15、产品完整网格5/15、008/022拒绝、SEG UNVERIFIED 15/15且均不可运行；报告SHA仍为`ee167658973c1a7b55cddf825b9c87ed0374497558947aa21a6adcdb52871874`。这些绿灯不覆盖下述坏例。
+- 可复现缺口：`archive_headers`先过滤`ZipInfo.is_dir()`，后续目录穿越、软链及库存检查只遍历非目录项。用现有`TestHeaderEvidence.archive()`造5张5×7合成MR ZIP，追加`z.writestr('../escape/', '')`目录项并仅更新临时ledger的`zip_bytes`/`sha256`后，调用`archive_headers(path,item,ledger)`实际返回5个头和`MATCHED`；未拒绝`../escape/`。固定真实30包均无目录项，且固定ledger SHA由pin保护，本反例不说明真实15例被污染或ZIP会被解压执行；但本提交“拒绝目录穿越”的来源校验声明与实现不符，目标形状坏例未测，暂不通过审查。
+- 唯一修复任务：以`0b6a99b`为base commit，仅可改`experiments/remind_mr_grid_evidence.py`、`tests/test_remind_mr_grid_evidence.py`和本文件“当前交接”。在访问任何ZIP成员内容前检查完整`infolist()`，对`../escape/`等不安全目录项fail-closed；固定包没有目录项，可直接拒绝所有目录项，或在保持同等安全性的前提下校验目录路径、软链与库存。补一条真正调用`archive_headers`的同形目录穿越反例，保持正常ZIP含PixelData但只读头的正对照。不得通过删掉“拒绝目录穿越”声明、跳过ZIP校验或放宽pin来通过。
+- 验收（仓库根目录）：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence`；`PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -c "from pathlib import Path; from experiments.remind_mr_grid_evidence import build_report; print(build_report(Path('.'))['summary'])"`，须仍为15/30/2994、13/15、5/15、008/022拒绝及SEG 15/15未确认；`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_mr_grid_evidence.py tests/test_remind_mr_grid_evidence.py`；`git diff --check`；核原`report-final.json`摘要未变。修复后在同一提交写完整Feedback for review并交独立复核；不推送。
+- 停止条件：目录穿越反例仍被接受、固定30包来源/身份或15例分母变化、008/022被放行、SEG无显式引用却升级为已配对，或需要像素解码、下载、模型、训练、GPU、改现有几何门时，停止该分支并记录原始失败。原冻结三例预检1/1/1不重跑。
+
 ### 当前执行反馈：MUI-REMIND-GRID-CARDS-20261101（已实现及本地验证，待独立复核）
 
 Feedback for review
