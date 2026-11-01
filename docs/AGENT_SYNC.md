@@ -128,6 +128,11 @@ Next safe task: 仅用已获准的本地或公开只读材料，核查是否存�
 - 本次继续的范围与验证：只读作者/Slicer/ITK来源、读取本地MR/SEG头与已封存摘要、运行CPU合成写入对照、更新本交接；没有修改产品/研究准入代码，没有转换真实病例、读取像素、运行模型、下载、训练、GPU或推送。后续审查此文档变动用`repository_contracts`两项定向门及`git diff --check`。
 - 下一项可直接认领的唯一任务：以本交接提交为基线，只在`experiments/remind_mr_grid_evidence.py`、`tests/test_remind_mr_grid_evidence.py`与本文件“当前交接”实现/记录离线、只读、header-only的`research_mr_grid_v1`证据卡生成器。复用现有`dicom_geometry`计算而不改它，固定来源摘要和单例身份，输出完整数值、冲突及`REJECTED`/`QUARANTINED_FOR_SOURCE_ADJUDICATION`，不得返回可运行`SeriesVolume`或触发适配器/模型；008必须保持不可运行。测试至少含一致网格、同shape错患者/Study/Series/FoR、重复SOP、缺片/混栈、声明冲突、累计漂移、SEG错来源与无显式引用；测试应证明同形坏例确实失败。验收命令：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence`、`ruff check experiments/remind_mr_grid_evidence.py tests/test_remind_mr_grid_evidence.py`、`git diff --check`；若需像素、安装、下载、改变现行几何门、真实前向或未授权读取则停受影响分支并交回精确缺口。原1/1/1保持封存，不把隔离证据卡当输入准入。
 
+#### 目标模式补验：发布DICOM不含原始生成版本（2026-11-01）
+
+- 对封存008 MR ZIP的364份DICOM只读`stop_before_pixels=True`检查，`OriginalAttributesSequence`、`ContributingEquipmentSequence`、`DerivationImageSequence`、`SourceImageSequence`、`ReferencedImageSequence`、`ReferencedSeriesSequence`、`ConversionSourceAttributesSequence`、`SourceInstanceSequence`及`SoftwareVersions`均为0/364。代表头显示`Manufacturer=Unknown manufacturer`、`ManufacturerModelName=Unknown model`、`ImageType=ORIGINAL/PRIMARY/MPR`；文件元数据`SourceApplicationEntityTitle=POSDA`、`ImplementationVersionName=0.5`。这些标签不能绑定当年Slicer/ITK/GDCM版本；`ImageType=ORIGINAL`也不能推翻作者记录的NRRD→DICOM转换。该检查未读PixelData、未输出患者/Study/Series/SOP UID或绝对IPP。
+- 对上一条唯一执行任务的验收补充：证据卡要明确记录这些溯源字段的缺失与POSDA文件元数据的解释边界，缺失不得默认为作者版本已核实；保留`QUARANTINED_FOR_SOURCE_ADJUDICATION`，不得因此让008进入`SeriesVolume`、零前向预检或模型。此补验没有改变封存1/1/1，也没有新授权。
+
 ### 第一阶段复核补充：MUI-008-HEADER-REVIEW-20261031（只读头审计完成，输入仍未就绪）
 
 Feedback for review
