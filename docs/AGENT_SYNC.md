@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立审查：f071bc7资源线程边界未通过，保留真实前向事实（2026-11-01）
+
+- 已核事实：`f071bc7`仅新增约定的研究脚本与测试并更新本交接，用户`AGENTS.md`差异未纳入。审查会话重跑合成测试7/7、Ruff、`git diff --check`和文档门36/36均通过；只读核实际`report.json` SHA`1ff661f2621f9a250afab433822622956e401799feb1b6b6fb5273028725e9db`、候选及6份实现SHA相符。真实203候选8449体素经默认provider/绑定读取，NeuroVFM编码器确实前向1次，输出233×768有限特征；53次组RSS样本峰值3502522368B，清理确认，类型unknown。独立用原来源网格和报告变换把真实候选mask最近邻重采样至官方processed网格，得到4个patch足迹，与按源体素中心映射的4个完全相同；官方背景过滤只保留其中1个，故现有距离仅是部分病灶的技术观察，不能作为瘤种效果或完整ROI表示。未重跑任何模型前向。
+- 可复现阻断：上次交接规定“隔离CPU运行最多4线程”。`experiments/neurovfm_lesion_feature_probe.py`在模型前调用`study_data.read_series_directory`，而该函数目前使用`ThreadPoolExecutor(max_workers=min(16,(os.cpu_count() or 4)*2))`。审查会话对同一`VS-SEG-203/T1`数据做**无模型**只读调用，在不改变reader行为的局部记录器中实际观察`reader_workers_created=[16]`；被审提交只把PyTorch计算线程及BLAS/ITK环境设为4，未限制该I/O池。原运行没有采集全进程最大OS线程数，不能精确倒推出原运行峰值，但同代码同病例的16 worker路径说明没有满足“最多4线程”的可验证保证。故**P5-01A按原资源合同暂未通过**；不抹掉真实前向、空间映射和部分token结果，也不把采样内存通过替代线程边界。
+- 唯一最小修复任务：以`f071bc7`为base commit，只允许改`experiments/neurovfm_lesion_feature_probe.py`、`tests/test_neurovfm_lesion_feature_probe.py`和本文件“当前交接”。仅在该研究脚本的`validated_candidate`读盘范围内把现有`read_series_directory`的I/O池显式限为至多4，不改产品reader、DICOM解码/来源绑定/几何或NeuroVFM算子/预处理；记录实际创建的reader worker数与PyTorch/BLAS/ITK配置，区分“受控工作池≤4”和尚未实测的“全进程OS线程峰值”。新增实际入口测试，使同形120片读取路径在基线16 worker下先失败、修复后≤4；真实203只读无前向预检需与基线来源体数据、affine、SOP清单及候选绑定摘要逐字节/逐项相同，验证失败不得转模型构造。可新增该脚本的`--reader-preflight-only`独占新输出，不覆盖`report.json`；原真实前向回执原字节保留并继续标线程合同未验收。
+- 验收命令（仓库根目录）：`PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe`；`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/neurovfm_lesion_feature_probe.py tests/test_neurovfm_lesion_feature_probe.py`；`git diff --check`；只读实际`PYTHONPATH=experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/boa/bin/python experiments/neurovfm_lesion_feature_probe.py --case VS-SEG-203 --reader-preflight-only --output Annotation_Projects/neurovfm-lesion-203-reader-preflight-20261101/report.json`，须证明未触发forward intent、I/O worker≤4、数据及绑定摘要与旧结果相同。完成后同一本地提交完整Feedback for review并释放写入权，不推送。
+- 停止条件：修复后仍可能创建>4个reader worker、无前向预检改变源影像/候选字节、需修改`study_data.py`/模型/产品门或重跑203模型才能交代资源口径时，停受影响分支并记录原始失败。**本包不重跑已消耗的一次前向，不将旧run追认成满足4线程，也不训练/GPU/下载/推送。** 修复完成后直接转向病灶4个足迹仅保留1个和逐病灶类型模型缺口的有界实现任务，不回到泛化审计。
+
 ### 当前执行反馈：P5-01A候选驱动NeuroVFM特征探针（2026-11-01，待独立复核）
 
 Feedback for review
