@@ -108,6 +108,28 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-02A病灶三类线性头协议与训练准备入口完成（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `feat: implement bound lesion type head protocol and preparation entry` 同一提交；任务基线28073d8、代码基线f982896。仅新增两指定文件及当前交接，用户AGENTS.md差异保留；工作会话提交后释放写入权，不推送。目标active，工程协议完成不等于分类目标完成。
+Scope completed: 实现可运行768维病灶token均值→三类CPU线性头、绑定输出、固定协议模型包安全保存/重开，以及prepare-only输入/患者划分校验；真实45例清单全部NOT_READY，无fit或新encoder前向。
+Files changed: experiments/p5_lesion_type_head.py（新增）、tests/test_p5_lesion_type_head.py（新增）、docs/AGENT_SYNC.md。
+
+- 固定representation NEUROVFM_VOXEL_SUPPORT_V2_LESION_TOKEN_MEAN_768_V1，三类schwannoma/meningioma/glioma及顺序；绑定encoder/官方source/config/完整物理支撑合同，均值只取绑定lesion token，线性参数3×768+3=2307，未做标准化或用验证/240估计统计量。输入绑定patient/lesion_id、mask版本/摘要、source/双几何/特征及病灶索引摘要，逐项对照外部期待身份，防同shape错来源、改mask或挪token组。
+- 模型包独占保存，同一≤1MiB+1字节快照贯穿外部SHA/ZIP成员与大小/allow_pickle=False/数组及metadata核验，权重重开只读。只允许MANUALLY_SPECIFIED_PROTOCOL_FIXTURE、trained=false/calibrated=false/training_evidence=null；本包尚不支持合格真实训练模型包，后续需在具体fit证据下扩展而非自填trained。研究输出保留全部原始logits/模型数组摘要及同一病灶身份，type_status=unknown、prediction=null、lesion_type_admission=false，未调用argmax/softmax冒充结果。没有产品/GUI门变更。
+- 输入协议校验接受独立传入的可信逐病灶证据registry，对照患者+lesion、病理标签/来源配对/几何、外部特征artifact SHA及绑定；复用现有别名/封存名单，train/val/test患者不得交叉，重复病灶及任一划分缺三类拒绝。registry信任由外部来源审定，不由packet自填布尔值授予；当前仅人工合成PROTOCOL_FIXTURE验证此协议，没有据此宣布任何真实输入已准入。
+- 旧cohort实际prepare-only：Annotation_Projects/p5-type-head-preparation-20261101/report.json SHA 89803781ff1e8d7c9a73934ad0eec14b006dc9f80aaa882c829fe3d0d023289b；状态NOT_READY、exit1为预期拒绝，不包装通过。45/45全部保留（train各类10、validation各类5），无对应冻结768维token特征、可信逐病灶标签/来源registry与现行空间准入回执；15个ReMIND保留SEG显式MR来源未证、008/022保留MR网格拒绝。来源与类别完全混淆、无独立test/健康阴性/OOD/预测mask端到端验证均非由prepare通过解决。旧ROI不自动转成训练特征，三类目标未缩减。
+- 可审拟合配置已随报告落盘：仅冻结encoder后的2307参数线性头，完整批SGD lr0.01/weight_decay0.0001、200epochs/seed20261101、无标准化；train优化，val仅选模型，test冻结后一次、不选阈值。拟议CPU≤4/interop1、300秒/2GiB采样停止线，预算只涵盖小头fit、不含特征提取，非实测时间或授权。尚缺明确合格病例特征提取任务授权及输入门通过后一次CPU拟合授权；不涉及用户端训练/GPU/下载/产品准入。
+- 只读既有240特征经修复加载器导入技术packet，严格固定240患者/候选摘要，尝试train用途在sealed_or_unapproved_feature门拒绝；未对它运行线性头或encoder，原NPZ/run SHA保持。此接口仅技术读取，不把candidate-region当已判病灶或可训练样本。
+
+Validation（根目录）：
+- PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_p5_lesion_type_head test_neurovfm_lesion_feature_probe：新9/9及相关22/22，共31/31、exit0。人工矩阵数值[3,7,-1]与2307参数、同病灶保存重开、外部模型SHA/捕获后置换/超限、类顺序/representation、来源/mask版本/feature/索引SHA、NaN/shape/越界、伪造trained/calibrated不升级、患者别名/跨划分重叠/sealed240、重复病灶/标签来源/几何/外部artifact证据不足、缺类/ROI冒充均有拒绝控制。无真实或合成fit/optimizer。
+- /opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/p5_lesion_type_head.py tests/test_p5_lesion_type_head.py、git diff --check通过；文档两门提交前核验。
+- PYTHONPATH=experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/p5_lesion_type_head.py --prepare-only --cohort Annotation_Projects/classification-prototype-45/cohort.json --output Annotation_Projects/p5-type-head-preparation-20261101/report.json：exit1/NOT_READY，45/45分母不删。validation.json记录新模块/测试SHA、实际240训练拒绝与模型/fit次数0，仅忽略目录。
+Known limits / failures: 目前只有人工权重协议模型，尚无真实训练分类头/校准/病灶级类型效能；本包不是自动识别功能通过。旧45例缺同representation特征及可信空间/逐病灶标签来源，不可直接fit；来源混淆使内部准确性即便未来很高也不能支持肿瘤类型泛化。prepare-only给出数据资格/资源/权限需求，不自动解决医学证据或代签授权。
+Decision requested: 本工程包不需新用户选择，交独立复核后确定真正fit前最小可执行病例/数据资格闭合及具体授权；不重复问已授权工程步骤。
+Next safe task: 独立核新模块的同病灶身份/模型包/患者隔离反例及旧45全部拒绝。通过后直接实现实际特征训练数据的安全桥接与证据资格（避免新清点报告或单例距离），将来源/空间未决限定到受影响病例，明确可合格的三类最小开发集合与所需一次有界提取/fit授权；不得使用封存240或绕过008/022/SEG配对问题。
+
 ### 独立复核通过；唯一下一项为真正病灶类型头工程实现（2026-11-01）
 
 - Review passed：`f982896`仅改约定的加载器/测试/当前交接；独立核一次有界不可变快照贯穿外部SHA、ZIP及NumPy，重跑22/22、Ruff、diff和文档36项通过。新进程用修复加载器与外部原SHA/绑定重读真实244×768，数组摘要及SEALED_VS_TEST_TECHNICAL_ARTIFACT_NOT_TRAIN_OR_TUNE/usable_for_training=false一致，原run/NPZ摘要保持；修复后捕获前置换拒绝、捕获后只返回已验快照、增长超限先于NumPy拒绝。P5-01C在固定研究输入编码/安全持久化范围收口，类型识别仍未完成。
