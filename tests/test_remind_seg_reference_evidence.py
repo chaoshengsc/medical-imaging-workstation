@@ -142,6 +142,34 @@ class SegHeaderEvidenceTests(TestCase):
         args[1].append(copy.deepcopy(args[1][1]))
         self.assertEqual(self.run_card(args)['geometry_status'], 'REJECTED')
 
+    def test_declared_pitch_conflict_and_partial_metadata(self):
+        for mode in ('all_conflict', 'one_conflict', 'one_missing', 'all_missing', 'single_frame', 'gap'):
+            with self.subTest(mode=mode):
+                args = sample(False); seg = args[0]
+                shared = seg.SharedFunctionalGroupsSequence[0]
+                if mode == 'all_conflict':
+                    shared.PixelMeasuresSequence[0].SpacingBetweenSlices = 2
+                elif mode in ('one_conflict', 'one_missing'):
+                    measures = copy.deepcopy(shared.PixelMeasuresSequence)
+                    del shared.PixelMeasuresSequence
+                    for frame in seg.PerFrameFunctionalGroupsSequence:
+                        frame.PixelMeasuresSequence = copy.deepcopy(measures)
+                    target = seg.PerFrameFunctionalGroupsSequence[-1].PixelMeasuresSequence[0]
+                    if mode == 'one_conflict':
+                        target.SpacingBetweenSlices = 2
+                    else:
+                        del target.SpacingBetweenSlices
+                elif mode == 'all_missing':
+                    del shared.PixelMeasuresSequence[0].SpacingBetweenSlices
+                elif mode == 'single_frame':
+                    seg.PerFrameFunctionalGroupsSequence = Sequence([seg.PerFrameFunctionalGroupsSequence[0]])
+                    seg.NumberOfFrames = 1
+                else:
+                    seg.PerFrameFunctionalGroupsSequence[-1].PlanePositionSequence[0].ImagePositionPatient[2] = 4
+                result = self.run_card(args)
+                self.assertEqual(result['geometry_status'], 'REJECTED')
+                self.assertTrue(result['failures'])
+
     def test_missing_plane_retains_quantitative_failure(self):
         args = sample(False)
         args[0].PerFrameFunctionalGroupsSequence[0].PlanePositionSequence[0].ImagePositionPatient[2] += .2

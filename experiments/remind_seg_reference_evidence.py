@@ -5,7 +5,14 @@ from pathlib import Path
 
 import numpy as np
 
-from dicom_geometry import POSITION_ATOL_MM, _is_orthonormal_iop, patient_coordinate
+from dicom_geometry import (
+    ORIENTATION_CONSISTENCY_ATOL,
+    POSITION_ATOL_MM,
+    SPACING_ATOL_MM,
+    SPACING_RTOL,
+    _is_orthonormal_iop,
+    patient_coordinate,
+)
 from experiments import remind_mr_grid_evidence as grid
 from experiments.remind_mr_input_preflight import HEADER_REPORT, HEADER_SHA, SEALED, frozen_inputs
 from tumor_model_admission import dicom_fields_sequence_evidence
@@ -101,6 +108,44 @@ def reference_evidence(seg, mr):
             'state': 'HEADER_REFERENCES_MATCH_ONLY' if series or sops else 'MISSING_EXPLICIT_SOURCE_REFERENCES'}
 
 
+def seg_pitch_evidence(seg, frames):
+    """A centre-distance declaration is separate from nominal slice thickness."""
+    grid.require(len(frames) >= 2, 'seg_pitch_insufficient_frames')
+    positions, orientations, declared = [], [], []
+    for frame in frames:
+        positions.append(vector(macro(seg, frame, 'PlanePositionSequence').ImagePositionPatient, 3))
+        ori = vector(macro(seg, frame, 'PlaneOrientationSequence').ImageOrientationPatient, 6)
+        grid.require(_is_orthonormal_iop(ori), 'invalid_seg_direction')
+        orientations.append(ori)
+        measures = macro(seg, frame, 'PixelMeasuresSequence')
+        grid.require(hasattr(measures, 'SpacingBetweenSlices'), 'seg_declared_pitch_missing')
+        declared.append(float(measures.SpacingBetweenSlices))
+    grid.require(all(np.allclose(ori, orientations[0], rtol=0, atol=ORIENTATION_CONSISTENCY_ATOL)
+                     for ori in orientations), 'seg_pitch_direction_changes')
+    normal = np.cross(orientations[0][:3], orientations[0][3:])
+    normal /= np.linalg.norm(normal)
+    projected = np.sort(np.asarray(positions) @ normal)
+    gaps = np.diff(projected)
+    grid.require(np.isfinite(declared).all() and np.all(np.asarray(declared) > SPACING_ATOL_MM),
+                 'seg_declared_pitch_invalid')
+    pitch = float(np.median(gaps))
+    grid.require(np.all(gaps > SPACING_ATOL_MM), 'seg_pitch_duplicate_positions')
+    grid.require(np.allclose(gaps, pitch, rtol=SPACING_RTOL, atol=SPACING_ATOL_MM),
+                 'seg_pitch_irregular_or_discontinuous')
+    grid.require(np.allclose(declared, declared[0], rtol=SPACING_RTOL, atol=SPACING_ATOL_MM),
+                 'seg_declared_pitch_inconsistent')
+    grid.require(np.allclose(declared, pitch, rtol=SPACING_RTOL, atol=SPACING_ATOL_MM),
+                 'seg_declared_pitch_disagrees_with_positions')
+    idx = np.arange(len(projected), dtype=float)
+    centred = idx-idx.mean()
+    fitted_slope = float(np.dot(centred, projected-projected.mean()) / np.dot(centred, centred))
+    residual = float(np.abs(projected-(projected.mean()+centred*fitted_slope)).max())
+    grid.require(residual <= POSITION_ATOL_MM, 'seg_pitch_full_stack_budget_exceeded')
+    return {'state': 'SEG_CENTRE_PITCH_CONSISTENT', 'declared_values_mm': sorted(set(declared)),
+            'observed_min_median_max_mm': [float(gaps.min()), pitch, float(gaps.max())],
+            'max_fixed_normal_ls_residual_mm': residual, 'slice_thickness_used_as_pitch': False}
+
+
 def seg_evidence(seg, mr, patient, item, mr_card):
     frames = list(getattr(seg, 'PerFrameFunctionalGroupsSequence', []))
     declared = int(getattr(seg, 'NumberOfFrames', 0))
@@ -150,8 +195,18 @@ def seg_evidence(seg, mr, patient, item, mr_card):
                 if str(exc) == 'frame_explicit_sop_disagrees_with_geometry':
                     result['pairing_status'] = 'REJECTED'
             result['frames'][index] = card
-        if all(c['status'] == 'MAPPED' for c in result['frames']):
-            result['geometry_status'] = 'GEOMETRICALLY_COMPATIBLE_ONLY'
+        try:
+            result['seg_pitch'] = seg_pitch_evidence(seg, frames)
+            if all(c['status'] == 'MAPPED' for c in result['frames']):
+                mapped_indices = sorted(c['mr_sorted_slice'] for c in result['frames'])
+                grid.require(bool(np.all(np.diff(mapped_indices) == 1)), 'seg_mapping_not_continuous')
+                result['geometry_status'] = 'GEOMETRICALLY_COMPATIBLE_ONLY'
+        except (ValueError, AttributeError, TypeError) as exc:
+            result['failures'].append(str(exc))
+            result['seg_pitch'] = {'state': 'REJECTED_OR_UNDETERMINED', 'failure': str(exc)}
+            for card in result['frames']:
+                if card['status'] == 'MAPPED':
+                    card.update(status='REJECTED', local_plane_mapping_status='MAPPED', failure=str(exc))
         result['segment_number'] = numbers[0]
         result['frame_completeness'] = 'DECLARED_COUNT_ONLY_NOT_ORIGINAL_ANATOMICAL_COMPLETENESS'
     except (ValueError, AttributeError, TypeError) as exc:

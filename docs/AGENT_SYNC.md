@@ -108,6 +108,22 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### SEG中心距修复反馈与主线收束（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节与 `fix: validate SEG declared pitch against frame centres` 同一提交；代码基线296ef8b、审查交接132e2d5。仅下列三文件，用户AGENTS.md差异保持；工作会话已释放写入权交回独立审查，不推送。
+Scope completed: 关闭SEG声明中心距只核正有限的漏检；按真实帧IPP沿固定法向排序核完整声明、声明一致性、实际相邻中心距、固定法向LS全栈残差和连续MR索引，不以SliceThickness替代中心距，不插值或改现有产品/研究门。
+Files changed: `experiments/remind_seg_reference_evidence.py`、`tests/test_remind_seg_reference_evidence.py`、本文件当前交接。
+Validation（仓库根目录）：
+- `PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_seg_reference_evidence.SegHeaderEvidenceTests.test_declared_pitch_conflict_and_partial_metadata`在旧实现exit1，6个子例均错误标兼容：实际1mm/全声明2mm、单帧声明冲突、单帧缺失、全部缺失、单帧不足以核中心距、非连续映射。修复后完整`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_seg_reference_evidence`为11/11、exit0，合法连续和无引用仍为头级兼容/来源UNVERIFIED。
+- 新SEG中心距诊断复用SPACING_RTOL=0.001、SPACING_ATOL_MM=0.0001及POSITION_ATOL_MM=0.001。声明缺失/冲突、无法建立固定法向或中心距、LS残差超界、映射MR索引不连续均拒绝；原局部映射若通过但卷级中心距失败，保留local_plane_mapping_status并把对应帧标拒绝。该专用证据卡不支持无证据的稀疏帧豁免，不声称所有合法DICOM SEG都必须连续。
+- 实际CLI `PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/remind_seg_reference_evidence.py --output Annotation_Projects/remind-seg-reference-20261101-corrected.json`：exit0。新报告SHA256 `6d41220d7fe28a7bfbaeb5c51f2cde14fc5089014a8c31e131e2f15d64f969db`；独立脚本逐项比较全部15例/600帧状态及失败原因与原final一致，仍388映射/212拒绝、10例头级兼容、SEG未核15/15、序列UNKNOWN15/15；008/022的MR拒绝不变。新增每例seg_pitch数值，未改写旧报告。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_seg_reference_evidence.py tests/test_remind_seg_reference_evidence.py`、`git diff --check`通过，文档两项定向门36/36通过。原final报告SHA `2ddce7f709f2b36975839aadc400894b255c8c6272c1323e24a721254dcc956f`、旧头级、11例技术预检及原三例回执摘要保持，原1/1/1不重跑。
+Known limits / failures: 296ef8b审查未过的事实保留；本修复等待独立审查，不称审查通过。没有像素解码、模型前向、训练/GPU、下载、GUI重复验收或远端操作；头级兼容仍不是SEG来源确认/可评分参考。新增中心距门仅属本研究证据卡，不改变现有运行准入。
+Decision requested: none。
+Next safe task: 独立复核本明确漏检后，按用户最新指令直接收束到能实测的模型能力闭环，不默认继续扩展通用数据审计。VS-SEG-203/240历史真实前向、203正常GUI/跨进程重开及7例OOD已有完成证据；不重复已耗用运行或把缓存演示充当新模型能力。下一包先以最小只读核对确认现有产物在当前版本可用，随后明确针对尚缺的自动找瘤/逐病灶分类能力的实际实现或验证包。ReMIND来源/参考问题只阻塞其评分与准入分支，保留失败账本；类型预测不由专用分割模型名或检查级高分推断。用户已明确在已有授权范围内无需再确认；具体新前向/训练等动作仍按已确认对象及资源边界核实际覆盖。
+
+
 ### 独立审查：296ef8b暂未通过，SEG声明片间距漏检（2026-11-01）
 
 - 已复核事实：提交`296ef8b`只改白名单三文件；审查会话重跑合成unittest 10/10、Ruff及`git diff --check`均通过，header-only `build_report(Path('.'))`与`remind-seg-reference-20261101-final.json`逐项相等，原SHA`2ddce7f709f2b36975839aadc400894b255c8c6272c1323e24a721254dcc956f`。现行报告为15例600帧、388 MAPPED/212 REJECTED、10例头级几何兼容，但SEG来源15/15 UNVERIFIED且序列15/15 UNKNOWN；旧头级、11例技术预检及冻结三例回执摘要未变。新Git/正式报告只存相对残差与散列；探索性工具stdout曾误出单帧绝对IPP的事实按反馈保留，不把那次输出当安全报告。
