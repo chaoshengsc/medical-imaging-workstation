@@ -108,6 +108,13 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### P5-14执行认领：用户直接批准修复后的额外一次目录读取（2026-11-01）
+
+- 用户在主会话对已发出的唯一P514批准问题直接回复“批准”；对应已审request-v4 SHA9a1504f6441928d2f3d65288705d9d5282a3cde21e4e4a4fee756c572f2586f6，固定同一MEN-v3目录、新增≤6HTTP/应用body≤4MiB/120秒/一次无重试，不含影像、表、模型、训练或GPU。root保留唯一写入，审查会话只读；重核源码/测试/argv及新run-once不存在后，仅将PENDING换为USER_APPROVAL_20261101_P514_DIRECTORY_ONLY执行一次，保留原P512失败及所有旧产物。下方等待批准的历史条件已解除，不扩大原授权。
+- **实际终止：** child exit1、NOT_READY/FIXED_FILE_METADATA/unsupported_object_host；唯一POST为201，API正文读取1521B、请求预留220B、合计1741B，probe1.105332s/wrapper1.155548s、stderr0。API状态/JSON/内层failureCode/固定handle/id/size/MD5/filename已核合，随后合并URL门拒绝；该门包含scheme/port/用户信息/fragment/path/host，**具体失败维度及实际hostname未记录、未知**，不能直接说某个主机不支持或所有权限已通过。0对象请求/目录/member/影像/encoder/fit；一次额度已耗，不重试，也不读取已关闭的响应。
+- 原始证据在`Annotation_Projects/p5-men-api-201-fix-request-20261101/`：run-once/report.json SHA`f18db61ead5b1719b94e0ae617ec23a370b16d846fb976bae8b14669eff27bc8`、attempt-reservation.json SHA`2c0a558751519db4747cba4585f3caa9006615afb05caf716b41f7712996cb9f`、p514-execution-receipt.json SHA`c579b2e041c0a90a9b936d58513f19a1aa68442cdc5f84904145d7fd642d57fd`。新进程p514-fresh-process-verification.json只本地核真实状态、计数、exit、实施pin、批准引用；旧11/P512原失败/cohort/用户AGENTS不变，无CDF文件。未因wrapper exit0把child失败算成功。
+- 下一项先交独立定向复核，再依据官方完整下载后端合同补足URL校验和不含签名/路径/查询正文的安全失败诊断；不猜实际URL、不直接放行任意主机、不马上再问一次盲试或复跑。源码/新申请未变，类型unknown、真实MEN输入和分类仍未完成。此次仅更新当前交接，无产品/模型变更。
+
 ### P5-13独立复核通过；下一项为固定v4目录申请的额外一次许可（2026-11-01）
 
 - 已复核`d9150ab`相对670e00d的全部差异：工具逻辑仅API状态200→200/201，Range206、身份/JSON/大小/URL及资源门未放宽；原17测试保留。独立新进程目录套件20/20（0.244s）、两文件Ruff、文档60/60、diff check通过；修前201失败日志和官方CREATED片段保留。正常200/201的普通/源量级ZIP64完整夹具及201内层/坏JSON/长度/身份拒绝、其它状态body0、对象200body0、发布失败分母均已检查。这是离线协议修复通过，**不是真实目录或医学效果通过**。
