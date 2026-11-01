@@ -26,6 +26,11 @@ SUPPORT_CONTRACT = 'SOURCE_VOXEL_SUPPORT_PATCH_COVERAGE_V2'
 ORACLE_ERROR_MM = 1e-7
 OUTWARD_PAD_AXIS_MM = 5e-7
 NUMERICAL_BOUND_MM = 1e-6
+REVIEWED_PREFLIGHT_SHA = '7e3a4bdc3cb2edcf70bd64ff1a98093d6eb051898f5f1315556abbecfedb04dc'
+FEATURE_KIND = 'RESEARCH_LESION_TOKEN_FEATURES_NOT_CLASSIFICATION'
+FEATURE_BINDINGS = {'reviewed_preflight', 'candidate', 'mask', 'source_binding', 'source_geometry',
+                    'processed_geometry', 'encoder', 'official_source', 'normalization_config',
+                    'implementation', 'token_coordinates', 'selected_patch_values'}
 
 
 def activate_case(case):
@@ -369,7 +374,108 @@ def voxel_support_coverage(mask, source_affine, processed_affine, loaded, proces
     return support, result
 
 
-def child(work, *, coverage_contract='nn-equality-v1', preflight_only=False):
+
+def json_digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+
+
+def load_reviewed_preflight(path):
+    require(digest(path) == REVIEWED_PREFLIGHT_SHA, 'reviewed_preflight_sha_mismatch')
+    report = json.loads(Path(path).read_text())
+    require(report['case'] == 'VS-SEG-240' and report['coverage_contract'] == 'voxel-support-v2'
+            and report['status'] == 'SUPPORT_V2_PREFLIGHT_PASSED'
+            and not report['forward_completed'] and not report['encoder_constructed']
+            and not report['head_constructed'] and not report['forward_attempt_intent_recorded'],
+            'reviewed_preflight_not_eligible')
+    return report
+
+
+def source_geometry_bindings(candidate, source_affine, processed_affine):
+    binding = candidate.source_binding
+    return {'source_binding': json_digest({'source': binding.source_digest,
+             'geometry': binding.geometry_digest, 'ordered_sops': binding.ordered_sop_digest}),
+            'source_geometry': array_digest(source_affine), 'processed_geometry': array_digest(processed_affine)}
+
+
+def verify_reviewed_input(report, actual, bindings, expected_bindings):
+    # Both groups are required; no missing identity is filled from the expected side.
+    require(bindings == expected_bindings and bool(bindings), 'reviewed_source_binding_changed')
+    fields = ('candidate_sha256', 'mask_sha256', 'token_coordinates_sha256', 'selected_patch_values_sha256',
+              'lesion_token_indices', 'control_token_indices', 'model_assets')
+    require(all(field in actual and actual[field] == report[field] for field in fields), 'reviewed_input_pin_changed')
+    require(actual['support_coverage']['contract'] == SUPPORT_CONTRACT, 'reviewed_contract_changed')
+    for field in ('source_voxels', 'source_corners_checked', 'centre_patch_count', 'nn_patch_count', 'support_patch_count'):
+        require(actual['support_coverage'][field] == report['support_coverage'][field], 'reviewed_coverage_changed')
+    require(actual['recovery'] == report['recovery'] and actual['mapping'] == report['mapping'], 'reviewed_selection_changed')
+
+
+def validate_feature_arrays(arrays, metadata, expected_bindings):
+    import numpy as np
+    require(metadata.get('schema') == 'MUI_RESEARCH_FEATURES_V1' and metadata.get('result_kind') == FEATURE_KIND
+            and metadata.get('type_status') == 'unknown' and metadata.get('coverage_contract') == SUPPORT_CONTRACT
+            and metadata.get('usable_for_training') is False
+            and metadata.get('data_role') == 'SEALED_VS_TEST_TECHNICAL_ARTIFACT_NOT_TRAIN_OR_TUNE',
+            'research_feature_identity')
+    bindings = metadata.get('bindings')
+    require(isinstance(bindings, dict) and set(bindings) == FEATURE_BINDINGS and bindings == expected_bindings
+            and all(isinstance(v, str) and len(v) == 64 and all(c in '0123456789abcdef' for c in v)
+                    for v in bindings.values()), 'research_feature_bindings')
+    require(set(arrays) == {'features', 'coordinates', 'lesion_indices', 'control_indices'}, 'research_feature_members')
+    f, c, lesion, control = (arrays[k] for k in ('features', 'coordinates', 'lesion_indices', 'control_indices'))
+    require(f.dtype == np.float32 and f.ndim == 2 and 0 < len(f) <= 512 and f.shape[1] == 768
+            and np.isfinite(f).all(), 'research_feature_values')
+    require(c.dtype == np.int64 and c.shape == (len(f), 3) and (c >= 0).all()
+            and len(set(map(tuple, c))) == len(c), 'research_feature_coordinates')
+    require(all(a.dtype == np.int64 and a.ndim == 1 and (a >= 0).all() and (a < len(f)).all()
+                for a in (lesion, control)), 'research_feature_indices')
+    validate_groups(lesion.tolist(), control.tolist())
+    require(metadata.get('arrays_sha256') == {k: array_digest(v) for k, v in arrays.items()}, 'research_feature_array_digest')
+    require(array_digest(c) == bindings['token_coordinates'], 'research_feature_coordinate_binding')
+
+
+def load_research_features(path, expected_bindings, *, expected_file_sha):
+    import zipfile
+
+    import numpy as np
+    require(Path(path).is_file() and Path(path).stat().st_size <= 8*1024**2, 'research_feature_file_size')
+    require(digest(path) == expected_file_sha, 'research_feature_file_sha_mismatch')
+    with zipfile.ZipFile(path) as z:
+        infos = z.infolist()
+        expected = {'features.npy', 'coordinates.npy', 'lesion_indices.npy', 'control_indices.npy', 'metadata_json.npy'}
+        require(len(infos) == 5 and {i.filename for i in infos} == expected
+                and all(0 < i.file_size <= 4*1024**2 and not i.flag_bits & 1 for i in infos)
+                and sum(i.file_size for i in infos) <= 8*1024**2, 'research_feature_archive_members')
+    with np.load(path, allow_pickle=False) as data:
+        meta = data['metadata_json']
+        require(meta.dtype == np.uint8 and meta.ndim == 1 and len(meta) <= 65536, 'research_feature_metadata')
+        metadata = json.loads(meta.tobytes().decode('utf8'))
+        arrays = {k: data[k].copy() for k in ('features', 'coordinates', 'lesion_indices', 'control_indices')}
+    require(isinstance(metadata, dict), 'research_feature_metadata')
+    validate_feature_arrays(arrays, metadata, expected_bindings)
+    return arrays, metadata
+
+
+def save_research_features(path, features, coordinates, lesion, control, bindings):
+    import numpy as np
+    arrays = {'features': features, 'coordinates': coordinates, 'lesion_indices': lesion, 'control_indices': control}
+    metadata = {'schema': 'MUI_RESEARCH_FEATURES_V1', 'result_kind': FEATURE_KIND,
+                'type_status': 'unknown', 'coverage_contract': SUPPORT_CONTRACT, 'bindings': bindings,
+                'usable_for_training': False, 'data_role': 'SEALED_VS_TEST_TECHNICAL_ARTIFACT_NOT_TRAIN_OR_TUNE',
+                'arrays_sha256': {k: array_digest(v) for k, v in arrays.items()}}
+    validate_feature_arrays(arrays, metadata, bindings)
+    require(not Path(path).exists(), 'research_feature_output_exists')
+    with Path(path).open('xb') as stream:
+        np.savez_compressed(stream, **arrays, metadata_json=np.frombuffer(json.dumps(metadata, sort_keys=True).encode(), dtype=np.uint8))
+    file_sha = digest(path)
+    restored, restored_metadata = load_research_features(path, bindings, expected_file_sha=file_sha)
+    require(restored_metadata == metadata and all(restored[k].dtype == a.dtype and restored[k].shape == a.shape
+            and restored[k].tobytes() == a.tobytes() for k, a in arrays.items()) and digest(path) == file_sha,
+            'research_feature_roundtrip_changed')
+    return {'file_sha256': file_sha, 'arrays_sha256': metadata['arrays_sha256'],
+            'bindings': bindings, 'safe_roundtrip_bit_identical': True, 'result_kind': FEATURE_KIND}
+
+
+def child(work, *, coverage_contract='nn-equality-v1', preflight_only=False, reviewed_preflight=None):
     for name in ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
                  'ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS', 'NUMEXPR_NUM_THREADS'):
         os.environ[name] = '4'
@@ -381,6 +487,14 @@ def child(work, *, coverage_contract='nn-equality-v1', preflight_only=False):
         while not (work/'permit').is_file():
             require(time.monotonic() < deadline, 'monitor_permit_missing')
             time.sleep(.02)
+        reviewed = load_reviewed_preflight(reviewed_preflight) if reviewed_preflight else None
+        if reviewed is not None:
+            for name, expected in reviewed['implementation_sha256'].items():
+                if name not in ('experiments/neurovfm_lesion_feature_probe.py', 'tests/test_neurovfm_lesion_feature_probe.py'):
+                    require(digest(ROOT/name) == expected, 'reviewed_dependency_implementation_changed')
+            require(digest(ENCODER.parent/'config.json') == 'c7a4ef6aa982611f067b36aa3a9847fe4f20798dbd6642ff58d210100bbfaef9',
+                    'reviewed_normalization_config_changed')
+            require(digest(WHEEL) == '714135704d54f42adc77585d54747e9d42580e03746ca90441e869ba7b3fc324', 'reviewed_wheel_changed')
         from neurovfm_static_audit import audit
         contract = audit(ENCODER, HEAD, SOURCE)
         require(contract['all_checks_passed'], 'model_asset_audit_failed')
@@ -439,7 +553,7 @@ def child(work, *, coverage_contract='nn-equality-v1', preflight_only=False):
         full_mapping['controls_used_for_forward'] = False
         result['gate_status']['loaded_corners'] = 'PASS'
         support_v2 = coverage_contract == 'voxel-support-v2'
-        require(not support_v2 or preflight_only, 'v2_forward_not_authorized')
+        require(not support_v2 or preflight_only or reviewed is not None, 'v2_forward_not_authorized')
         nn_footprints, nn_info = nearest_neighbor_footprints(candidate.mask_zyx, series.affine,
             trace['processed_affine'], trace['processed_size_xyz'], trace['view'], allow_empty=support_v2)
         if support_v2:
@@ -486,32 +600,66 @@ def child(work, *, coverage_contract='nn-equality-v1', preflight_only=False):
         require(batch['mode'] == ['mri'] and tokens.shape == (len(coords), 1024)
                 and torch.isfinite(tokens).all(), 'invalid_official_batch')
         require(batch['series_cu_seqlens'].tolist() == [0, len(tokens)], 'invalid_series_boundaries')
-        if preflight_only:
+        if preflight_only or reviewed is not None:
             result.update(status='SUPPORT_V2_PREFLIGHT_PASSED', mapping=mapping,
                           source_to_official_loaded_max_corner_error_mm=trace['loaded_error_mm'],
                           token_coordinates_sha256=array_digest(coords), selected_patch_values_sha256=array_digest(full_values[selected]),
                           encoder_constructed=False, head_constructed=False, forward_intent_created=False,
                           lesion_token_indices=lesion.tolist(), control_token_indices=control.tolist())
-            with (work/'result.json').open('x') as f:
-                json.dump(result, f, indent=2, allow_nan=False)
-            return 0
+            if preflight_only:
+                with (work/'result.json').open('x') as f:
+                    json.dump(result, f, indent=2, allow_nan=False)
+                return 0
+        if reviewed is not None:
+            # The byte-pinned candidate already contains the source lattice and
+            # source identity used to qualify this newly read series.
+            with np.load(CANDIDATE, allow_pickle=False) as stored:
+                candidate_meta = json.loads(stored['metadata_json'].tobytes())
+            source = candidate_meta['source_binding']
+            expected_bindings = {'source_binding': json_digest({'source': source['source_digest'],
+                'geometry': source['geometry_digest'], 'ordered_sops': source['ordered_sop_digest']}),
+                'source_geometry': array_digest(np.asarray(candidate_meta['affine_lps'], dtype=np.float64))}
+            reviewed_mapping = np.asarray(reviewed['original_full_mapping']['source_to_processed_index_matrix'])
+            expected_bindings['processed_geometry'] = array_digest(np.asarray(candidate_meta['affine_lps']) @ np.linalg.inv(reviewed_mapping))
+            actual_bindings = source_geometry_bindings(candidate, series.affine, trace['processed_affine'])
+            # Geometry inversion need not be byte stable: test physical affine
+            # agreement first, then bind the actual matrix bytes for the artifact.
+            require(np.allclose(np.asarray(candidate_meta['affine_lps']) @ np.linalg.inv(reviewed_mapping),
+                                trace['processed_affine'], rtol=0, atol=1e-10), 'reviewed_processed_geometry_changed')
+            expected_bindings['processed_geometry'] = actual_bindings['processed_geometry']
+            verify_reviewed_input(reviewed, result, actual_bindings, expected_bindings)
+            result.update(status='READY_FOR_REVIEWED_FORWARD', reviewed_input_pins_matched=True,
+                          reviewed_preflight_sha256=REVIEWED_PREFLIGHT_SHA)
         config = json.loads((ENCODER.parent/'config.json').read_text())
         normalize = normalization_class(custom_stats_list=config.get('normalization_stats'))
         normalized = normalize.normalize(tokens.clone(), batch['mode'], batch['path'],
                                         cu_seqlens=batch['series_cu_seqlens'], sizes=batch['size'])
         require(torch.isfinite(normalized).all(), 'nonfinite_normalized_tokens')
         encoder = _build_cpu_class(SOURCE, WHEEL)(**config['params']).eval()
+        result['encoder_constructed'] = True
         encoder.load_state_dict(torch.load(ENCODER, map_location='cpu', weights_only=True, mmap=True), strict=True)
         (work/'forward-intent.json').write_text('{"attempt":1}\n')
+        result['forward_attempted'] = True
         started = time.monotonic()
         with torch.inference_mode(), torch.autocast('cpu', dtype=torch.bfloat16):
             features = encoder(normalized, batch['coords'], cu_seqlens=batch['series_cu_seqlens'],
                                max_seqlen=batch['series_max_len'], use_flash_attn=False)
+        result.update(forward_completed=True, forward_intent_created=True, gate_status=dict(result['gate_status'], model='RETURNED_UNVALIDATED'))
         require(features.shape == (len(coords), 768) and torch.isfinite(features).all(), 'invalid_encoder_features')
+        result['gate_status']['model'] = 'PASS'
         a, b = features[lesion].float().mean(0), features[control].float().mean(0)
         require(a.norm() > 0 and b.norm() > 0, 'zero_pooled_embedding')
         cosine = float(torch.nn.functional.cosine_similarity(a, b, dim=0))
         l2 = float(torch.linalg.vector_norm(a-b))
+        if reviewed is not None:
+            feature_bindings = dict(actual_bindings, reviewed_preflight=REVIEWED_PREFLIGHT_SHA,
+                candidate=CANDIDATE_SHA, mask=array_digest(candidate.mask_zyx),
+                encoder=contract['encoder']['sha256'], official_source=json_digest(contract['source']),
+                normalization_config=digest(ENCODER.parent/'config.json'), implementation=digest(__file__),
+                token_coordinates=array_digest(coords), selected_patch_values=array_digest(full_values[selected]))
+            feature_receipt = save_research_features(work/'research-features.npz', features.float().numpy(),
+                coords.astype(np.int64), lesion.astype(np.int64), control.astype(np.int64), feature_bindings)
+            result['research_features'] = feature_receipt
         result.update(status='TECHNICAL_FEATURE_PROBE_COMPLETED', forward_completed=True,
             forward_seconds=time.monotonic()-started,
             model={'source_commit': contract['source']['commit'], 'encoder_sha256': contract['encoder']['sha256'],
@@ -533,7 +681,8 @@ def child(work, *, coverage_contract='nn-equality-v1', preflight_only=False):
                          'Patch pooling is irreversible; no voxelwise classification',
                          'No trained or calibrated lesion-type head; type remains unknown'])
     except Exception as exc:
-        result.update(error_type=type(exc).__name__)
+        result.update(status='STOP_AFTER_FORWARD' if result['forward_completed'] else 'STOPPED_BEFORE_FORWARD',
+                      error_type=type(exc).__name__)
         if isinstance(exc, ProbeRejected):
             result['failure_code'] = str(exc)
     with (work/'result.json').open('x') as f:
@@ -541,7 +690,7 @@ def child(work, *, coverage_contract='nn-equality-v1', preflight_only=False):
     return 0
 
 
-def parent(output, *, coverage_contract='nn-equality-v1', preflight_only=False):
+def parent(output, *, coverage_contract='nn-equality-v1', preflight_only=False, reviewed_preflight=None):
     require(not output.exists() and not output.is_symlink(), 'output_exists')
     require(not output.parent.exists(), 'output_run_directory_exists')
     output.parent.mkdir()
@@ -551,12 +700,27 @@ def parent(output, *, coverage_contract='nn-equality-v1', preflight_only=False):
                '--recover-lesion-tokens', '--coverage-contract', coverage_contract, '--child-work', str(work)]
     if preflight_only:
         command.append('--preflight-only')
+    if reviewed_preflight is not None:
+        command.extend(['--execute-reviewed-preflight', str(reviewed_preflight.resolve())])
     resources = supervise(command, work, timeout=900, rss_limit=12*1024**3)
     result = {'case': CASE, 'type_status': 'unknown', 'status': resources['status'],
               'forward_completed': False, 'resources': resources,
               'forward_attempt_intent_recorded': (work/'forward-intent.json').exists()}
     if resources['status'] == 'COMPLETED' and (work/'result.json').is_file():
         result.update(json.loads((work/'result.json').read_text()))
+    if reviewed_preflight is not None and result['status'] == 'TECHNICAL_FEATURE_PROBE_COMPLETED' and not (
+            result.get('research_features') and (work/'research-features.npz').is_file()):
+        result.update(status='STOP_FEATURE_PERSISTENCE', feature_artifact_qualified=False)
+    if result.get('research_features') and (work/'research-features.npz').is_file():
+        receipt = result['research_features']
+        try:
+            require(digest(work/'research-features.npz') == receipt['file_sha256'], 'feature_copy_source_changed')
+            with (output.parent/'research-features.npz').open('xb') as dest:
+                dest.write((work/'research-features.npz').read_bytes())
+            load_research_features(output.parent/'research-features.npz', receipt['bindings'], expected_file_sha=receipt['file_sha256'])
+            receipt['persisted_and_reread'] = True
+        except Exception:
+            result.update(status='STOP_FEATURE_PERSISTENCE', feature_artifact_qualified=False)
     if (work/'coverage-preflight.json').is_file():
         with (output.parent/'coverage-preflight.json').open('xb') as dest:
             dest.write((work/'coverage-preflight.json').read_bytes())
@@ -647,6 +811,7 @@ def main():
     p.add_argument('--recover-lesion-tokens', action='store_true')
     p.add_argument('--coverage-contract', choices=['nn-equality-v1', 'voxel-support-v2'], default='nn-equality-v1')
     p.add_argument('--preflight-only', action='store_true')
+    p.add_argument('--execute-reviewed-preflight', type=Path)
     p.add_argument('--output', type=Path)
     p.add_argument('--reader-preflight-only', action='store_true')
     p.add_argument('--child-work', type=Path, help=argparse.SUPPRESS)
@@ -654,15 +819,19 @@ def main():
     activate_case(args.case)
     if args.child_work:
         require(args.case == 'VS-SEG-240' and args.recover_lesion_tokens, 'forward_case_or_variant_not_authorized')
-        require(args.coverage_contract == 'voxel-support-v2' and args.preflight_only, 'new_forward_not_authorized')
-        return child(args.child_work, coverage_contract=args.coverage_contract, preflight_only=True)
+        require(args.coverage_contract == 'voxel-support-v2' and (args.preflight_only != bool(args.execute_reviewed_preflight)), 'new_forward_not_authorized')
+        return child(args.child_work, coverage_contract=args.coverage_contract, preflight_only=args.preflight_only,
+                     reviewed_preflight=args.execute_reviewed_preflight)
     require(args.output is not None, 'output_required')
     if args.reader_preflight_only:
         require(args.case == 'VS-SEG-203' and not args.recover_lesion_tokens, 'reader_case_not_authorized')
         return reader_preflight(args.output)
     require(args.case == 'VS-SEG-240' and args.recover_lesion_tokens, 'forward_case_or_variant_not_authorized')
-    require(args.coverage_contract == 'voxel-support-v2' and args.preflight_only, 'new_forward_not_authorized')
-    return parent(args.output, coverage_contract=args.coverage_contract, preflight_only=True)
+    require(args.coverage_contract == 'voxel-support-v2' and (args.preflight_only != bool(args.execute_reviewed_preflight)), 'new_forward_not_authorized')
+    if args.execute_reviewed_preflight:
+        load_reviewed_preflight(args.execute_reviewed_preflight)  # refuse before launching/creating an output
+    return parent(args.output, coverage_contract=args.coverage_contract, preflight_only=args.preflight_only,
+                  reviewed_preflight=args.execute_reviewed_preflight)
 
 
 if __name__ == '__main__':

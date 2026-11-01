@@ -108,6 +108,27 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：P5-01C已审输入单次编码及研究特征持久化完成（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节随 `feat: persist bound lesion token research features after reviewed inference` 同一提交，任务基线35ba876、代码基线d57b4da；仅白名单三文件，用户AGENTS.md差异原SHA保持。工作会话提交后释放写入权，请独立复核，不推送；目标active，复核通过直接进入类型头路径。
+Scope completed: 固定240的v2输入与封存预检完全匹配后，仅一次CPU encoder前向，保存244×768研究特征并在独立Python进程安全重读；没有运行MRI分类头或获得类型结论。
+Files changed: experiments/neurovfm_lesion_feature_probe.py、tests/test_neurovfm_lesion_feature_probe.py、docs/AGENT_SYNC.md。
+
+- 新入口--execute-reviewed-preflight与--preflight-only互斥。先核预检原SHA、4份未改依赖源码pin、既有归一化config SHA c7a4ef6aa982611f067b36aa3a9847fe4f20798dbd6642ff58d210100bbfaef9及wheel，再沿旧身份/真实源/几何/支持覆盖和默认数值/预算门重建本次输入。前向前核C/P/Q=12/12/8、244tokens、12+12原索引组、候选/mask/坐标/patch值/模型资产与已审报告逐项相同；来源digest/geometry/ordered SOP绑定取固定候选NPZ，几何与封存source→processed矩阵重建比对。无缺失补默认值、无v2算法/patch选择/算子变化，未放开旧203或v1公共CLI前向。
+- 唯一实际命令为35ba876顶部给定P5-01C CLI，exit0；报告Annotation_Projects/neurovfm-lesion-240-support-v2-forward-20261101/report.json SHA fa8aa47fd4208bb33c8bf062fd92555fccaa5f0fa4f6a32148dc6e9d50a8723b。新分母：病例1、监护尝试1、encoder意图/尝试/完成1/1/1、head0、训练0；状态TECHNICAL_FEATURE_PROBE_COMPLETED。源/mask/244个输入token及12+12组与已审预检相同，空间覆盖未缩减。输出244×768全部有限；type_status仍unknown，产品/类型准入未改。
+- 研究特征research-features.npz位于同一新忽略目录，文件SHA 0b93ba13fc9c6e897219d85ef0f48c1b0527f52e2135ead300220cbb359c10c5；features float32数组SHA 729bfe29daebb89b3bca0669f85a0bce327e210add260dacac776b939d62d14b。仅存features/coordinates/lesion_indices/control_indices及uint8 JSON；schema MUI_RESEARCH_FEATURES_V1，result_kind RESEARCH_LESION_TOKEN_FEATURES_NOT_CLASSIFICATION，usable_for_training=false、data_role=SEALED_VS_TEST_TECHNICAL_ARTIFACT_NOT_TRAIN_OR_TUNE。240既属封存VS基准，绝不因格式转换进入train/validation或调参；后续复用仅技术读取/推理接口。
+- 特征绑定含预检/候选/mask、source binding/源与processed几何、encoder/官方源/config/实现及输入coords/patch值SHA，无原始UID/绝对IPP；加载要求外部期望文件SHA与全部绑定，精确成员/大小上限、allow_pickle=False、dtype/shape/有限性、索引唯一/范围/非重叠、数组摘要及禁止训练身份。子进程写后读取逐位一致，父进程复制后再次读取，另独立Python进程第三次读取同样通过；不需要为后续接口再次前向。
+- 资源：70次组RSS采样，峰4120330240B（约3.84GiB），总9.012253秒；计算线程4/interop1、DICOM池请求上限[4]，900秒/12GiB采样停止线，组清理及临时删除确认。不是OS线程峰值或硬隔离证明。forward_seconds=0.993875含特征汇总/NPZ保存重读，非纯encoder计时。单条沙箱外审核允许ps监护，无网络/下载/GPU/远端动作。
+- 池化余弦0.4488374、L2 1.1490755仅单例研究描述，不是分类准确性、概率校准或病灶特异性。研究token补回改变全序列注意力上下文；CPU替代与官方GPU数值等价仍未知；非病灶对照未临床判正常。未运行检查级head，不将最高分或VS专用分割模型目标写为病灶瘤种。
+
+Validation（仓库根目录）：
+- PYTHONPATH=tests:experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_neurovfm_lesion_feature_probe：20/20、exit0。新增坏预检SHA在source/model前拒绝、输入SHA/分组/contract/coverage及来源变化拒绝、研究NPZ独占安全往返、外部文件SHA篡改、错绑定/身份/shape/dtype/非有限/越界/重叠/坐标重复/数组变化/伪装mask及封存产物训练标志拒绝；原16项保留。
+- Ruff定向通过、git diff --check通过；文档两项定向门在提交前核验。运行实现6pin与当前两代码一致，原零前向及旧失败回执未覆盖。忽略报告/特征不进Git，仅三文件提交；用户AGENTS SHA保持2189c859e12e03a1513f05a77fee944508c281bfe14ba0f18b84bd5453a2d77d。
+Known limits: 仅关闭固定240病灶特征覆盖及持久化缺口，不代表多病例/多类型识别或模型效能。没有真正的病灶级类型分类头、校准或独立泛化验证；当前45病例分类资产有来源与类别混淆风险，不能拿240封存特征训练。未重跑KCL/203/旧7例或真实预检历史。
+Decision requested: 无本包新增用户选择；独立审阅后直接安排真正类型头的数据与实现路径。若必须新训练，单列具体计算/数据/资源授权，不默认扩大此次一次encoder许可。
+Next safe task: 审查只读复核此提交、20项反例、已审输入/NPZ外部SHA与保存重读、一次意图及清理，禁止再跑模型。通过后明确选择可行的病灶级类型头：利用现有固定多类开发数据及冻结特征接口实施训练/评估入口（不默认启动训练）；以患者级/来源混淆/封存隔离决定哪些结论可验收，同时确定最小真实训练所需授权。不要新增单例特征距离探针或将检查级head改名为病灶分类。
+
 ### 独立复核通过；唯一下一项为已审v2输入的单次编码及研究特征持久化（2026-11-01）
 
 - Review passed：`d57b4da`相对`311473f`仅改白名单三文件。独立静态核实际loaded/processed对象的角点oracle、向外舍入/有限域边界、独立区间枚举及前向前返回路径；重跑定向16/16、Ruff、diff及文档门36/36均通过。真实预检报告SHA`7e3a4bdc3cb2edcf70bd64ff1a98093d6eb051898f5f1315556abbecfedb04dc`与6份实现pin相符；13460体素/107680角点、C/P/Q=12/12/8、独立oracleC12，最大物理误差2.0097183471152322e-14mm、最大外扩8.660254262118571e-7mm，全部裁剪内；与本会话此前独立保守支撑枚举C12一致。完整1859/默认238/恢复244、新增6、病灶12/对照12无交集，默认值逐字节相同；54次组RSS采样与清理确认，无模型构造或intent。旧v1失败、203特征及reader预检摘要保持。仅验收该研究输入合同，不是240模型效果或病灶类型通过。

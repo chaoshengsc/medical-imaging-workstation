@@ -280,5 +280,95 @@ class LesionFeatureProbeTests(unittest.TestCase):
             self.assertEqual(p.read_text(), 'keep')
 
 
+    def test_reviewed_report_refuses_tamper_before_source_or_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); bad = root/'bad.json'; bad.write_text('{}')
+            with self.assertRaisesRegex(probe.ProbeRejected, 'reviewed_preflight_sha_mismatch'):
+                probe.load_reviewed_preflight(bad)
+            work = root/'work'; work.mkdir(); (work/'permit').touch()
+            with patch.object(probe, 'validated_candidate') as source, \
+                 patch('neurovfm_cpu_encoder_probe._build_cpu_class') as builder:
+                probe.child(work, coverage_contract='voxel-support-v2', reviewed_preflight=bad)
+            source.assert_not_called(); builder.assert_not_called()
+            report = probe.json.loads((work/'result.json').read_text())
+            self.assertEqual(report['failure_code'], 'reviewed_preflight_sha_mismatch')
+            self.assertFalse((work/'forward-intent.json').exists())
+
+    def test_reviewed_input_requires_every_fixed_identity_and_selection(self):
+        report = {'candidate_sha256':'a', 'mask_sha256':'b', 'token_coordinates_sha256':'c',
+            'selected_patch_values_sha256':'d', 'lesion_token_indices':[0], 'control_token_indices':[1],
+            'model_assets':{'encoder':'e'}, 'support_coverage':{'contract':probe.SUPPORT_CONTRACT,
+                'source_voxels':3, 'source_corners_checked':24, 'centre_patch_count':1,
+                'nn_patch_count':1,'support_patch_count':1}, 'recovery':{'recovered_tokens':2},
+            'mapping':{'lesion_tokens':1,'control_tokens':1}}
+        binding = {'source_binding':'pin','source_geometry':'source','processed_geometry':'processed'}
+        probe.verify_reviewed_input(report, copy.deepcopy(report), binding, binding)
+        for field in report:
+            actual = copy.deepcopy(report)
+            if field == 'support_coverage': actual[field]['contract'] = 'bad'
+            elif field in ('recovery','mapping'): actual[field] = {}
+            else: actual[field] = 'bad'
+            with self.subTest(field=field), self.assertRaises(probe.ProbeRejected):
+                probe.verify_reviewed_input(report, actual, binding, binding)
+        with self.assertRaisesRegex(probe.ProbeRejected, 'source_binding_changed'):
+            probe.verify_reviewed_input(report, report, dict(binding, source_binding='changed'), binding)
+
+    def feature_fixture(self):
+        arrays = {'features':np.arange(4*768,dtype=np.float32).reshape(4,768),
+            'coordinates':np.array([[0,0,i] for i in range(4)],dtype=np.int64),
+            'lesion_indices':np.array([0,1],dtype=np.int64), 'control_indices':np.array([2,3],dtype=np.int64)}
+        bindings = {k:'a'*64 for k in probe.FEATURE_BINDINGS}
+        bindings['token_coordinates'] = probe.array_digest(arrays['coordinates'])
+        metadata = {'schema':'MUI_RESEARCH_FEATURES_V1', 'result_kind':probe.FEATURE_KIND,
+            'type_status':'unknown','coverage_contract':probe.SUPPORT_CONTRACT,'bindings':bindings,
+            'usable_for_training':False,'data_role':'SEALED_VS_TEST_TECHNICAL_ARTIFACT_NOT_TRAIN_OR_TUNE',
+            'arrays_sha256':{k:probe.array_digest(v) for k,v in arrays.items()}}
+        return arrays, metadata, bindings
+
+    def test_research_feature_safe_roundtrip_and_exclusive_output(self):
+        arrays, _, bindings = self.feature_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'features.npz'
+            receipt = probe.save_research_features(path, arrays['features'], arrays['coordinates'],
+                arrays['lesion_indices'], arrays['control_indices'], bindings)
+            loaded, meta = probe.load_research_features(path, bindings, expected_file_sha=receipt['file_sha256'])
+            self.assertEqual(receipt['file_sha256'], probe.digest(path))
+            self.assertTrue(receipt['safe_roundtrip_bit_identical'])
+            self.assertEqual(meta['result_kind'], probe.FEATURE_KIND)
+            for key in arrays: self.assertEqual(loaded[key].tobytes(), arrays[key].tobytes())
+            with self.assertRaisesRegex(probe.ProbeRejected,'output_exists'):
+                probe.save_research_features(path, **dict(features=arrays['features'],coordinates=arrays['coordinates'],
+                    lesion=arrays['lesion_indices'],control=arrays['control_indices'],bindings=bindings))
+            with self.assertRaisesRegex(probe.ProbeRejected,'bindings'):
+                probe.load_research_features(path, dict(bindings,candidate='b'*64), expected_file_sha=receipt['file_sha256'])
+            with path.open('ab') as f: f.write(b'changed')
+            with self.assertRaisesRegex(probe.ProbeRejected,'file_sha_mismatch'):
+                probe.load_research_features(path,bindings,expected_file_sha=receipt['file_sha256'])
+
+    def test_research_feature_bad_arrays_and_identity_rejected(self):
+        arrays, metadata, bindings = self.feature_fixture()
+        for bad in ('missing_binding','candidate_identity','shape','dtype','nonfinite','out_of_range','overlap','tamper','coords','sealed_training'):
+            a, m = copy.deepcopy(arrays), copy.deepcopy(metadata)
+            if bad == 'missing_binding': del m['bindings']['candidate']
+            elif bad == 'candidate_identity': m['result_kind'] = 'LESION_CANDIDATE_MASK'
+            elif bad == 'shape': a['features'] = a['features'][:,:767]
+            elif bad == 'dtype': a['features'] = a['features'].astype(np.float64)
+            elif bad == 'nonfinite': a['features'][0,0] = np.nan
+            elif bad == 'out_of_range': a['lesion_indices'][0] = 4
+            elif bad == 'overlap': a['control_indices'][0] = 0
+            elif bad == 'tamper': a['features'][0,0] += 1
+            elif bad == 'sealed_training': m['usable_for_training'] = True
+            else: a['coordinates'][1] = a['coordinates'][0]
+            with self.subTest(bad=bad), self.assertRaises(probe.ProbeRejected):
+                probe.validate_feature_arrays(a,m,bindings)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'bad.npz'
+            with path.open('wb') as f:
+                np.savez(f, mask=np.zeros((2,2,2),np.uint8),metadata_json=np.array([1],np.uint8))
+            with self.assertRaisesRegex(probe.ProbeRejected,'archive_members'):
+                probe.load_research_features(path,bindings,expected_file_sha=probe.digest(path))
+
+
+
 if __name__ == '__main__':
     unittest.main()
