@@ -108,6 +108,27 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：固定11例MR零前向技术预检（2026-11-01，待独立复核）
+
+Feedback for review
+Commit: 本节与 `feat: add bounded ReMIND MR technical input preflight` 同一提交；交接基线f62a2e6、既有代码基线b5e4b23。工作会话完成本包并释放写入权，交审查会话独立复核；用户AGENTS.md未纳入，不推送。
+Scope completed: 新增固定11例的CPU单线程隔离技术输入准备与进程组采样监护；现有研究适配器/产品与几何门均未修改。正式名称为prepare_research_dicom_bounded_input，不是交接中的概括名；未传SEG、未载权重或执行模型。
+Files changed: `experiments/remind_mr_input_preflight.py`、`tests/test_remind_mr_input_preflight.py`、本文件当前交接。
+
+- 先核manifest/cohort/ledger、冻结头级报告及旧三例报告/008补件SHA，再用既有build_report重核全部15例来源/头身份与几何，必须逐项相同。每个子进程独立再次核pin、目标MR ZIP及Patient/Study/Series/FoR/SOP/矩阵/网格与封存卡；MR临时提取后再读头比对，然后才进入现有适配器解码。002/008/010/022均不在子入口允许列表。FoR仅非空及列内一致，无独立manifest真值；序列资格和SEG配对仍UNVERIFIED、runnable=False。
+- 真实运行一次，固定顺序013/015/018/020/025/028/034/037/045/050/059，11/11 PASS_TECHNICAL_INPUT_ONLY、FAILED_INPUT=0；完整15例分母另有002/010 NOT_RUN_FROZEN=2、008/022 NOT_RUN_GEOMETRY_REJECTED=2。源ZIP、源Series及实际source数组SHA、准备数组SHA、native/model shape、axis permutation/flips、强度归一化数值逐例保存；源数组SHA由局部只观察的SeriesVolume.from_datasets wrapper获取，同一对象原样返回给适配器，不改变运算。每例231体素非对称独立合成标记经过实际restore_research_mask逐位还原，无参考SEG输入或评分。
+- 资源与清理：每例start_new_session隔离进程组、环境线程数1，120秒/例、16GiB进程组RSS采样停止线；首个有效组RSS样本后才写permit，子进程等permit后提取/准备。实际每例8–11个样本，耗时约1.014–1.410秒、累计12.7395秒；最大组RSS 596246528 bytes（约0.555GiB）。11/11 COMPLETED、组清理确认True、临时文件删除True；未保存体数据/标记或SEG像素，只保留小型JSON。监护、超时/越线、子进程异常/后代残留、来源与回执错误及清理失败停止整批；仅适配器明确ResearchInputRejected为FAILED_INPUT并继续，均不重试。
+- 唯一真实输出 `Annotation_Projects/remind-mr-preflight-20261101.json` SHA256 `1e438feb7031b917aa96e48496f08481abbe09dd5f84a86734eb664e324c3db2`，包含每例资源及输入/实现摘要；写出拒绝覆盖。运行后逐项重核input_pins及6份实现SHA与当前文件一致，旧头级报告SHA ee167658…71874及旧冻结三例1/1/1均保持。本批非新模型效果、模型适用性、增强T1资格或SEG正式配对证明。
+
+Validation（仓库根目录）：
+- `PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_input_preflight`：8/8、exit0。含合法真实适配器合成像素/实际restore、同形错Patient/FoR在validated_case入口拒绝、ZIP摘要异常、禁止四例不进入验证、非恒等/NaN rescale与退化强度拒绝、整组RSS求和、监护权限失败不启动子进程、超时/RSS/监护/清理失败停止、leader退出仍核后代、FAILED_INPUT按固定11例继续与停止后10例未运行、已有输出拒绝。没有用真实病例重复跑模型或预检来调试测试。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_mr_input_preflight.py tests/test_remind_mr_input_preflight.py`、`git diff --check`通过；文档两项定向门36/36通过。
+- `PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/remind_mr_input_preflight.py --output Annotation_Projects/remind-mr-preflight-20261101.json`：exit0，上述11次均完成；单次沙箱外命令获执行审核允许，用于合法本地数据与ps进程组采样，无网络操作。
+Known limits / failures: 最初只读ps诊断在沙箱被拒（没有启动真实批次），未将单进程RSS冒充进程组；正式唯一真实运行在允许ps的执行环境完成。首轮合成适配器测试因完全精确网格没有bounded proof被拒；改用已有合同允许的0.0001mm合成抖动后8/8，未改合同。采样停止线非硬内存上限，内部child/permit是运行协调而非OS安全边界。被停止但无child回执的像素尝试状态不能据runner尝试数断定；本次11份成功回执均明确记录pixel_preparation_attempted=True。没有完整GUI、SEG像素/前景/逐帧来源、序列资格、任何模型前向、训练、GPU、下载或远端核验；技术预检通过不开放执行或瘤种门。
+Decision requested: none。
+Next safe task: 审查会话独立只读复核本提交、资源监护/停止反例、11份实际回执和全部15例状态及SHA，勿重跑本批像素。通过后先设计正式序列证据及SEG来源/逐帧核查任务；在没有单独明确模型运行授权与准入证据前，不启动模型，不把旧三例或008/022送进新准备。
+
+
 ### 独立复核通过与阶段2唯一下一任务（2026-11-01）
 
 - Review passed：独立核`b5e4b23`相对`a976077`仅改允许的生成器、测试与本交接，完整`infolist()`在任何成员读取前拒绝目录项；三种同形目录坏例与正常含PixelData但只读头的对照均通过。审查会话重新执行`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence`为10/10，Ruff及`git diff --check`通过；独立`build_report(Path('.'))`与原`report-final.json`逐项相等，原SHA`ee167658973c1a7b55cddf825b9c87ed0374497558947aa21a6adcdb52871874`不变。固定15例仍为ZIP30/30、MR头2994、bounded13/15、产品完整网格5/15、008/022拒绝、SEG UNVERIFIED15/15、全部不可运行。此前0b6a99b未通过的事实保留，修复在此范围关闭；这不是像素准备、模型/参考效果或临床验收。
