@@ -108,6 +108,27 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前执行反馈：MUI-REMIND-GRID-CARDS-20261101（已实现及本地验证，待独立复核）
+
+Feedback for review
+Commit: 本节与 `feat: generate frozen ReMIND header grid evidence cards` 同一提交；交接基线 `72da0f2`。只纳管下列三份文件，用户未提交的AGENTS.md完整保留；本次不推送。当前工作会话已完成写入并释放写入权，交回审查会话只读复核，独立审查尚未完成。
+Scope completed: 固定15例只读header-only证据卡生成器；MR几何与SEG来源状态分开，复用现有dicom_geometry，不调用模型、适配器、SeriesVolume或序列资格入口。
+Files changed: `experiments/remind_mr_grid_evidence.py`、`tests/test_remind_mr_grid_evidence.py`、本文件当前交接。
+
+- 实际来源核对：固定manifest/cohort/transfer_ledger三个SHA；每例冻结cohort中的ROI摘要及安全uint8 metadata成员（不加载ROI数组）；每例MR/SEG ZIP与ROI和台账SHA相同。30份ZIP均核压缩大小、DICOM成员数量/字节和manifest、全部非目录成员字节和台账、唯一CSV的名称一一映射与MD5格式；不重算DICOM成员MD5，`per_member_md5_unverified=True`，本地ZIP摘要不冒充发布者独立认证。拒绝目录穿越、成员重名/软链、意外成员及超限包。
+- 实际头审计：流式`dcmread(stop_before_pixels=True)`，MR/SEG每片Patient/Study/Series与固定manifest相符、FoR非空且列内一致、SOP非空唯一。FoR无独立manifest真值，明确UNVERIFIED。实际DICOM数量对照固定manifest关闭首尾缺片；逐片Classic MR、矩阵与现有整卷门检查均保留。几何卡仅记录散列身份、shape、步长分布、声明间距/厚度、产品首原点网格与固定法向LS全原点/四外角像素中心最大误差、溯源字段计数，不输出原始UID/绝对IPP。
+- 固定15例结果：来源身份15/15，30/30 ZIP核对，2994张MR头；研究bounded门13/15，拒绝2/15（008声明与IPP冲突、022相邻间距不齐），产品完整网格5/15。SEG缺显式源引用15/15，全部UNVERIFIED；同Study/FoR或相近网格不升级为已配对。序列资格始终未核、runnable=False。封存三例002 PASS / 008 FAILED / 010 NOT_RUN的1/1/1没有重跑或改写。
+- 安全摘要：`Annotation_Projects/remind-grid-evidence-20261101/report-final.json` SHA256 `ee167658973c1a7b55cddf825b9c87ed0374497558947aa21a6adcdb52871874`。初版report.json在增加几何散列及POSDA计数字段之前生成并保留；最终版在最终源码上重新头审计，以上数值一致。忽略产物只留本地，不纳入提交。
+
+Validation（仓库根目录）：
+- `PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence`：9/9测试通过，包含28个预期拒绝变体（错Patient/Study/Series/FoR、缺FoR、重复SOP、分别缺首/中/末片、声明冲突、022类间距不齐、累积漂移/角点/矩阵/多帧、SEG错来源、两种字节口径/台账/CSV/元数据篡改），另有一致/乱序网格与缺引用及ZIP含PixelData的正对照。pixel_array属性设为一旦访问即失败，头对象无PixelData。
+- `PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/remind_mr_grid_evidence.py --output Annotation_Projects/remind-grid-evidence-20261101/report-final.json`：exit0，真实分母15、几何拒绝2、SEG未核15；输出采用独占新文件，拒绝覆盖。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_mr_grid_evidence.py tests/test_remind_mr_grid_evidence.py`、`git diff --check`：通过。文档两项定向门结果及源码/摘要清单留同一本地证据目录。
+Known limits / failures: 首轮9个测试中2个夹具写出错误（缺BitsAllocated），补齐合成编码后9/9；不是坏例被错误接受。没有像素/SEG逐帧映射/前景或病理验证、官方生成版本绑定、序列资格确认、模型前向/训练/GPU/下载；没有完整GUI回归或远端核验。header结果不开放任何现有产品/研究门。源清单失配立即抛错停止整批，无替换病例；几何拒绝保留全15例分母。POSDA文件元数据及缺失溯源字段不能证明作者Slicer版本。
+Decision requested: none。
+Next safe task: 审查会话独立只读复核本提交、同形反例及最终15例摘要，确认来源台账两种字节口径和端点缺失控制。通过后另行设计正式序列证据、像素准备与SEG来源/逐帧核查的有界下一包；不得自动把13例送进旧预检、重跑冻结三例或模型。
+
+
 ### 阶段2来源裁决增量（2026-11-01）：定位MR生成链，008仍拒绝
 
 Feedback for review
