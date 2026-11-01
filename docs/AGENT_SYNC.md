@@ -108,6 +108,13 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 当前唯一任务修订：完整体素物理支撑覆盖v2，零前向（2026-11-01）
+
+- 本节取代038d849下方尚未执行的“中心覆盖v2”任务，代码base仍为`b978aca`。工作会话明确仍只读等待，现场仅用户AGENTS.md差异，尚无v2代码写入。原12vs8失败/独立复算证据保持。中心点只能保证中心覆盖，不能解决跨patch边界体素的完整支撑问题，因此采纳工作会话提出的保守体素单元覆盖；这是执行前修订，不追认旧失败或缩小最终病灶表示目标。
+- **直接认领一个任务：`SOURCE_VOXEL_SUPPORT_PATCH_COVERAGE_V2`。** 只改`experiments/neurovfm_lesion_feature_probe.py`、`tests/test_neurovfm_lesion_feature_probe.py`及本文件当前交接。保留v1门/旧报告。将每个源前景体素视为其原索引空间的半开单元`[i-0.5,i+0.5)`，经源LPS与实际官方processed几何投影8角，构造processed索引中的保守轴对齐包围盒；覆盖集合C为该包围盒可能相交的patch单元集合。明确它是旋转/斜采集下的保守覆盖，不是精确相交体积；边界接触和向外舍入必须有明示规则及≤1e-6mm数值界，不能按240结果选epsilon或静默clip。全体素支撑出processed裁剪域即拒绝，所有C进入恢复token集合。另保留源中心集合P与NN采样阳性集合Q，验证`P∪Q⊆C`，记录C/P/Q及差集每块源体素计数；不再要求P=Q。源图像/候选mask/官方预处理不改，不以覆盖token增加宣称mask膨胀、病灶类型或精确重建。
+- 独立几何核验沿用原始loaded/source 0.001mm全角点门；用**实际官方原始loaded及processed SimpleITK图像**的连续索引→物理点→连续索引接口逐个核源候选体素8角，独立于矩阵乘法路径，物理误差≤1e-6mm，使用独立区间/patch枚举oracle核C完整性，不能从同一待验矩阵伪造双oracle。合成正例覆盖同网格、薄层NN消失、跨patch的Q-only、体素中心未跨界但物理单元跨界、斜方向保守AABB；反例覆盖同shape错源、错误轴/仿射/spacing、支持越裁剪、边界归属、缺任一C、默认patch数值变化、超512和对照重叠。P/Q子集门、C完整门、默认保留token与完整数组对应项逐字节一致、原默认非病灶等数对照和全部输入/资源门都必须实际调用且能失败；保留v1的NN不相等拒绝测试。
+- 验收：沿用下方unittest/Ruff/diff命令，固定240新零前向入口改为`PYTHONPATH=experiments:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/boa/bin/python experiments/neurovfm_lesion_feature_probe.py --case VS-SEG-240 --recover-lesion-tokens --coverage-contract voxel-support-v2 --preflight-only --output Annotation_Projects/neurovfm-lesion-240-support-v2-preflight-20261101/report.json`。只做一次新的受监护输入准备，reader池≤4、900秒/12GiB组RSS，记录全部体素/角点/支持集及默认/完整/并集token分母、最大误差、保守额外覆盖、未运行门、输入/代码SHA与清理回执；**禁止encoder/head构造及forward intent**。输出独占、不覆盖旧产物，同一本地提交完整Feedback并释放写入权。任一身份/几何/支持完整性/数值/对照/token预算/资源失败即停，不换病例、不调阈值或改产品门；未经v2独立复核不进入模型。下方中心合同作为规划历史保留，不再认领执行。
+
 ### 独立复核：P5-01B按原门停止；下一项为版本化中心覆盖合同（2026-11-01）
 
 - 失败复核：`b978aca`仅改约定三文件；审查会话重跑定向12/12、Ruff及diff检查通过。真实报告SHA`500c933a5af4249aac3986f606d25aab1ab8cb7466df768b8490048099f5e9fa`及实现pin相符，固定240分母1、任务尝试1、前向意图/完成0/0，空间门后续NOT_RUN，38次组RSS样本及清理确认。这是正确停止，**P5-01B模型实验未通过**。后验诊断SHA`16e831543398304e89ebac289ca0518056b924ef6505a8ad24f7aa430946e82f`与原运行分离，不追认为当时输入通过。
