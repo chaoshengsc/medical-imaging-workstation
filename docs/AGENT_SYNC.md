@@ -9,7 +9,7 @@
 - 接手基线：`e76fd32badfb6934fcda360a93101d6efe29e1b1`，接手时工作树干净；P5 四组相关测试本轮重新执行 25/25 通过。
 - 连续阶段：先核查并修复 ROI 加载与患者隔离的真实反例，同时核实 ReMIND 15 例下载清单及 SEG 配对依据；随后运行相关回归、独立审查、更新本记录并提交私有备份。
 - 权限保持原边界：已完成的 7 例推理不重跑；新的 ReMIND 下载、训练、GPU 不因调度接管而自动获批。公开元数据核查、代码实现、已有本地数据验证继续推进。只向用户提交无法在既有授权内消除的具体权限缺口。
-- 路由策略读取版本 1.4.1；只读数据规划与独立审查使用固定角色，实际运行模型/强度无可信元数据时记为未知。最多六个子代理、一个共享写入者。
+- 2026-10-31 规则迁移：旧resource-router v1.4.1及固定模型角色已撤销，不再作为现行执行前置；Codex接管原有工作与审阅职责，模型及推理设置由实际会话决定。保留单一写入责任与独立核验要求；本次不改阶段完成状态、既有回执或任务写入认领。
 - 2026-10-29 用户明确要求先维护、测试，重点代码冗余、逻辑/功能漏洞及UI逻辑。维护基线为 `6bd2b67846689c000a38078a2a80f5b27e35d682`；三路只读审查后按单写入者集中修复并独立复核。最终GUI回归1621/1621通过，详见当前交接；本轮没有训练。
 - 代码规模按Git纳管的 `.py`/`.qss` 源码物理行计（含空行注释，不含文档/配置/病例/权重/第三方缓存）：维护前129文件62,581行；维护后132文件63,056行，其中Python131文件62,990行。维护后分组为根目录程序及研究工具25,385、tests24,385、experiments12,848、其他脚本438。
 
@@ -107,6 +107,62 @@ Next safe task: <one bounded task>
 验收：无模型包、缺少序列证据、空间身份不匹配、伪造结果均会被拒绝；不产生诊断或效能声明。
 
 ## 当前交接
+
+### 阶段2来源裁决增量（2026-11-01）：定位MR生成链，008仍拒绝
+
+Feedback for review
+Commit: 本轮接手基线 `b18e0308e0871e7d751c3562871db1fb4ec8504b`；开始时仅有上一轮六份文档未提交差异，产品与测试文件无改动。本交接与上轮已审文档差异合并本地提交；用户`AGENTS.md`修改留在工作树，不推送。
+Scope completed: 只读核对作者公开固定源码和本机Slicer导出调用链，明确008矛盾字段的来源调查范围；不建立或启用新研究输入合同。
+Evidence: [ReMIND作者仓库说明](https://github.com/ReubenDo/ReMIND/blob/main/README.md)将MR影像描述为由NRRD经3D Slicer转换为DICOM；固定[作者影像转换脚本](https://github.com/ReubenDo/ReMIND/blob/c67e81834de3e3ca72592d38352ee315818a866b/nrrd_to_dicom_img.py)（该文件blob SHA `23cef5fd3e0084ba6a47ba52610be913dc48a577`）的Preop-MR分支调用`convert_dicom`，后者`loadVolume(path_nrrd)`、`DICOMScalarVolumePluginClass.examineForExport`及`exporter.export(exportables)`；随后pydicom修改序列参数与去标识说明，未显式改`SpacingBetweenSlices`/IPP。SEG转换脚本仅针对NRRD标注，不是MR图像生成证据。本机Slicer 5.12的`DICOMScalarVolumePlugin.export`调用`DICOMExportScalarVolume`，再由`createdicomseries` CLI及ITK/GDCM写DICOM；在线Slicer [CreateDICOMSeries当前源码](https://github.com/Slicer/Slicer/blob/main/Modules/CLI/CreateDICOMSeries/CreateDICOMSeries.cxx)显示IPP来自每片物理点、SliceThickness来自体数据`spacing[2]`，未在可见代码显式设置`SpacingBetweenSlices`，但最终标签仍可能由底层IO写入。这些是生成链线索；作者转换时的Slicer/ITK/GDCM版本、008的原NRRD头与体素、具体脚本版本和与发布DICOM逐片对应关系均未绑定，因此**不能裁定1mm声明错误或0.5mm IPP必为正确真值**。
+Decision: 阶段2的合同选择证据不足，按计划停止合同实现与零前向新预检。既有`analyze_series`首原点全网格最大误差0.001115327199mm超过0.001mm；`bounded_mr_grid_fit`另因1mm声明与约0.5mm IPP步长冲突拒绝。固定法向LS残差0.000702097820mm仅为诊断，不能替代两条现行门。原封存结果002 PASS / 008 FAILED / 010 NOT_RUN_AFTER_PRIOR_FAILURE（1/1/1）不变；不改产品门、标签、容差、分母或P4/P5状态。
+Validation: 静态源码及上一轮安全摘要核对；本机`Annotation_Projects`含忽略文件的文件名清点未发现008原NRRD、作者影像转换脚本、`corr.csv`或Slicer版本回执。定向`repository_contracts.test_markdown_emphasis_renders`与`test_doc_code_consistency`首轮35/36（新交接强调格式失败），修正文档后36/36通过，日志`/private/tmp/mui-stage1-20261031-1_hjcizm/phase2-doc-checks-final-20261101.log`；`git diff --check`通过。本轮没有重新读取影像头/像素、运行转换、重跑预检、GUI、模型前向、训练、GPU、安装、下载或远端写入；未以源码阅读声明病例级转换正确。
+Known limits / failures: 当前可见的作者仓库源码说明一般生成方法，不能证明008发布包由所读固定提交及本机Slicer版本生成。原NRRD及当年导出环境不在已核本地证据内；若为此获取数据、运行转换或允许矛盾字段进入新合同，须先形成单独来源/资源/验收方案并核具体授权。
+Next safe task: 仅用已获准的本地或公开只读材料，核查是否存在008原NRRD几何头、作者当年Slicer/ITK/GDCM版本、发布DICOM的转换回执及可复核的逐片映射；若缺一项足以裁决矛盾，保留008失败并提交具体证据缺口。获得来源与版本绑定后，先写独立且版本化的研究合同提案、正反例和停止阈值供审查；不得直接改现有产品/研究几何门或重跑冻结三例。需新增下载、像素读取、真实前向或改变准入边界时停下受影响分支。
+
+#### 同日继续核验：写出隔离合同候选，尚未准入
+
+- 来源链补强：Slicer [v5.2.2](https://github.com/Slicer/Slicer/blob/v5.2.2/Modules/CLI/CreateDICOMSeries/CreateDICOMSeries.cxx)与[v5.4.0](https://github.com/Slicer/Slicer/blob/v5.4.0/Modules/CLI/CreateDICOMSeries/CreateDICOMSeries.cxx)的`CreateDICOMSeries`均以体数据物理点写逐片IPP、以`spacing[2]`写SliceThickness，源码未显式写`0018|0088`；这两版仍未与作者实际环境绑定。[SimpleITK项目问题#1510](https://github.com/SimpleITK/SimpleITK/issues/1510)记录另一ITK写入路径即便显式赋`0018|0088=0.5`，DICOM仍被写成1；维护者说明写入时不直接采用该字典项。这是同类故障机制线索，不是008案例裁决。本机现有SimpleITK 2.5.3/ITK 5.4 + pydicom 3.0.2，纯合成3片5×7体数据z=0.5mm/IPP步长0.5mm/显式声明0.5mm，经SimpleITK逐片写出后实读为SpacingBetweenSlices=1mm、SliceThickness=0.5mm、IPP z=0/0.5/1mm；未用真实影像或GPU。此复现证明矛盾可由写入链产生，不证明008正是这样产生。
+- 已获准本地008头补验：封存ROI元数据中的MR与SEG ZIP SHA256分别与本地文件匹配。SEG仅1个文件、56帧、57×71；共享PixelMeasures声明PixelSpacing约0.5078mm、SliceThickness=0.5mm、SpacingBetweenSlices=0.5mm；56个IPP排序步长min/median/max=0.499996363286/0.500000163172/0.500002062020mm。SEG与MR同Study/FoR，56帧最近对应MR第149–204层且各层唯一，方向分量最大差1.66e-7、面内spacing最大差2.755e-8mm；逐帧用MR实际原点与整数行列偏移重建SEG原点，最大三维残差0.000632747mm、最大离面残差0.000010484mm，裁剪窗口全在MR 512×512范围。但SEG无显式源Series/SOP引用；作者SEG转换会把MR DICOM用作参考，故该几何吻合是下游配对线索，**不是独立原始NRRD真值，也未验证SEG像素或病灶类型**。全程`stop_before_pixels=True`，未读取PixelData。
+- 版本化合同候选（仅供下一轮审查，未实现、未准入）：`research_mr_grid_v1`只面向封存来源的研究输入，输出`REJECTED`或`QUARANTINED_FOR_SOURCE_ADJUDICATION`证据卡，不输出可运行`SeriesVolume`。证据卡必须保留患者/Study/Series/FoR/SOP集合摘要、源ZIP摘要、实际IPP/IOP/PixelSpacing全卷网格残差、声明间距及冲突、转换链来源版本、SEG源引用状态、完整失败与未运行分母。固定法向最小二乘拟合只作为候选空间解释，要求全片原点与四角残差均不超过既有0.001mm，且同一来源/单帧/唯一SOP/正且稳定步长、完整方向和像素几何均成立；**冲突声明仍阻止可运行准入**，直到原NRRD几何或等价的病例级来源裁决证据独立成立。不能把本机写入复现或SEG下游几何吻合当作自动豁免。
+- 反例与转段门：同shape不同Patient/Study/Series/FoR或重复SOP、缺片/乱序混栈、0.5mm实际与1mm声明但无来源裁决、累积漂移/角点超界、SEG错来源或只靠同FoR/同名配对均须拒绝；合成一致网格应通过几何诊断但仍不代表真实病例可运行。只有独立来源裁决、坏例有效、候选合同版本化并经独立复核后，才可申请新的零前向预检；封存002/008/010的1/1/1不得覆盖、重试或以新队列替换。P4真实前向仍需另行明确授权。
+- 本次继续的范围与验证：只读作者/Slicer/ITK来源、读取本地MR/SEG头与已封存摘要、运行CPU合成写入对照、更新本交接；没有修改产品/研究准入代码，没有转换真实病例、读取像素、运行模型、下载、训练、GPU或推送。后续审查此文档变动用`repository_contracts`两项定向门及`git diff --check`。
+- 下一项可直接认领的唯一任务：以本交接提交为基线，只在`experiments/remind_mr_grid_evidence.py`、`tests/test_remind_mr_grid_evidence.py`与本文件“当前交接”实现/记录离线、只读、header-only的`research_mr_grid_v1`证据卡生成器。复用现有`dicom_geometry`计算而不改它，固定来源摘要和单例身份，输出完整数值、冲突及`REJECTED`/`QUARANTINED_FOR_SOURCE_ADJUDICATION`，不得返回可运行`SeriesVolume`或触发适配器/模型；008必须保持不可运行。测试至少含一致网格、同shape错患者/Study/Series/FoR、重复SOP、缺片/混栈、声明冲突、累计漂移、SEG错来源与无显式引用；测试应证明同形坏例确实失败。验收命令：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_mr_grid_evidence`、`ruff check experiments/remind_mr_grid_evidence.py tests/test_remind_mr_grid_evidence.py`、`git diff --check`；若需像素、安装、下载、改变现行几何门、真实前向或未授权读取则停受影响分支并交回精确缺口。原1/1/1保持封存，不把隔离证据卡当输入准入。
+
+### 第一阶段复核补充：MUI-008-HEADER-REVIEW-20261031（只读头审计完成，输入仍未就绪）
+
+Feedback for review
+Commit: 未提交；本轮 HEAD 保持 `b18e0308e0871e7d751c3562871db1fb4ec8504b`。依用户本阶段约束，不 add/commit/push/reset/checkout；下方原反馈包及本文件既有规则迁移行完整保留。
+Scope completed: 用户指定本执行者为本阶段唯一写入者，父代理与其他代理只读。现场旧主执行会话为 idle，最近 final 为等待具体任务；写入前全部纳管文件摘要与接手快照一致。完成既有008 MR ZIP全364片头复核及三组合成控制，只更新本交接和架构中必要最小现行描述。
+
+输入、复核与结果：
+- 封存 `glioma-input-preflight-20261030/source_digests.json` 的11个产物摘要全部匹配；其中4个源码摘要均匹配当前HEAD。AGENT_SYNC工作树与该源码摘要的差异为接手已存在的用户规则迁移修改，不是来源失配。原report SHA `02a4709807e410b46334ce12b7bc4eed0891b64f11bc29512b0945aa0762d0b4`、008补件SHA `5737f3708af53778db517688a673f9a806c694c978ac881d954638a3eef61b02` 均未改。冻结manifest/cohort/临床摘要、008 ROI原始文件摘要及仅metadata成员中的MR ZIP摘要均匹配；未读ROI像素数组。
+- 通过 `ZipFile.open` 流式读取全部364片，`pydicom.dcmread(..., stop_before_pixels=True, specific_tags=...)`；无落盘解压、无像素解码、无原preflight或mr_volume/导出入口调用。ZIP内部头流有必要的解压缩，不等于提取整卷。Patient/Study/Series与冻结来源相符，FoR逐片一致且非空，364个SOP唯一，均为Classic单帧MR、512×512；没有保留PixelData。原始身份、UID、成员名和绝对IPP坐标不写入摘要。
+- IOP逐片无变化，PixelSpacing逐片无变化，约[0.5077999851, 0.5078000275]mm；方向范数最大误差1.74337e-7、轴点积绝对值最大4.42638e-9。按IPP法向投影排序，364个位置唯一，InstanceNumber亦唯一且排序后递增。步长min/median/max为 **0.499699837367 / 0.499999837269 / 0.500019837263 mm**，与封存补件一致；声明SpacingBetweenSlices仍为1mm、SliceThickness为0.5mm。
+- 全部364个原点和每片四个外角像素中心均数值检查：产品首原点＋中位间距网格最大原点/四角误差均为 **0.001115327199 mm**，最大相邻面内残差 **0.001015523375 mm**；`analyze_series(..., frame_shape=(512,512))` 的uniform_z_geometry_valid=False。独立固定法向LS诊断最大原点/四角误差均为 **0.000702097820 mm**，但现有 `bounded_mr_grid_fit` 仍因声明间距冲突拒绝；未删除字段、改值、改容差或构造新的通过证明。
+- 仅静态读取 `p5_remind_geometry.mr_volume`：旧路径拟合自由三维步向量、以0.01mm原点残差为界，不检查声明SpacingBetweenSlices及逐片四角，随后会解码像素，故本轮绝不调用。只重算其几何公式得到0.000697757202mm原点残差，与冻结ROI元数据的历史值一致；这不是重跑ROI、当前输入通过或SEG配对复验。
+- 已读ImageType、EchoTime、RepetitionTime及像素编码字段均无多值线索；AcquisitionNumber、EchoNumbers、TemporalPositionIdentifier、TriggerTime、FlipAngle全部缺失，不能证明不存在未记录的混栈/时相。三组合成控制：合法5×7×9头网格通过；0.5mm实际/1mm声明冲突被bounded门拒绝；每片0.0006mm漂移虽小，累计0.0048mm、固定法向拟合残差0.0024mm，被两条相应整卷门拒绝。
+- 原结果严格保留：**002 PASS / 008 FAILED / 010 NOT_RUN_AFTER_PRIOR_FAILURE，分母3、1/1/1**。没有重跑三例输入准备，也无模型forward、训练、GPU、下载、安装或远端写入；不产生临床或模型效果结论。
+
+Files changed: `docs/AGENT_SYNC.md` 当前交接追加；`docs/ARCHITECTURE.md` 仅纠正真实MRI历史工程验收的笼统未完成描述。AGENTS.md原用户修改逐字节保留。本轮依用户收束要求未改：annotation_tumor_plan的旧“当前起点”标注、technical_report的19模块/CT-only描述、project_report_zh的19/10模块与CT-only描述；这些现行表述仍需后续最小勘误，历史快照及原始报告不动。
+Validation: 既有解释器Python3.10.20，定向 `repository_contracts.test_markdown_emphasis_renders` 与 `test_doc_code_consistency` 共36项通过；最终文档复核、白名单/用户diff/封存摘要/HEAD与索引检查见本轮临时日志。执行命令（仓库根目录）：`PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python /private/tmp/mui-stage1-20261031-1_hjcizm/audit_headers_v2.py`；定向门由同目录 `check_docs.py` 调用上述两个函数；另执行 `git diff --check`。唯一新临时目录为 `/private/tmp/mui-stage1-20261031-1_hjcizm/`，含安全数值摘要、364片误差数组、脚本、日志与摘要快照，未覆盖旧证据。
+Known limits / failures: 首次监护启动被沙箱禁止ps而exit1、无可用头审计结果，随后只读确认无审计解释器残留；修正监护失败退出处理后，在获准的ps采样环境完成头审计exit0，耗时1.024秒、采样峰值77,463,552 bytes。120秒/16GiB为单child采样停止线，非硬内存隔离。临时失败记录保留。未运行完整GUI、新转换工具、像素/SEG核验或当前阶段独立审查；执行计划已获审查不等于本轮结果已独立通过。实际模型/effort没有可信运行元数据，均记未知。
+Backup evidence: 仅引用既有 `Annotation_Projects/glioma-input-preflight-20261030/private_backup_receipt.json`（SHA `b9925a2273087fb18efcd1a5d0d7f29da7c69f9e70fd2fc28871bc80bba1d13e`），其中2026-10-30T05:30:33.850317+00:00记录private-backup/main=b18e030。本轮未查询远端refs、未推送，本轮未提交文档不在该历史回执覆盖内。
+Decision requested: none；不申请输入仍未就绪的新前向。
+Next safe task: 只读审阅本阶段安全摘要与计算，再核已有固定官方转换/读取源码如何处理008声明冲突，提出可审查的独立研究输入合同选择；不修改现有合同或旧1/1/1，不运行转换/预检/模型。来源摘要、身份、头与冻结证据不符时停止该审计；出现并发写入立即停止写操作；需下载、安装、像素解码、真实前向或改合同则停在本阶段授权边界并报告。
+
+#### 同日增量收尾（2026-10-31）：本地读取源码核查与剩余现行文档勘误
+
+- Review received: 本审查会话已静态复核008头审计与当前代码公式一致、核心结论通过；本增量复用既有安全摘要（SHA `179d33453927c0ebe69678c12975e004f3986e5f0e3ede56546d711a8812b33c`），不重新读364片头，不把该复核扩大为模型或新输入合同通过。唯一写入责任及禁止提交/推送等配置不变。
+- 本地固定源码缺口：KCL固定commit `33410a2d44e3f57b4df1c3ed005e6d40c0824aa6` 的 `kcl_source/source-manifest.json` 只有3个网络文件，逐文件摘要相符；其中没有 `preprocessing/data_conversion.py`。本仓库含忽略目录的本地文件名搜索未找到ReMIND的 `nrrd_to_dicom_seg.py`；文档中的远程链接不等于已有固定本地源码。本轮不联网或补下载。
+- 补充静态观察：读取已安装 `/Applications/Slicer.app/Contents/lib/Slicer-5.12/qt-scripted-modules/DICOMLib/DICOMUtils.py` 的 `getSortedImageFiles`，按IOP叉积与IPP投影排序、比较相邻投影间距并给warning，没有比较SpacingBetweenSlices。`DICOMScalarVolumePlugin.py` 的 `load` 按设置选择GDCM/DCMTK/Archetype，委托编译reader读取，随后可做acquisition geometry regularization；其 `sliceCornersFromDICOM` 使用IPP/IOP/PixelSpacing及自己的角点约定，不是MUI外角像素中心准入检查。应用目录未找到对应vtkITKArchetype/GDCMImageIO的C++头/实现源码；也未建立该安装版本与作者固定转换环境的绑定。两份Python文件的SHA及静态入口指针留在本轮 `incremental-source-review.json`。未import这些模块、启动Slicer或调用转换/预检/模型。
+- 独立裁决结论：上述排序/reader选择代码没有为008的1mm声明与约0.5mm IPP冲突提供病例级裁决。不能由“工具使用IPP”推断声明必错，或由可规则化推断源网格已符合当前合同。固定转换源码及匹配底层reader证据缺口仍在；**002 PASS、008 FAILED、010 NOT_RUN_AFTER_PRIOR_FAILURE，原1/1/1不变**，不改字段、容差或准入门。
+- Files changed（本增量）：`docs/annotation_tumor_plan.md` 将过时“当前起点”标为2026-10-24启动快照，并指向当前HEAD/交接；`docs/technical_report.md` 与 `docs/project_report_zh.md` 仅纠正现行43顶层/33 Qt-free及4个UI服务模块、Classic单帧CT/MR输入和MR非HU边界，清单含研究CLI且不等于桌面导入闭包。补充本交接；上轮ARCHITECTURE勘误保持原字节。上段收束时暂留的三项文档待办由本增量完成。
+- 未改项：原论文/报告摘要与标题中的历史CT研究定位、软著13模块快照、2026-08版本/CI快照、历史指标和旧反馈包全部保留；不更新其他过期产品能力描述或历史授权口径。AGENTS.md及用户规则迁移diff保留，不改产品/测试和旧封存。本增量没有像素/SEG/GUI验证、模型效果或临床结论；实际模型/effort仍无可信运行元数据，记未知。既有b18e030私有备份回执仅按上段历史引用，不作本轮远端核验。
+- Validation: 三份勘误后两项repository_contracts定向门36/36通过；追加交接后的最终复验与白名单/历史保留/封存摘要检查，见原唯一临时目录 `/private/tmp/mui-stage1-20261031-1_hjcizm/` 的 `incremental-doc-checks-final.log`、`incremental-final-check.json`。命令为 `PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python /private/tmp/mui-stage1-20261031-1_hjcizm/check_docs.py incremental-doc-checks-final.log`、同解释器执行 `verify_incremental.py` 及 `git diff --check`。
+- Next safe task: 将本阶段文档差异及本地源码缺口交父代理只读复核；无现成固定转换源码时保留008停止状态。未来若需要补齐固定源码/底层reader证据或设计新研究输入合同，另行明确范围，不据本次静态观察运行转换、重试预检或模型；并发写入、证据失配与新权限边界仍按上段停止条件执行。
+
+- 现行计划索引（2026-10-31）：后续按[现行五阶段路线](annotation_tumor_plan.md#现行后续路线)推进；旧三步与现阶段1已完成，008仍拒绝。本次仅补计划与索引，不开启后续运行；原证据、用户diff及历史记录保留。
+- 独立收尾复核（本审查会话）：逐项阅读头审计脚本、`analyze_series`/`bounded_mr_grid_fit` 实现及五份文档差异；另从封存安全摘要独立核对364项原点/四角误差数组的长度与最大值（均为0.0011153271994914845mm）、现行两门拒绝结果及摘要SHA `179d33453927c0ebe69678c12975e004f3986e5f0e3ede56546d711a8812b33c`。补将旧P0执行包及固定角色规则明确标为历史，随后定向`repository_contracts`两门36/36通过，`git diff --check`通过。未重新读真实DICOM、未独立运行364片审计或完整GUI；审查在此范围内无阻断。下一项仍须先解决固定转换源码及输入合同证据缺口，008继续拒绝；本轮文档改动保持未提交、未备份。
 
 ### 当前执行状态：MUI-GLIOMA-INPUT-PREFLIGHT-20261030-01（预检封存与共享强度门修复完成；新前向未就绪）
 

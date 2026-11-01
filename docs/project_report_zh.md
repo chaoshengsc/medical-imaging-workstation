@@ -63,7 +63,7 @@ README diff 的 canonical 复算命令为：`git -c color.ui=false --no-pager di
 | GitHub 仓库 | **PUBLIC** | 本报告日通过 GitHub CLI 实查；[repository](https://github.com/sunce764/medical-imaging-workstation) 为 review-only proprietary license |
 | 软著登记 | 据项目方提交记录，截至 2026-08-25 已提交，两位著作权人尚未收到正式受理通知；不是“登记成功” | [`LICENSE`](../LICENSE) 是项目方状态声明，不是 CPCC 官方受理证明 |
 | 软著 V1.0 快照 | 仓库可验证快照形成于 2026-07-08，source builder 列出 13 个产品模块 | 据项目方记录，该快照用于登记提交；`experiments/` 未包含在提交的源码或说明书材料中 |
-| 当前产品模块 | `pyproject.toml` 声明 19 个顶层 Python 模块，其中 10 个为 Qt-free compute modules；`constants.py` 另为 Qt-free 常量表 | [`pyproject.toml`](../pyproject.toml) 与 [`docs/ARCHITECTURE.md`](ARCHITECTURE.md)；不维护易漂移的精确 LOC |
+| 当前模块清单（2026-10-31勘误） | `pyproject.toml` 声明43个顶层Python模块（含研究CLI），其中33个为Qt-free compute/contract modules；另有`workstation_ui`包内4个服务模块，`constants.py`仍另计为常量表。该清单不等于桌面实际导入闭包 | [`pyproject.toml`](../pyproject.toml) 与 [`docs/ARCHITECTURE.md`](ARCHITECTURE.md)；不维护易漂移的精确 LOC |
 | 量化研究 | 4 条研究主线、61 个已提交结果文件（另有 8 个本地专有产物被 .gitignore 排除，不入库） | [`experiments/README.md`](../experiments/README.md) |
 | 正式论文 / venue | 尚未确定 | `docs/preprint_recon.md` 是稿件，不等于已投稿或已发表 |
 
@@ -78,7 +78,7 @@ README diff 的 canonical 复算命令为：`git -c color.ui=false --no-pager di
 实现中的重点不是控件数量，而是物理与状态一致性：
 
 - HU 转换除有限且非零的 `RescaleSlope` 与有限 `RescaleIntercept` 外，还要求逐片具备 explicit `RescaleType=HU`，或满足 classic CT 的 `ORIGINAL`、非 `LOCALIZER`、非 multi-energy 标准保证；无法证明或 mixed-unit 时整卷 raw/viewer-only；
-- 当前受支持输入为 classic single-frame CT；non-CT、Enhanced CT 与 multi-frame 在 pixel decode 前拒绝；multi-file 缺 `SeriesInstanceUID` 时 fail closed；
+- 当前`study_data`来源读取器支持Classic单帧CT/MR，unsupported SOP class、Enhanced CT/MR与multi-frame在像素解码前拒绝；MR保留stored values，不开放CT的HU能力；multi-file缺`SeriesInstanceUID`时fail closed；
 - 当 IOP/IPP 可证明时按 `dot(IPP, normal)` 的 patient-space 投影排序；否则整列回退 `InstanceNumber`，但不把回退结果声称为可靠解剖顺序；
 - HU calibration、canonical orientation、in-plane spacing 与 uniform projected-z geometry 分轴门控；契约不全时保留安全 viewer-only 功能，不生成伪 anatomical labels、HU 或物理单位；
 - 三平面显示、测距、厚层投影、体积与三维网格只在所需 spacing 契约成立时启用；
@@ -138,7 +138,7 @@ flowchart LR
     A[DICOM / 内置 phantom] --> B[MedicalViewer]
     B --> C[5 个 UI mixin]
     B --> D[AI background thread]
-    C --> E[10 个 Qt-free compute modules]
+    C --> E[Qt-free compute / contract modules]
     D --> F[ONNX 25-class inference]
     D --> G[Classical fallback]
     F --> H[Mask + confidence]
@@ -148,7 +148,7 @@ flowchart LR
     J --> K[UI views + experiment scripts]
 ```
 
-`MedicalViewer` 仍是主状态容器，但已拆成 5 个 UI mixin：`ui_builder`、`interaction`、`recon_lab`、`compare_lab`、`annotation_lab`。数值与 DICOM contract 逻辑集中在 10 个无 Qt 模块：`recon`、`quantify`、`segmentation`、`mpr_geometry`、`dicom_geometry`、`followup`、`projection`、`mesh3d`、`registration` 和 `model_card`。
+`MedicalViewer` 仍是主状态容器，但已拆成 5 个 UI mixin：`ui_builder`、`interaction`、`recon_lab`、`compare_lab`、`annotation_lab`。当前顶层无Qt计算/合同模块共33个（含研究CLI，不含`constants.py`常量表），覆盖数值、DICOM来源、标注事务、持久化及模型准入；另有`workstation_ui`的4个服务模块承担已分离的UI协作职责。完整清单见[架构文档](ARCHITECTURE.md)，不将研究CLI清单当作桌面导入闭包。
 
 这种设计允许 CI 在没有显示器、真实 DICOM 和 119 MB 权重时，仍然对几何、HU、reconstruction、registration、quantification、mesh、fallback 和文档契约做合成数据测试。
 
