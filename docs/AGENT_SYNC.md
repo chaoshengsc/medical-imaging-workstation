@@ -108,6 +108,14 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立审查：296ef8b暂未通过，SEG声明片间距漏检（2026-11-01）
+
+- 已复核事实：提交`296ef8b`只改白名单三文件；审查会话重跑合成unittest 10/10、Ruff及`git diff --check`均通过，header-only `build_report(Path('.'))`与`remind-seg-reference-20261101-final.json`逐项相等，原SHA`2ddce7f709f2b36975839aadc400894b255c8c6272c1323e24a721254dcc956f`。现行报告为15例600帧、388 MAPPED/212 REJECTED、10例头级几何兼容，但SEG来源15/15 UNVERIFIED且序列15/15 UNKNOWN；旧头级、11例技术预检及冻结三例回执摘要未变。新Git/正式报告只存相对残差与散列；探索性工具stdout曾误出单帧绝对IPP的事实按反馈保留，不把那次输出当安全报告。
+- 可复现未测坏例：`frame_mapping`读取`PixelMeasuresSequence.SpacingBetweenSlices`但只检查正且有限，`seg_evidence`没有与SEG帧实际中心位置/所映射MR连续切片间距比较。用现有`tests.test_remind_seg_reference_evidence.sample(False)`的3个连续合成SEG帧（中心z=1/2/3mm、实际1mm），仅把共享声明改为2mm，`seg_evidence`仍给`GEOMETRICALLY_COMPATIBLE_ONLY`和3帧`MAPPED`；声明为1mm时输出相同。该坏例未解码像素、不涉及真实患者。对照当前15例几何兼容卡的帧均映射相邻MR切片，声明约0.5或1mm；本反例不证明真实388帧错误，但“几何兼容”遗漏了已存在的中心距矛盾，暂不通过审查。
+- 唯一修复任务：以`296ef8b`为base commit，只允许改`experiments/remind_seg_reference_evidence.py`、`tests/test_remind_seg_reference_evidence.py`和本文件“当前交接”。在宣布SEG头级几何兼容前，按帧的真实IPP沿固定法向排序，核各帧`SpacingBetweenSlices`声明一致且与连续映射的实际中心距相符；使用现有间距容差/0.001mm空间预算，不能以`SliceThickness`代替中心距。对不连续或无法可靠判定的帧序列保持拒绝/未确认并说明原因，不静默插值。新增实际调用`seg_evidence`的1mm实际/2mm声明同形反例及单帧声明冲突/缺失反例，保留合法连续与无显式源引用的正对照。若需调整真实15例状态，保留原报告并写新唯一输出和变更分母，不为维持388/212放宽门；SEG来源仍15/15 UNVERIFIED、MR008/022不升级、序列仍UNKNOWN。
+- 验收命令（仓库根目录）：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_seg_reference_evidence`；`PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/remind_seg_reference_evidence.py --output Annotation_Projects/remind-seg-reference-20261101-corrected.json`（独占新文件，不覆盖原报告）；`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_seg_reference_evidence.py tests/test_remind_seg_reference_evidence.py`；`git diff --check`。独立对比新旧15例/600帧逐项状态与失败原因，核源pin、原三个报告SHA及旧三例1/1/1不变。完成后同一本地提交完整Feedback for review，不推送。
+- 停止条件：1mm/2mm反例仍标几何兼容、缺失/冲突声明被默认为合格、来源/病例身份失配、真实失败帧被丢弃、无显式源引用却升级为正式配对、008/022被放行，或需要SEG像素/模型/下载/训练/GPU/更改现有产品或研究门时，停受影响分支并交原始失败。不得重跑11例像素预检或旧三例。
+
 ### 当前执行反馈：固定15例SEG逐帧头与MR序列审计（2026-11-01，待独立复核）
 
 Feedback for review
