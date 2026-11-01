@@ -108,6 +108,15 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 术前MEN输入合同反馈：离线有限合同与预检方案完成，待阶段审查
+
+- root依据0179a76完成同一包，仅新增`experiments/p5_preop_men_input_contract.py`、直属测试及当前交接；旧native模块/CLI/来源pin、head、产品DICOM门不改。G1/G2已审纳管成果按standing授权私备至0179a766c3438f9c93514684e57003cc0896814b，实际push/fresh refs核合，忽略产物/数据/用户AGENTS未上传。
+- 绑定固定P510 index/request及完整MEN-v3 archive身份，case/exam/实际patient-group分开并需外部derived-registry摘要/明确组映射和逐member角色/原始字节SHA；不由名字猜患者。直接复用旧read_native/完整角点/独立SimpleITK数组与物理点核验，不重建reader或encoder；有限支持NIfTI1 gzip/mm/双活动一致q-s/3D标量/无shear，超范围是UNSUPPORTED而非断言数据集无效，不静默重采样/改头。SRI24 atlas RAS→ZYX atlas LPS明确不是原DICOM患者空间，没有逆变换不得贴回；未知source仍unattested，训练/产品false、类型unknown。
+- **标签来源口径更正：** 0179a76任务“2及4不并入”不等于都当背景。已审作者摘录/原论文只证0/1NET/2SNFH/3ET，因此仅1+3组成core、2排除、未知4直接拒绝。NET可含囊性/钙化/坏死等作者定义区域，不做额外删除；保留所有core连通域，不取最大块，几何component不冒称独立病理病灶。标签缩放非恒等、错误/all-nonzero或最大块捷径均拒绝。
+- 新包`Annotation_Projects/preop-men-input-contract-20261102/package-index.json` SHA **`5127e4968363e325163b44be6e2cdea30463c3659f12b5f807d07687dcdd7006`**。协议小NIfTI/显式PROTOCOL分组与成员证据、technical-report SHA`e58c39f09283e94468305ba467aa32ed67d52c990194d7a41e55ff1b191f9add`实际保存/新进程重开，2个core voxel/2组件全保留、mm全网格及独立轴序一致。case/group registry采用明确canonical JSON派生摘要（本包文件恰为canonical编码）；成员gzip原字节SHA另核，不冒充原作者HTTP正文摘要。默认CLI只读既有P510 21来源生成NOT_READY计划，actual病例/member SHA/transfer/unpack预算均null、argv null；最多2患者/4成员只是方案上限，未取得真实目录、未选定或预检新真实MEN，实际新MR读取/网络/凭据/模型/fit0。
+- 目标反例覆盖来源/版本/角色/病例-检查-患者组/原始摘要/假DICOM身份、坏gzip/部分NIfTI、单位/q-s冲突/同shape物理漂移、独立读取器发现轴翻转、异常标签/非恒等缩放及报告资格/语义篡改。并发修改原record/group不会替换已捕获病例；返回plan/report的嵌套source与固定TARGET已deepcopy隔离，修改返回值不改可信源，给改源自配组证据和canonical pin仍拒绝（在途独立审查也发现同问题，本阶段已修）。原文件独占发布/保存损坏清理，部分JSON及错绑定拒绝。
+- 最终新合同+既有native共 **19/19**（0.770s）、两文件Ruff/diff通过；新进程6个坏报告资格/语义反例全部拒绝，source21真实本地核合、计划逐字段重建一致，旧native/旧11/cohort/用户AGENTS及G1/G2整包、P512/P514七份原失败/批准原字节保持，P516未开始。源码SHA`825775488cf57f85af663998327ec0421360262334ea46e906ec80f144e467f7`、测试SHA`5a838ec7fd456baa24fc1fda6cb684e9a2d95b45830d8dff40dbf44763aa233d`；原NN/GUI不重复跑。本次仅工程合同完成，实际source attestation、三类真实训练/泛化/预测mask联合及产品目标未完成。root提交后释放独立阶段审查，不重复发目录问题或以本合同自授实际取件。
+
 ### G2工程准备阶段审查通过；下一项解决新术前MEN输入合同（2026-11-02）
 
 - 已复核`4ec0717`相对6f9418a全部差异，限head/test/当前交接，源码4289ffc0…3e15/测试dc8052af…dcd1与独立执行及提交一致。独立head+专家特征39项、专家输入12项均通过（共51，无本地真实用例skip），原14项head测试保留；Ruff/diff通过。先前541B坏头抵达np.load的问题已同阶段修：独立同形反例现np.load0调用；目标竞争创建保留原文件，验证后link前损坏不留下错误最终文件，协议模型正常保存重开及伪造训练回执不获见证/准入亦覆盖。未删检查或放宽旧临床、几何、模型/产品门；只通过工程准备，G2真实能力验证仍未开始。
