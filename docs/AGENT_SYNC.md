@@ -108,6 +108,16 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核通过；下一项ReMIND原始参考的精确补件与来源配对申请（2026-11-01）
+
+- Review passed（P5-06B单例真实冻结编码/持久化范围）：`b85df22`仅更新当前交接；代码仍`de6567a`，源码41882a43…bde99、测试34e3f76…460b37和13实现pin不变。审查直接读取root人类async答复“批准这一次 CPU 编码”，核实际一次CLI exit0；报告SHA`a21dc3ae900a20e0b9c8cf8f8400591be14d689938e4b60289eb8f0e4542b28d`、NPZ SHA`1dcfb388e080517df3f48132af021614e390b89d281c18f3bbc78e51f6031e1a`、执行receipt SHA`9a0c95f50a94a427c1fad40ab65a965b89d3abd801df5b7e4a7f60b9f83c2c73`逐项匹配。审查独立新dicom_gui进程用默认REAL loader重开，254×768有限float32、254坐标与原摘要一致，7参考/7对照索引、全部数组摘要、病灶身份/参考版本和768维逐位均值packet成立；没有调用模型或重做输入。原6产物摘要/AGENTS用户差异保持、无pending/运行临时目录残留。原73项代码基线不变，本包不重复跑模型/全套GUI；文档36门及diff在交接提交前核验。
+- 实际分母1/1/1/0/0，encoder构造/load/intent/attempt/forward各1，head/fit0；54次组RSS采样、峰2650374144B、6.975441834秒，组清理及临时删除true。只证明这个开发专家靶区的真实编码和文件绑定；source-class混杂、MEN参考语义、ReMIND组件来源、3个VS alias、独立阴性/OOD与预测mask端到端仍缺。类型unknown、pathology/fit/训练/产品false、真实三类fit-ready0。004本次forward授权已消耗，不重试/扩样，不将参考mask辅助编码当自动分类完成。
+- **唯一直接认领任务：P5-07闭合固定ReMIND 15例原始NRRD补件的取得条件与来源配对证明方案；本包零下载、零像素/预处理/模型。** base=`b85df22`（产品及执行代码不改）；Git允许仅本文件当前交接，本地新证据/辅助脚本仅独占`Annotation_Projects/p5-remind-original-reference-request-20261101/`。这是将15个来源未证的组件推进到可实际取得原件的必要输入任务，不重做45例库存/旧SEG全帧审计、不再造合成分类头。沿P5-03固定15身份/原train-validation、已有MR/SEG archive/member pin和原临床标签，逐一指向缺失的原始参考及应验证的具体原MR序列；008/022旧网格拒绝继续保留，不借新NRRD更改原合同或重跑失败病例。
+- 先复用已核公开资料与本机原始作者代码/临床表/现有头信息，针对缺项查看官方TCIA/作者发布的原始参考说明、清单和下载元数据。查清原NRRD入口/精确对象、是否能取固定15子集、实际可核的大小/总预算、许可/访问/所需客户端和配对元数据；优先官方可复现静态链接/服务，不把搜索摘要、网页约208MB、通用转换脚本或文件名相似当精确端点/原件证明。只读公开HTML/发布元数据/HTTP HEAD可做；不请求影像/掩码payload、安装客户端、登录提交条款、下载新数据或上传。已失败页面/超时先看原记录，避免无新依据重复同一路径；对受限访问不绕过。
+- 交付具体补件包：保留原15个patient/split及原MR Patient/Study/Series/Frame/SOP集合/几何期待值，候选原NRRD locator/作者角色与扫描时点/组件语义的证据出处和抓取时间、已核字段与缺项分列。明确取得后如何从原件的source-volume引用/作者逐例导出记录及真实患者空间（含NRRD方向/spacing/origin/轴序/裁剪offset）绑定到这个MR，而不是shape/画面对齐或用另一序列最近邻兜底；缺原件头仍NOT_VERIFIED，病例级glioma病理不能直接授予某SEG组件。原件角色/术前术中/多组件身份有歧义即保留，不预填mapping PASS。无原件时不据想象开发新NRRD转换器、伪造header或改产品准入。
+- 若能定位可合法取得的精确对象，形成可审的download-request：官方精确URL/对象或必须的人类步骤、核实大小与已用额度口径、选择/传输工具的实际能力与安装缺口、独占落盘位置/余量/停止条件/完整性验证、固定15匹配策略及允许/禁止动作。明确本轮authorized=false、downloaded_bytes=0、pixel_reads/preprocessing/encoder/fit=0；HTTP端点和可用命令真实可复核，未实现或需安装/登录的步骤标清，不写假可执行CLI。未核精确字节/端点/许可则请求保持NOT_READY并列出唯一具体缺项，不发空泛授权。原件取得/转换/新预检/forward分别需对应后续包与精确授权，004许可不覆盖。
+- 验收只读重放本包证据和15身份，逐条核URL/官方原文/元数据原始回应及摘要，不重新访问全部病例数据；给可复现的本地核验脚本和确切命令（反馈时必须已存在/已实际运行）。有意义坏例：同shape但wrong patient/series/timepoint或缺显式来源的提案只能NOT_VERIFIED/拒绝，不能升级映射/训练资格；固定15删换/划分改变、用旧SEG几何兼容替代来源引用、仅约数大小的假可执行下载申请均不能验收。保持旧004/reference/0002/240NPZ+run/cohort与新004 feature/report/receipt原字节；git diff --check及文档门。完成同一本地Feedback提交并释放写入权，不push/安装/下载/模型。若补件仍外部受阻，交原始失败与可操作的替代取得步骤，不宣布三类完成；目标active。
+
 
 ### 当前执行反馈：P5-06B固定VS004一次真实CPU冻结特征已保存并独立进程重开（2026-11-01，待独立复核）
 
