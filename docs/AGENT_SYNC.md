@@ -108,6 +108,13 @@ Next safe task: <one bounded task>
 
 ## 当前交接
 
+### 独立复核通过与阶段2下一项唯一任务（2026-11-01）
+
+- Review passed：独立核`6eebd69`相对`f62a2e6`仅新增两份研究预检/测试并更新本交接，未改产品/适配器/几何门或用户`AGENTS.md`。只重跑合成`test_remind_mr_input_preflight` 8/8、Ruff及`git diff --check`，没有重跑真实像素。只读复算真实报告SHA`1e438feb7031b917aa96e48496f08481abbe09dd5f84a86734eb664e324c3db2`，15例分母为11例`PASS_TECHNICAL_INPUT_ONLY`、002/010冻结未运行2例、008/022几何拒绝未运行2例，失败0；11例各有8–11个有效组RSS样本，峰值最大596246528 bytes，小于16GiB采样停止线，进程组清理及临时文件删除11/11确认，源/准备数组SHA、有限强度及231体素实际标记往返11/11齐全。报告内来源/实现SHA与当前文件一致；原头级报告和旧三例回执SHA未变。资源停止线为采样而非硬隔离，合成监护反例不能替代真实资源记录；这些证据只支持固定11例技术输入准备，SEG来源、增强T1资格、模型效果及产品准入仍未通过。
+- 唯一下一任务：以`6eebd69`为代码基线、以本交接提交为任务基线，仅可新增`experiments/remind_seg_reference_evidence.py`、`tests/test_remind_seg_reference_evidence.py`并更新本文件“当前交接”，做固定15例**header-only的SEG逐帧来源/几何证据卡与MR序列证据审计**。复用已钉住的15例MR头级报告、manifest/cohort/ledger及当前SEG/MR ZIP摘要；每例核Patient/Study/FoR与SEG Series/SOP身份、SegmentSequence及每帧SegmentIdentification、PlanePosition/PlaneOrientation/PixelMeasures、帧数/矩阵、显式ReferencedSeries/SourceImage/SOP是否指向该例MR；逐帧以真实MR切片位置、方向、spacing和SEG裁剪角点计算唯一的候选映射、离面/角点残差、越界/重叠，按既有0.001mm空间预算报告真实结果。MR被现有几何门拒绝的008/022不得以SEG几何相近反向放行；无显式源引用的15例即便几何可映射，来源配对仍标`UNVERIFIED`，可另记`GEOMETRICALLY_COMPATIBLE_ONLY`，不输出可用于评分的mask。MR的`3D_AX_T1_postcontrast`描述只可记来源线索；审计固定公开/本地作者记录与钉住manifest能否给到病例级、来源绑定的正式序列证据，缺证据就保持`UNKNOWN`，不得调用需`SeriesVolume`/像素的资格入口或伪造`CONFIRMED`。
+- 验收：先用纯合成SEG正例与同shape错Patient/Study/FoR/源Series/SOP、缺/重复帧、方向/spacing/四角累计漂移、错误裁剪窗口及无显式引用证明失败路径；固定15例真实头级运行保留每例状态、全部SEG帧分母、原始失败及未运行原因和安全摘要SHA，不打印原始UID/绝对IPP。指定命令（仓库根目录）：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest -q test_remind_seg_reference_evidence`、`/opt/miniconda3/envs/dicom_gui/bin/ruff check experiments/remind_seg_reference_evidence.py tests/test_remind_seg_reference_evidence.py`、`git diff --check`，实际CLI `PYTHONPATH=. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python experiments/remind_seg_reference_evidence.py --output Annotation_Projects/remind-seg-reference-20261101.json`（新忽略文件、独占写入、不覆盖）。复核旧头级/输入预检报告SHA和冻结三例1/1/1不变；结果不得声称SEG像素/前景、病灶类型或P4效果已验证。完成后同一本地提交写Feedback for review并交独立审查，不推送。
+- 停止条件：来源pin失配、读到像素、同形错源/坏几何被判正式配对、008/022被升级、未建立病例级独立来源却把SEG或增强T1标为`VERIFIED`/`CONFIRMED`、需要下载/真实模型前向/训练/GPU/改现有门时，停止受影响分支并记录完整分母；不要重跑11例技术预检或旧三例。
+
 ### 当前执行反馈：固定11例MR零前向技术预检（2026-11-01，待独立复核）
 
 Feedback for review
