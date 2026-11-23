@@ -7,10 +7,25 @@
 - 总览转达用户确认，由“标注与分割维护”接任当前工作区唯一实施方；Antigravity 已释放写锁。总览持续跟进，“患者与随访验收”独立复核。本轮先修旧工程部分重连保存及缺失发号机构的兼容回归，备妥后等待总览调度独立复核；通过后继续第二批。保留 AGENTS.md 既有修改。
 - 当前状态：READY FOR INDEPENDENT REVIEW。本会话完成本批修复并停止写入，待总览调度“患者与随访验收”只读复核，发现问题由本会话返修，独立通过后再实施第二批。继承工作区 compare_lab.py、followup.py、project_store.py、study_data.py、tests/compute_contracts.py、tests/test_goal_p3_candidate_product_loop.py、tests/test_gui.py 及本交接的既有第一批修改，基线 HEAD=d842498。
 
+### 2026-11-23 第三轮独立验收返修反馈
+
+Feedback for review
+Commit: 本返修所在提交，父提交 f7a5a7b；实际 hash 见 git log -1。
+Scope completed: 原始DICOM同样缺PatientID的旧双序列工程，精确重连后保留原有未知身份，恢复部分/全部重连、编辑、保存重开及Undo。
+Files changed: study_data.py、tests/test_legacy_project_identity.py、docs/AGENT_SYNC.md。
+Validation:
+- 先在 f7a5a7b 上运行新增双序列回归，部分及同时全部重连两个子场景均实得 patient_id 从 None 变成 '' 的失败。修复只删除 attach_sources 对既有未知记录写入空编号的兜底赋值；原来源/几何等值检查、已知身份冲突及新序列接入门保持有效。
+- 根目录 `PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_legacy_project_identity -v`：11/11，通过（0.805s）。新增真实合成DICOM标签中删除PatientID/IssuerOfPatientID的双序列夹具；部分及全部精确重连后保存重开、继续重连、逐体素标注、跨保存Undo和再编辑再保存均通过。正常GUI open_project/load_data/save_project及GUI Undo链路通过。空号/有号陌生新序列、来源digest或完整affine变化均原子拒绝，显式空编号新格式多序列包在load/capture仍拒绝。
+- 根目录用现有 test_gui 的 QApplication/check 运行 `test_batch1_patient_and_followup_isolation(app)` 与 `compute_contracts.test_followup(check)`：分别31/31、26/26，通过，failures=[]。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check study_data.py project_store.py tests/test_legacy_project_identity.py --no-cache` 和 `git diff --check` 通过。
+Known limits / failures: 本轮11/31/26为实际新运行结果；上轮1669/5为 f7a5a7b 历史结果。本轮全部夹具为合成数据，独立复核仍待总览接续。旧未知记录的精确重连不提供新增序列的患者身份证据；已知冲突与显式空编号隔离仍由既有门及本轮反例验证。AGENTS.md既有修改保留。
+Decision requested: 总览接续调度“患者与随访验收”复核本返修提交。
+Next safe task: 独立通过后实施第二批；发现新回归则先返修。
+
 ### 2026-11-23 第一批兼容修复反馈
 
 Feedback for review
-Commit: 本反馈所在的第一批本地提交；父提交 d842498，实际 hash 见 git log -1。
+Commit: f7a5a7b（父提交 d842498）。
 Scope completed: 继承第一批患者隔离/随访修复，关闭旧工程部分重连后无法保存及缺发号机构无法原来源重连的两个兼容回归。
 Files changed: 本轮改 study_data.py、project_store.py，新增 tests/test_legacy_project_identity.py，更新本交接；本地提交同时收纳接手时已存在的 compare_lab.py、followup.py、tests/compute_contracts.py、tests/test_goal_p3_candidate_product_loop.py、tests/test_gui.py 第一批修改，AGENTS.md 既有修改不纳入。
 Validation:

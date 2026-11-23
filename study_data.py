@@ -488,8 +488,8 @@ class StudyDocument:
                 existing.source = source
                 if identity is not None:
                     existing.patient_id, existing.patient_issuer = identity
-                elif existing.patient_id is None:
-                    existing.patient_id, existing.patient_issuer = '', ''
+                # 原 DICOM 也缺 PatientID 时，保留旧记录未知字段；
+                # 精确来源重连不能把它转换成新格式的显式空编号。
         if has_new_series:
             self.notify_changed()
 
