@@ -52,6 +52,58 @@ def _uid(ds, name):
     return str(getattr(ds, name, '') or '').strip()
 
 
+def _patient_id(ds):
+    return _uid(ds, 'PatientID')
+
+
+def _patient_issuer(ds):
+    return _uid(ds, 'IssuerOfPatientID')
+
+
+def _patient_identity_pair(ds) -> tuple[str, str]:
+    return (_patient_id(ds), _patient_issuer(ds))
+
+
+def datasets_patient_identity(datasets) -> tuple[str, str] | None:
+    """返回序列唯一且非空的 (PatientID, IssuerOfPatientID)；缺 PatientID 或片间冲突时返回 None。"""
+    if not datasets:
+        return None
+    pairs = {_patient_identity_pair(ds) for ds in datasets}
+    if len(pairs) != 1:
+        return None
+    pid, issuer = next(iter(pairs))
+    return (pid, issuer) if pid else None
+
+
+def source_patient_identity(source) -> tuple[str, str] | None:
+    datasets = getattr(source, 'datasets', None) or ()
+    if datasets:
+        return datasets_patient_identity(datasets)
+    pid = getattr(source, 'patient_id', None)
+    if isinstance(pid, str) and pid.strip():
+        issuer = getattr(source, 'patient_issuer', '')
+        issuer_str = issuer.strip() if isinstance(issuer, str) else ''
+        return (pid.strip(), issuer_str)
+    return None
+
+
+def merge_patient_identities(identities):
+    """核对已知患者字段；旧工程缺失的机构保持 None，明确空机构仍参与冲突检查。"""
+    identities = [identity for identity in identities if identity is not None]
+    patient_ids = {pid for pid, _ in identities}
+    issuers = {issuer for _, issuer in identities if issuer is not None}
+    if len(patient_ids) > 1 or len(issuers) > 1:
+        raise ValueError('Series PatientID or issuer does not match the study document patient')
+    if not patient_ids:
+        return None
+    return next(iter(patient_ids)), next(iter(issuers), None)
+
+
+def source_patient_id(source) -> str:
+    ident = source_patient_identity(source)
+    return ident[0] if ident is not None else ''
+
+
 def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
                                      allow_nan=False).encode()).hexdigest()
@@ -107,6 +159,12 @@ class SeriesVolume:
     affine: np.ndarray | None
     intensity_unit: str
     bounded_geometry_proof_json: str | None = None
+    patient_id: str = ''
+    patient_issuer: str = ''
+
+    @property
+    def patient_identity(self) -> tuple[str, str] | None:
+        return source_patient_identity(self)
 
     @property
     def study_uid(self):
@@ -141,6 +199,10 @@ class SeriesVolume:
             raise ValueError('Only Classic single-frame CT/MR images are supported')
         if len({str(ds.Modality).upper() for ds in datasets}) != 1:
             raise ValueError('A series cannot mix CT and MR')
+        patient_pairs = {_patient_identity_pair(ds) for ds in datasets}
+        if len(patient_pairs) != 1:
+            raise ValueError('A series cannot mix multiple patients')
+        patient_id, patient_issuer = next(iter(patient_pairs))
         geometry = analyze_series(datasets)
         modality = str(datasets[0].Modality).upper()
         if allow_bounded_mr_grid and modality != 'MR':
@@ -189,7 +251,7 @@ class SeriesVolume:
         proof_json = (json.dumps(geometry_proof, sort_keys=True, separators=(',', ':'), allow_nan=False)
                       if geometry_proof is not None else None)
         return cls(datasets, volume, geometry, binding,
-                   affine, unit, proof_json)
+                   affine, unit, proof_json, patient_id=patient_id, patient_issuer=patient_issuer)
 
 
 @dataclass(frozen=True)
@@ -212,10 +274,20 @@ class SeriesRecord:
     ai_status: dict = field(default_factory=dict)
     visited: bool = False
     statistics: list = field(default_factory=list)
+    patient_id: str | None = None
+    patient_issuer: str | None = None
 
     def __init__(self, source, source_binding, geometry_binding, working_mask, confidence=None,
-                 annotations=None, cursor=None):
+                 annotations=None, cursor=None, patient_id=None, patient_issuer=None):
         self.source, self.source_binding, self.geometry_binding = source, source_binding, geometry_binding
+        if patient_id is None and source is not None:
+            ident = source_patient_identity(source)
+            if ident is not None:
+                patient_id, patient_issuer = ident
+            else:
+                patient_id, patient_issuer = '', ''
+        self.patient_id = patient_id
+        self.patient_issuer = patient_issuer
         self.active_layer_id = 'working-organs'
         self.layers = {self.active_layer_id: AnnotationLayer(self.active_layer_id, working_mask, confidence)}
         self.layers['working-manual'] = AnnotationLayer('working-manual', np.zeros_like(working_mask),
@@ -224,6 +296,15 @@ class SeriesRecord:
         self.cursor = [0, 0, 0] if cursor is None else cursor
         self.ai_status, self.visited = {}, False
         self.statistics = []
+
+    @property
+    def patient_identity(self) -> tuple[str, str | None] | None:
+        if self.source is not None:
+            return source_patient_identity(self.source)
+        if isinstance(self.patient_id, str) and self.patient_id.strip():
+            issuer = self.patient_issuer.strip() if isinstance(self.patient_issuer, str) else None
+            return (self.patient_id.strip(), issuer)
+        return None
 
     @property
     def working_mask(self):
@@ -243,9 +324,12 @@ class SeriesRecord:
 
     @classmethod
     def from_source(cls, source):
+        ident = source_patient_identity(source)
         return cls(source, source.source_binding, source.geometry_binding,
                    np.zeros(source.volume.shape, dtype=np.uint8),
-                   cursor=[int(s // 2) for s in source.volume.shape])
+                   cursor=[int(s // 2) for s in source.volume.shape],
+                   patient_id=ident[0] if ident is not None else '',
+                   patient_issuer=ident[1] if ident is not None else '')
 
 
 @dataclass
@@ -261,7 +345,16 @@ class StudyDocument:
     registrations: dict = field(default_factory=dict)
     registration_links: dict = field(default_factory=dict)
     recovery: dict | None = None
+    patient_id: str | None = None
+    patient_issuer: str | None = None
     on_change: Callable | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def patient_identity(self) -> tuple[str, str | None] | None:
+        if isinstance(self.patient_id, str) and self.patient_id.strip():
+            issuer = self.patient_issuer.strip() if isinstance(self.patient_issuer, str) else None
+            return (self.patient_id.strip(), issuer)
+        return None
 
     def notify_changed(self):
         if self.on_change is not None:
@@ -326,12 +419,29 @@ class StudyDocument:
         return self.history.commit(self, adopt_registration_command(self, result_id))
 
     def attach_sources(self, sources):
-        """先检查全部候选再接入；已有来源错配不能造成部分替换。"""
+        """先检查全部候选（含检查、发号机构与患者身份）再接入；已有来源或患者错配不能造成部分替换。"""
+        sources = tuple(sources)
+        if not sources:
+            return
         proposed = []
         seen = set()
+        raw_pairs = set()
         for source in sources:
             if source.study_uid != self.study_uid:
                 raise ValueError('Cannot attach another Study to this document')
+            datasets = getattr(source, 'datasets', None) or ()
+            if datasets:
+                ds_pairs = {_patient_identity_pair(ds) for ds in datasets}
+                if len(ds_pairs) != 1:
+                    raise ValueError('A series cannot mix multiple patients')
+                raw_pair = next(iter(ds_pairs))
+            else:
+                raw_pair = (
+                    str(getattr(source, 'patient_id', '') or '').strip(),
+                    str(getattr(source, 'patient_issuer', '') or '').strip(),
+                )
+            raw_pairs.add(raw_pair)
+            identity = raw_pair if raw_pair[0] else None
             uid = source.series_uid or f'unbound-{uuid.uuid4().hex}'
             if uid in seen:
                 raise ValueError('Duplicate SeriesInstanceUID in candidate document')
@@ -341,14 +451,46 @@ class StudyDocument:
                     or existing.source_binding != source.source_binding
                     or existing.geometry_binding != source.geometry_binding):
                 raise ValueError('Source identity or geometry changed; existing annotations retained')
-            proposed.append((uid, source, existing))
-        for uid, source, existing in proposed:
+            if existing is not None and existing.patient_identity is not None:
+                if identity is None:
+                    raise ValueError('Series PatientID does not match the study document patient')
+                merge_patient_identities((existing.patient_identity, identity))
+                if existing.patient_issuer is None and not existing.geometry_binding:
+                    raise ValueError('Completing a legacy issuer requires full source geometry')
+            proposed.append((uid, source, existing, identity))
+        if len(raw_pairs) != 1:
+            raise ValueError('A study document cannot mix series from multiple patients')
+        if (self.series and not any(record.source is not None for record in self.series.values())
+                and not any(existing is not None for _, _, existing, _ in proposed)):
+            raise ValueError('Reconnect an existing project series before attaching new series')
+        established = [self.patient_identity] + [record.patient_identity for record in self.series.values()]
+        incoming = [identity for _, _, _, identity in proposed]
+        if any(identity is not None for identity in established) and any(identity is None for identity in incoming):
+            raise ValueError('Series PatientID does not match the study document patient')
+        resolved_identity = merge_patient_identities(established + incoming)
+        has_new_series = any(existing is None for _, _, existing, _ in proposed)
+        total_series_count = len(set(self.series) | {uid for uid, _, _, _ in proposed})
+        if has_new_series and total_series_count > 1:
+            replacements = {uid: identity for uid, _, existing, identity in proposed if existing is not None}
+            effective = [replacements.get(uid, record.patient_identity) for uid, record in self.series.items()]
+            effective.extend(identity for _, _, existing, identity in proposed if existing is None)
+            if any(identity is None or identity[1] is None for identity in effective):
+                raise ValueError('Reconnect existing project series with proven patient identity before adding series')
+        if resolved_identity is not None:
+            self.patient_id, self.patient_issuer = resolved_identity
+        elif not self.series:
+            self.patient_id, self.patient_issuer = '', ''
+        for uid, source, existing, identity in proposed:
             if existing is None:
                 self.series[uid] = SeriesRecord.from_source(source)
                 self.revision += 1
             else:
                 existing.source = source
-        if any(existing is None for _, _, existing in proposed):
+                if identity is not None:
+                    existing.patient_id, existing.patient_issuer = identity
+                elif existing.patient_id is None:
+                    existing.patient_id, existing.patient_issuer = '', ''
+        if has_new_series:
             self.notify_changed()
 
 
@@ -379,6 +521,9 @@ def read_series_directory(path) -> ReadResult:
         groups[(_uid(ds, 'StudyInstanceUID'), _uid(ds, 'SeriesInstanceUID'))].append(ds)
     candidates = []
     for group in groups.values():
+        if len({_patient_identity_pair(ds) for ds in group}) > 1:
+            warnings.append('Invalid series: A series cannot mix multiple patients')
+            continue
         # 保留旧 reader 的可解码主矩阵预览语义；被舍弃帧有明确告警，来源摘要只绑定实际帧。
         shapes = defaultdict(list)
         for ds in group:

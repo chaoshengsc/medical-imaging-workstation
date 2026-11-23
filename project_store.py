@@ -22,7 +22,7 @@ import numpy as np
 from annotation_state import AnnotationLayer, EditCommand, EditHistory, MaskChunk
 from mpr_geometry import annotation_points
 from series_registration import validate_registration_state
-from study_data import SeriesRecord, StudyDocument
+from study_data import SeriesRecord, StudyDocument, merge_patient_identities
 
 
 class ProjectError(ValueError):
@@ -243,6 +243,18 @@ def capture_project_snapshot(document):
                 'annotations': _annotations_json(record.annotations), 'cursor': list(record.cursor),
                 'ai_status': deepcopy(record.ai_status), 'layers': [], 'file': member,
                 'statistics': deepcopy(record.statistics)}
+        if (record.patient_id is not None and not isinstance(record.patient_id, str)) or (
+                record.patient_issuer is not None and not isinstance(record.patient_issuer, str)):
+            raise ProjectError('Invalid series patient_id metadata')
+        ident = record.patient_identity
+        if ident is not None:
+            meta['patient_id'] = ident[0]
+            if ident[1] is not None:
+                meta['patient_issuer'] = ident[1]
+        elif record.patient_id is not None:
+            meta['patient_id'] = ''
+            if record.patient_issuer:
+                meta['patient_issuer'] = record.patient_issuer.strip()
         payload = {}
         shape = _validate_binding(record.source_binding, record.geometry_binding, document.study_uid, sid, ProjectLimits())
         _validate_annotations(record.annotations, shape, record.geometry_binding)
@@ -262,9 +274,36 @@ def capture_project_snapshot(document):
         manifest['series'].append(meta); arrays[member] = payload
     if not manifest['series']:
         raise ProjectError('Read-only unbound images cannot form a restorable project')
+    _validate_patient_metadata(manifest['series'])
     _json_bytes(manifest)
     return ProjectSnapshot(manifest, arrays, tuple(deepcopy(document.history.commands)),
                            {sid: record.source for sid, record in document.series.items()})
+
+
+def _validate_patient_metadata(series):
+    identities = []
+    for meta in series:
+        pid = meta.get('patient_id')
+        issuer = meta.get('patient_issuer')
+        if ((pid is not None and not isinstance(pid, str))
+                or (issuer is not None and not isinstance(issuer, str))
+                or ('patient_id' in meta and pid is None)
+                or ('patient_issuer' in meta and issuer is None)):
+            raise ProjectError('Invalid series patient_id metadata')
+        if pid is None:
+            if issuer:
+                raise ProjectError('Invalid series patient_id metadata')
+            continue
+        pid = pid.strip()
+        if not pid:
+            if len(series) > 1:
+                raise ProjectError('Project series cannot mix multiple patients')
+            continue
+        identities.append((pid, issuer.strip() if issuer is not None else None))
+    try:
+        return merge_patient_identities(identities)
+    except ValueError as exc:
+        raise ProjectError('Project series cannot mix multiple patients') from exc
 
 
 def _encode_history(commands):
@@ -660,9 +699,16 @@ def load_project_snapshot(path, *, limits=None, recover_history=False):
                     or type(doc.revision) is not int or doc.revision < 0):
                 raise ProjectError('Project has no bound Study/series')
             final_bytes = 0
+            saved_identity = _validate_patient_metadata(manifest['series'])
             for index, meta in enumerate(manifest['series']):
                 sid = meta['series_uid']; binding = meta['source_binding']
                 shape = _validate_binding(binding, meta['geometry_binding'], doc.study_uid, sid, limits)
+                saved_pid = meta.get('patient_id')
+                saved_issuer = meta.get('patient_issuer')
+                if saved_pid is not None:
+                    saved_pid = saved_pid.strip()
+                if saved_issuer is not None:
+                    saved_issuer = saved_issuer.strip()
                 if sid in doc.series or meta['file'] != f'series/{index}.npz':
                     raise ProjectError('Duplicate or invalid series reference')
                 if not _valid_hash(meta['sha256']):
@@ -703,11 +749,14 @@ def load_project_snapshot(path, *, limits=None, recover_history=False):
                         or not {'working-organs', 'working-manual'} <= layers.keys()):
                     raise ProjectError('Invalid working layer reference')
                 record = SeriesRecord(None, binding, meta['geometry_binding'], np.empty((0, 0, 0), np.uint8),
-                                      annotations=annotations, cursor=meta['cursor'])
+                                      annotations=annotations, cursor=meta['cursor'],
+                                      patient_id=saved_pid, patient_issuer=saved_issuer)
                 record.layers = layers; record.active_layer_id = meta['active_layer_id']
                 record.ai_status = meta['ai_status']; record.visited = True
                 record.statistics = meta['statistics']
                 doc.series[sid] = record
+            if saved_identity is not None:
+                doc.patient_id, doc.patient_issuer = saved_identity
             validate_registration_state(doc.registrations, doc.registration_links, doc.series)
             if manifest['summary']['file'] != 'summary.csv' or not _valid_hash(manifest['summary']['sha256']):
                 raise ProjectError('Invalid summary reference')

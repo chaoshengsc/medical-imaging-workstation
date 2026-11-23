@@ -2,7 +2,36 @@
 
 本文件是参与本项目的 Codex、Claude、Antigravity 的唯一协作状态。各方在同一台电脑、同一工作树中工作；任何一方开始前都必须先读取本文件、`git status --short` 和最近提交。
 
-## 当前调度与写入所有权（2026-10-30）
+## 当前调度与写入所有权（2026-11-23 第一批兼容回归修复）
+
+- 总览转达用户确认，由“标注与分割维护”接任当前工作区唯一实施方；Antigravity 已释放写锁。总览持续跟进，“患者与随访验收”独立复核。本轮先修旧工程部分重连保存及缺失发号机构的兼容回归，备妥后等待总览调度独立复核；通过后继续第二批。保留 AGENTS.md 既有修改。
+- 当前状态：READY FOR INDEPENDENT REVIEW。本会话完成本批修复并停止写入，待总览调度“患者与随访验收”只读复核，发现问题由本会话返修，独立通过后再实施第二批。继承工作区 compare_lab.py、followup.py、project_store.py、study_data.py、tests/compute_contracts.py、tests/test_goal_p3_candidate_product_loop.py、tests/test_gui.py 及本交接的既有第一批修改，基线 HEAD=d842498。
+
+### 2026-11-23 第一批兼容修复反馈
+
+Feedback for review
+Commit: 本反馈所在的第一批本地提交；父提交 d842498，实际 hash 见 git log -1。
+Scope completed: 继承第一批患者隔离/随访修复，关闭旧工程部分重连后无法保存及缺发号机构无法原来源重连的两个兼容回归。
+Files changed: 本轮改 study_data.py、project_store.py，新增 tests/test_legacy_project_identity.py，更新本交接；本地提交同时收纳接手时已存在的 compare_lab.py、followup.py、tests/compute_contracts.py、tests/test_goal_p3_candidate_product_loop.py、tests/test_gui.py 第一批修改，AGENTS.md 既有修改不纳入。
+Validation:
+- 根目录 `PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_legacy_project_identity -v`：8/8，通过（0.855s）。覆盖两序列旧包离线再保存、A重连编辑/B离线保存重开再重连、逐体素标注和Undo保留、未重连原序列时新同患/他患/空号序列搭车原子拒绝、缺issuer保存重开及补全、来源/完整几何变化拒绝、已知issuer冲突及明确空issuer冲突；另含正常 MedicalViewer.open_project/load_data/save_project 重开重连链路。
+- 根目录 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py`：1669/1669、exit0。原第一批患者/随访隔离31/31也单独实际通过。完整日志 `/tmp/mui_batch1_20261123_gui.log`。
+- 根目录 `QT_QPA_PLATFORM=offscreen PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_recent_session_restore -v`：5/5，通过（12.445s），含已有本地MRI两进程正常启动恢复用例。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check study_data.py project_store.py followup.py compare_lab.py tests/compute_contracts.py tests/test_goal_p3_candidate_product_loop.py tests/test_gui.py tests/test_legacy_project_identity.py --no-cache` 和 `git diff --check` 均通过。
+Known limits / failures: 两个原兼容失败已由专项复现后修复；独立复核仍待调度。1669项GUI运行显式排除真实CT和可选模型推理；本轮无模型执行。全缺患者信息的旧序列保持未知、逐条凭既存source_binding与geometry_binding重连，不把A身份赋予离线B。缺issuer保留None，明确空issuer持久化为空字符串并参与冲突检查。未知离线旧记录可保留在包中，接入新序列须既有记录都已证明完整患者身份；已知患者/机构冲突仍拒绝且不部分接入。第二批尚未开始。
+Decision requested: 总览调度“患者与随访验收”对本地提交独立复核。
+Next safe task: 先按独立发现返修第一批；独立通过后由本会话实施边缘病灶开口网格体积及逐病灶分型绑定。
+
+## 当前调度与写入所有权（2026-11-15 第一批产品安全修复）
+
+- **状态：READY FOR REVIEW（Antigravity 已完成第一批返工修复与全量验证，交回 Codex 第二轮独立只读复核并释放写锁）。**
+- **本批基线与唯一写入者：** Antigravity（基线 `d842498`，开始时工作区仅既有 `M AGENTS.md`，全程未触碰；第二批写锁仍待后续分派）。
+- **独立只读复核：Codex**。
+- **本批授权范围：** 仅限患者隔离（序列组装、跨序列工程接入、`project_store` 清单与随访筛选共享 `(PatientID, IssuerOfPatientID)` 身份判定；旧 `.miwproj` 离线重开隔离他患与空编号新序列搭车，同时保留 `source_binding` 正常重连）、随访对比错配（`_read_compare_dir` 先核患者身份与机构，差值与平面内对齐要求共同非空 `FrameOfReferenceUID` 或经验证的三维刚性跨参照系变换 `status in ('reviewed', 'landmarks')`）、默认容差口径更正（`POSITION_ATOL_MM = 0.001 mm` / `1e-3`、`ORIENTATION_CONSISTENCY_ATOL = 1e-4`）及相关合成反例回归测试。网格边界体积（`mesh3d.py`）和逐病灶分型绑定（`tumor_model_admission.py`）留待第二批，本批未触碰。
+
+---
+
+## 当前调度与写入所有权（2026-10-30 历史调度）
 
 - 用户本轮明确要求 Codex 接手调度与后续执行，保留原任务、代码和进度；不再依赖用户在两个应用之间复制交接。
 - 当前调度者及阶段收尾唯一写入者：本 Codex 父会话；维护及架构实现子代理均已明确释放写入权。共享工作树只能有一个写入者；实现子代理认领期间，父代理及其他代理只读。Claude / Antigravity 的旧交接不再代表写入认领，应先检查本节。
@@ -107,6 +136,30 @@ Next safe task: <one bounded task>
 验收：无模型包、缺少序列证据、空间身份不匹配、伪造结果均会被拒绝；不产生诊断或效能声明。
 
 ## 当前交接
+
+### Antigravity 第一批返工交付复核（READY FOR REVIEW，2026-11-15）
+
+- 按 Codex 复核提出的三项返工要求与容差口径更正已完成修复与验证，请 Codex 做第二轮独立只读复核；本批范围内涉及文件如下（`AGENTS.md`、`mesh3d.py`、`tumor_model_admission.py` 均未触碰）：
+  - **修改文件清单**：
+    - `study_data.py`：新增 `datasets_patient_identity`、`source_patient_identity` 与 `patient_issuer` / `patient_identity`（`SeriesVolume`、`SeriesRecord`、`StudyDocument`），在 `SeriesVolume.from_datasets`、`read_series_directory` 与 `StudyDocument.attach_sources` 统一强制 `(PatientID, IssuerOfPatientID)` 一致，并在多序列 `attach_sources` 中封堵旧归档重开时原序列加空 `PatientID` 新序列搭车，同时保留已有来源凭 `source_binding` 单独正常重连。
+    - `project_store.py`：在 `capture_project_snapshot` 与 `load_project_snapshot` 记录并校验 `(patient_id, patient_issuer)`，保留缺 `patient_id` 的旧 `.miwproj` 离线载入与原序列 `source_binding` 重连能力，拦截多患者/多发号机构或显式空编号混入的多序列清单。
+    - `followup.py`：新增 `frame_of_reference_uid`、`series_frame_of_reference_uid`、`same_frame_of_reference` 与 `_valid_rigid_lps_matrix`（复用 `series_registration._rigid_matrix`），更新 `inplane_origin_offset_mm` 与 `same_inplane_grid`（默认采用 `dicom_geometry.POSITION_ATOL_MM = 1e-3` 即 `0.001 mm` 与 `dicom_geometry.ORIENTATION_CONSISTENCY_ATOL = 1e-4`），在未提供有效三维刚性跨参照系变换 `prior_to_cur_lps` 时要求共同非空 `FrameOfReferenceUID`。
+    - `compare_lab.py`：`_unique_patient_identity` 改为复用 `study_data.datasets_patient_identity`，`_read_compare_dir` 按 `(PatientID, IssuerOfPatientID)` 筛选并优先匹配同参照系序列；`_render_compare` 通过 `_compare_reference_transform` 校验共同参照系或已验证的三维刚性变换（仅接受 `status in ('reviewed', 'landmarks')`，拒绝 `'candidate'`），缺失依据时拦截配准、差值指标（`MAE`/`RMSE`）与 `V3` 差值图。
+    - `tests/compute_contracts.py`、`tests/test_goal_p3_candidate_product_loop.py`、`tests/test_gui.py`、`docs/AGENT_SYNC.md`：同步补全 `IssuerOfPatientID` / `FrameOfReferenceUID` 及三项返工反例与正常路径断言。
+  - **返工三项与默认容差核对**：
+    1. **同号不同发号机构隔离**：序列组装、跨序列接入、`project_store` 清单与随访目录筛选已共用 `(PatientID, IssuerOfPatientID)` 身份判定；同号同机构正常接入，同号不同机构明确拒绝。
+    2. **旧归档重开空编号搭车封堵**：同时传入原序列与另一空编号新序列整批拒绝、零部分写入；空编号原序列凭已有 `source_binding` 正常重连、恢复标注并支持 Undo，之后再追加空编号新序列仍被拒绝。
+    3. **随访空间参照系门控**：即使方向与坐标数值相同，当 `FrameOfReferenceUID` 不同或缺失且无经标志点/复核验证的三维刚性变换时，拒绝 `MAE`/`RMSE` 与差值图；`'candidate'` 状态同样阻断；经验证（`status in ('reviewed', 'landmarks')`）跨参照系刚性变换与共享参照系对比均正常输出。
+    4. **默认容差更正**：代码实际默认值为 `dicom_geometry.POSITION_ATOL_MM = 1e-3`（**0.001 mm**）与 `dicom_geometry.ORIENTATION_CONSISTENCY_ATOL = 1e-4`（而非此前误写的 `0.5 mm / 1e-3`）。
+  - **最终代码修改后实跑验证结果**：
+    - `ruff check study_data.py project_store.py followup.py compare_lab.py tests/compute_contracts.py tests/test_goal_p3_candidate_product_loop.py tests/test_gui.py`：`All checks passed!`
+    - `PYTHONPATH=. /opt/miniconda3/envs/dicom_gui/bin/python -m unittest tests/test_dicom_geometry_rounding.py`：`Ran 12 tests in 0.370s`、`OK`
+    - `/opt/miniconda3/envs/dicom_gui/bin/python tests/compute_contracts.py`：`CHECKS total=266 passed=266 failed=0`（其中 `test_followup` 26/26 通过；本机缺失可选学习式重建权重，对应推理断言按既定 `本机模型就绪=False` 跳过）
+    - `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_milestone_a_mri_workflow.py`：`38/38` 通过
+    - `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_milestone_b_annotation_workflow.py`：`76/76` 通过
+    - `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_goal_p3_candidate_product_loop.py`：`124/124` 通过（闭环病例数：3）
+    - `QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_recent_session_restore.py`：`Ran 5 tests in 8.822s`、`OK`
+    - `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py`：`CHECKS total=1669 passed=1669 failed=0`（含 `[Batch 1：患者隔离、离线旧工程重开与随访对齐反例]` 31/31 与 `[随访对比定量纯函数 followup]` 26/26；因工作区无 `../肺癌` 真实 CT 目录且显式设置 `SKIP_REAL_DATA=1`，另缺可选本地重建权重，仅运行数据无关的自包含与受控合成测试，未运行真实病例目录）
 
 ### 用户要求的目标路线更新：四阶段推进；系统目标未成功恢复
 

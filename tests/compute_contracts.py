@@ -772,6 +772,51 @@ def test_followup(check):
     check(img_bad.dtype == np.uint8 and img_bad.shape == (2, 2, 4),
           "差值图对 NaN/±Inf 输入仍产出合法 uint8 RGBA")
 
+    from types import SimpleNamespace
+    cur_ds = SimpleNamespace(ImageOrientationPatient=(1, 0, 0, 0, 1, 0),
+                             ImagePositionPatient=(10.0, -20.0, 5.0),
+                             FrameOfReferenceUID='1.2.3.4')
+    same_origin_z_shift = SimpleNamespace(ImageOrientationPatient=(1, 0, 0, 0, 1, 0),
+                                          ImagePositionPatient=(10.0, -20.0, 35.0),
+                                          FrameOfReferenceUID='1.2.3.4')
+    offset_100mm = SimpleNamespace(ImageOrientationPatient=(1, 0, 0, 0, 1, 0),
+                                   ImagePositionPatient=(110.0, -20.0, 5.0),
+                                   FrameOfReferenceUID='1.2.3.4')
+    diff_for = SimpleNamespace(ImageOrientationPatient=(1, 0, 0, 0, 1, 0),
+                               ImagePositionPatient=(10.0, -20.0, 5.0),
+                               FrameOfReferenceUID='1.2.3.999')
+    missing_for = SimpleNamespace(ImageOrientationPatient=(1, 0, 0, 0, 1, 0),
+                                  ImagePositionPatient=(10.0, -20.0, 5.0))
+    shifted_diff_for = SimpleNamespace(ImageOrientationPatient=(1, 0, 0, 0, 1, 0),
+                                       ImagePositionPatient=(110.0, -20.0, 5.0),
+                                       FrameOfReferenceUID='1.2.3.999')
+    flipped_iop = SimpleNamespace(ImageOrientationPatient=(-1, 0, 0, 0, 1, 0),
+                                  ImagePositionPatient=(10.0, -20.0, 5.0),
+                                  FrameOfReferenceUID='1.2.3.4')
+    non_ortho = SimpleNamespace(ImageOrientationPatient=(1, 0, 0, 0.5, 1, 0),
+                                ImagePositionPatient=(10.0, -20.0, 5.0),
+                                FrameOfReferenceUID='1.2.3.4')
+    z_off = F.inplane_origin_offset_mm(cur_ds, same_origin_z_shift)
+    off_100 = F.inplane_origin_offset_mm(cur_ds, offset_100mm)
+    check(z_off is not None and abs(z_off) < 1e-9 and F.same_inplane_grid(cur_ds, same_origin_z_shift),
+          "法向 z 轴层间差保持同一平面内网格")
+    check(off_100 is not None and abs(off_100 - 100.0) < 1e-6 and not F.same_inplane_grid(cur_ds, offset_100mm),
+          "平面内原点错开 100 mm 精确检出并拒绝同网格比较")
+    check(F.inplane_origin_offset_mm(cur_ds, diff_for) is None and not F.same_inplane_grid(cur_ds, diff_for),
+          "FrameOfReferenceUID 不同时即使方向/原点数值相同也拒绝对齐")
+    check(F.inplane_origin_offset_mm(cur_ds, missing_for) is None and not F.same_inplane_grid(cur_ds, missing_for),
+          "FrameOfReferenceUID 缺失时拒绝无依据同网格比较")
+    rigid_shift = np.array([[1, 0, 0, -100], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], float)
+    bad_scale = np.diag([2.0, 1.0, 1.0, 1.0])
+    check(F.same_inplane_grid(cur_ds, shifted_diff_for, prior_to_cur_lps=rigid_shift),
+          "跨参照系提供有效三维刚性变换且平面内原点对齐时允许比较")
+    check(not F.same_inplane_grid(cur_ds, shifted_diff_for, prior_to_cur_lps=bad_scale),
+          "非刚性变换不能冒充跨参照系对齐依据")
+    check(F.inplane_origin_offset_mm(cur_ds, flipped_iop) is None and not F.same_inplane_grid(cur_ds, flipped_iop),
+          "方向余弦不一致时平面内对齐返回失败")
+    check(F.inplane_origin_offset_mm(cur_ds, non_ortho) is None and not F.same_inplane_grid(cur_ds, non_ortho),
+          "非正交方向余弦或缺失原点时平面内对齐返回失败")
+
 
 def test_lung_fallback(check):
     """AI 数学降级纯函数直接单测——合成体积，不构造推理线程/MedicalViewer。"""

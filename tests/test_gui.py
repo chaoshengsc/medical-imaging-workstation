@@ -87,8 +87,9 @@ def _mark_supported_capabilities(viewer, slice_spacing=1.0):
         True, True, True, True, None, None, float(slice_spacing))
     if getattr(viewer, 'dicom_datasets', None):
         viewer.dicom_datasets = [
-            (SimpleNamespace(PatientID='SYNTH', PatientName='SYNTH', Modality='CT',
+            (SimpleNamespace(PatientID='SYNTH', IssuerOfPatientID='', PatientName='SYNTH', Modality='CT',
                              SeriesInstanceUID='1.2.3', SOPInstanceUID=f'1.2.3.{i + 1}',
+                             FrameOfReferenceUID='1.2.826.0.1.3680043.2.1125.99',
                              ImageOrientationPatient=(1, 0, 0, 0, 1, 0),
                              ImagePositionPatient=(0, 0, i * float(slice_spacing)),
                              PixelSpacing=(1.0, 1.0), RescaleSlope=1,
@@ -97,8 +98,9 @@ def _mark_supported_capabilities(viewer, slice_spacing=1.0):
             for i, dataset in enumerate(viewer.dicom_datasets)]
         for i, dataset in enumerate(viewer.dicom_datasets):
             defaults = {
-                'PatientID': 'SYNTH', 'PatientName': 'SYNTH', 'Modality': 'CT',
+                'PatientID': 'SYNTH', 'IssuerOfPatientID': '', 'PatientName': 'SYNTH', 'Modality': 'CT',
                 'SeriesInstanceUID': '1.2.3', 'SOPInstanceUID': f'1.2.3.{i + 1}',
+                'FrameOfReferenceUID': '1.2.826.0.1.3680043.2.1125.99',
                 'ImageOrientationPatient': (1, 0, 0, 0, 1, 0),
                 'ImagePositionPatient': (0, 0, i * float(slice_spacing)),
                 'PixelSpacing': (1.0, 1.0), 'RescaleSlope': 1, 'RescaleIntercept': -1024,
@@ -435,7 +437,7 @@ def test_compare(v, app):
         uid = generate_uid()
         for i in range(3):
             _write_min_dcm(os.path.join(compare_dir, f"s{i}.dcm"), (8, 8), uid,
-                           ipp_z=i, inst=i + 1)
+                           ipp_z=i, inst=i + 1, pid=str(v.dicom_datasets[0].PatientID))
         vol, dsets = v._read_compare_dir(compare_dir)
         check(vol is not None and len(dsets) == 3 and id(v.dicom_datasets) == saved_id,
               "标准 classic HU compare 成功，且不污染主序列")
@@ -464,8 +466,18 @@ def test_compare(v, app):
     Zp = v.volume_hu.shape[0]
     v.compare_volume = v.volume_hu + 40.0
     # 合成既往像素由主序列平移/加常数得到，保留同一个物理网格，而非缺省 1 mm。
-    v.compare_datasets = [type('D', (), {'StudyDate': '20200115',
-                                        'PixelSpacing': v.dicom_datasets[0].PixelSpacing})()]
+    v.compare_datasets = [
+        type('D', (), {
+            'StudyDate': '20200115',
+            'PatientID': getattr(ds, 'PatientID', ''),
+            'IssuerOfPatientID': getattr(ds, 'IssuerOfPatientID', ''),
+            'FrameOfReferenceUID': getattr(ds, 'FrameOfReferenceUID', ''),
+            'PixelSpacing': ds.PixelSpacing,
+            'ImageOrientationPatient': ds.ImageOrientationPatient,
+            'ImagePositionPatient': ds.ImagePositionPatient,
+        })()
+        for ds in v.dicom_datasets
+    ]
     v._primary_zpos = np.arange(Zp).astype(float)
     v._compare_zpos = np.arange(Zp).astype(float)
     v.current_3d_pos[0] = Zp // 2
@@ -601,7 +613,8 @@ def _write_min_dcm(path, shape, series_uid, ipp_z, inst, pid='RID_TEST', empty_n
                    ipp=None, iop=(1, 0, 0, 0, 1, 0), modality='CT', sop_class_uid=None,
                    pixel_spacing=(1.0, 1.0), pixels=None,
                    image_type=('ORIGINAL', 'PRIMARY', 'AXIAL'), rescale_type=None,
-                   multi_energy=None, study_uid=None):
+                   multi_energy=None, study_uid=None, issuer=None,
+                   for_uid='1.2.826.0.1.3680043.2.1125.99'):
     """写一张最小合规的 CT DICOM，供混合形状加载测试使用。ipp_z=None 则不写 ImagePositionPatient。
     empty_numeric=True 时把 RescaleSlope/Intercept/PixelSpacing/SliceThickness 写成空值（None）。
     n_frames>1 写多帧 DICOM；truncate=True 写截断的 PixelData（pixel_array 解码会抛）。
@@ -617,6 +630,10 @@ def _write_min_dcm(path, shape, series_uid, ipp_z, inst, pid='RID_TEST', empty_n
     meta.TransferSyntaxUID = ExplicitVRLittleEndian
     ds = FileDataset(path, {}, file_meta=meta, preamble=b"\0" * 128)
     ds.PatientID = pid
+    if issuer is not None:
+        ds.IssuerOfPatientID = issuer
+    if for_uid is not None:
+        ds.FrameOfReferenceUID = for_uid
     ds.StudyInstanceUID = study_uid or series_uid  # 默认独立检查，可显式构造同检查多序列
     ds.SeriesInstanceUID = series_uid
     ds.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
@@ -3760,12 +3777,12 @@ def test_compare_entry(app):
         check(box['warn'] == 1 and not vi.compare_mode_active,
               "目录里没有可读 DICOM → 警告并返回")
 
-        # 4) 正常加载既往序列
+        # 4) 正常加载既往序列（同患者）
         d_prev = os.path.join(tmp, 'prev'); os.makedirs(d_prev)
         uid_p = generate_uid()
         for k in range(4):
             _write_min_dcm(os.path.join(d_prev, f'{k}.dcm'), (16, 16), uid_p, ipp_z=k * 2.0,
-                           inst=k + 1, pid='CMP_PREV')
+                           inst=k + 1, pid='CMP_MAIN')
         QFileDialog.getExistingDirectory = staticmethod(lambda *a, **k: d_prev)
         vi.toggle_compare(); app.processEvents()
         check(vi.compare_mode_active and vi.compare_volume is not None,
@@ -5620,8 +5637,439 @@ def test_compare_physical_grid_chain(app):
             check('RMSE' not in v.views[2]['title_label'].text()
                   and v.views[3]['view'].image_item.pixmap().isNull(),
                   "z 范围无重叠时不把最近端点冒充同层差值")
+            v._exit_compare_mode()
+            v.compare_volume, v.compare_datasets = v._read_compare_dir(paths[1])
+            for ds in v.compare_datasets: ds.ImagePositionPatient[0] += 100
+            with patch.object(registration, 'register_rigid', wraps=registration.register_rigid) as reg:
+                v._enter_compare_mode(); v.combo_layout.setCurrentIndex(2); app.processEvents()
+                v.chk_register.setChecked(True); v.update_display(); app.processEvents()
+                check(not reg.called and 'RMSE' not in v.views[2]['title_label'].text()
+                      and v.views[3]['view'].image_item.pixmap().isNull(),
+                      "z 重叠但平面内原点错开 100 mm 时拒绝配准、差值与 MAE/RMSE")
         finally:
             v.close(); app.processEvents()
+
+
+def test_batch1_patient_and_followup_isolation(app):
+    """第一批患者隔离与随访错配回归：序列内/跨序列/离线旧工程重开/随访选择与平面内对齐。"""
+    import tempfile
+    from pathlib import Path
+    from unittest.mock import patch
+
+    import pydicom
+    from pydicom.uid import generate_uid
+
+    import registration
+    import series_registration
+    from project_store import (
+        ProjectError,
+        capture_project_snapshot,
+        load_project_snapshot,
+        save_project_snapshot,
+    )
+    from study_data import SeriesVolume, StudyDocument, read_series_directory
+
+    print('[Batch 1：患者隔离、离线旧工程重开与随访对齐反例]')
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        shared_study = generate_uid()
+
+        # 1) 序列内混片反例：同 Study/Series UID、连续 z 位置、不同 PatientID
+        mix_slice_dir = root / 'intra_mix'; mix_slice_dir.mkdir()
+        mix_series = generate_uid()
+        _write_min_dcm(str(mix_slice_dir / '0.dcm'), (8, 8), mix_series, 0.0, 1,
+                       pid='PAT_A', study_uid=shared_study)
+        _write_min_dcm(str(mix_slice_dir / '1.dcm'), (8, 8), mix_series, 1.0, 2,
+                       pid='PAT_B', study_uid=shared_study)
+        raw_pair = [pydicom.dcmread(str(mix_slice_dir / f'{i}.dcm')) for i in range(2)]
+        try:
+            SeriesVolume.from_datasets(raw_pair)
+            intra_rejected = False
+        except ValueError:
+            intra_rejected = True
+        mix_read = read_series_directory(str(mix_slice_dir))
+        check(intra_rejected and not mix_read.series
+              and any('multiple patients' in w.lower() for w in mix_read.warnings),
+              '同 Study/Series UID 混入不同 PatientID 切片时，在解码与目录读取入口均拒绝合成可编辑序列')
+
+        # 2) 跨序列共用 StudyInstanceUID 反例（含单次同时传入、先后接入及正常 GUI load_data）
+        dir_a = root / 'study_a'; dir_a.mkdir(); ser_a = generate_uid()
+        dir_b = root / 'study_b'; dir_b.mkdir(); ser_b = generate_uid()
+        dir_a2 = root / 'study_a2'; dir_a2.mkdir(); ser_a2 = generate_uid()
+        for z in range(3):
+            _write_min_dcm(str(dir_a / f'{z}.dcm'), (8, 8), ser_a, float(z), z + 1,
+                           pid='PAT_A', study_uid=shared_study, pix=100)
+            _write_min_dcm(str(dir_b / f'{z}.dcm'), (8, 8), ser_b, float(z), z + 1,
+                           pid='PAT_B', study_uid=shared_study, pix=200)
+            _write_min_dcm(str(dir_a2 / f'{z}.dcm'), (8, 8), ser_a2, float(z), z + 1,
+                           pid='PAT_A', study_uid=shared_study, pix=110)
+        src_a = read_series_directory(str(dir_a)).series[0]
+        src_b = read_series_directory(str(dir_b)).series[0]
+        src_a2 = read_series_directory(str(dir_a2)).series[0]
+
+        both_doc = StudyDocument(shared_study)
+        try:
+            both_doc.attach_sources([src_a, src_b])
+            both_rejected = False
+        except ValueError:
+            both_rejected = True
+        check(both_rejected and not both_doc.series,
+              '同 StudyUID 下同时传入不同 PatientID 的独立序列被整批拒绝，零部分写入')
+
+        seq_doc = StudyDocument(shared_study)
+        seq_doc.attach_sources([src_a])
+        try:
+            seq_doc.attach_sources([src_b])
+            seq_rejected = False
+        except ValueError:
+            seq_rejected = True
+        check(seq_rejected and set(seq_doc.series) == {ser_a} and seq_doc.patient_id == 'PAT_A',
+              '同 StudyUID 在已有患者序列后再接入另一患者序列被拒绝，原工程保持完整')
+
+        # 同患者同 StudyUID 第二序列正常接入仍允许
+        seq_doc.attach_sources([src_a2])
+        check(set(seq_doc.series) == {ser_a, ser_a2},
+              '同 PatientID 且同 StudyUID 的第二序列可正常接入')
+
+        # 3) 旧 .miwproj 离线重开后先导入他患共用 StudyUID 新序列，再重连原序列反例（含正常重连回归）
+        base_doc = StudyDocument(shared_study)
+        base_doc.attach_sources([src_a])
+        base_doc.edit_mask(ser_a, [2], 5)
+        modern_path = root / 'modern.miwproj'
+        legacy_path = root / 'legacy.miwproj'
+        save_project_snapshot(capture_project_snapshot(base_doc), modern_path)
+        legacy_path.write_bytes(modern_path.read_bytes())
+
+        def _strip_patient_id(manifest, members):
+            for entry in manifest['series']:
+                entry.pop('patient_id', None)
+
+        _rewrite_project(legacy_path, _strip_patient_id)
+        legacy_doc = load_project_snapshot(legacy_path)
+        check(legacy_doc.patient_id is None and legacy_doc.series[ser_a].source is None,
+              '旧 .miwproj 缺 manifest patient_id 时仍可正常离线加载')
+        try:
+            legacy_doc.attach_sources([src_b])
+            offline_new_rejected = False
+        except ValueError:
+            offline_new_rejected = True
+        check(offline_new_rejected and set(legacy_doc.series) == {ser_a}
+              and legacy_doc.series[ser_a].source is None,
+              '旧 .miwproj 离线重开后先导入他患共用 StudyUID 新序列被明确拦截')
+        try:
+            legacy_doc.attach_sources([src_a, src_b])
+            offline_mixed_rejected = False
+        except ValueError:
+            offline_mixed_rejected = True
+        check(offline_mixed_rejected and set(legacy_doc.series) == {ser_a}
+              and legacy_doc.series[ser_a].source is None,
+              '旧 .miwproj 离线重开后同时混入原患者与他患序列同样拒绝且不部分重连')
+
+        legacy_doc.attach_sources([src_a])
+        check(legacy_doc.series[ser_a].source is src_a
+              and legacy_doc.series[ser_a].working_mask.flat[2] == 5
+              and legacy_doc.patient_id == 'PAT_A',
+              '旧 .miwproj 正常重连原患者序列成功，恢复已保存标注并确立患者身份')
+        legacy_doc.undo()
+        check(not legacy_doc.series[ser_a].working_mask.any(),
+              '旧 .miwproj 重连后 Undo 正常回退')
+
+        reloaded_legacy = load_project_snapshot(legacy_path)
+        reloaded_legacy.attach_sources([src_a])
+        try:
+            reloaded_legacy.attach_sources([src_b])
+            post_reconnect_rejected = False
+        except ValueError:
+            post_reconnect_rejected = True
+        check(post_reconnect_rejected and set(reloaded_legacy.series) == {ser_a},
+              '旧 .miwproj 重连原序列后再试图接入同 StudyUID 他患序列同样被拒绝')
+
+        # 新工程保存了 patient_id：离线篡改混入多患者 manifest 也应被 load_project_snapshot 拒绝
+        tamper_path = root / 'mixed_manifest.miwproj'
+        base2 = StudyDocument(shared_study); base2.attach_sources([src_a, src_a2])
+        save_project_snapshot(capture_project_snapshot(base2), tamper_path)
+        _rewrite_project(tamper_path, lambda manifest, _m: manifest['series'][1].update(patient_id='PAT_B'))
+        try:
+            load_project_snapshot(tamper_path)
+            manifest_mixed_rejected = False
+        except ProjectError:
+            manifest_mixed_rejected = True
+        check(manifest_mixed_rejected, '工程 manifest 内含多个不同 patient_id 时离线加载直接拒绝')
+
+        # GUI 入口验证：同目录加载混片失败、load_data 不覆写当前患者工程、open_project 拦截跨患同 Study
+        viewer = m.MedicalViewer(project_dir=str(root / 'projects'), autosave=False)
+        viewer._kickoff_ai = lambda: None
+        viewer_b = m.MedicalViewer(project_dir=str(root / 'projects_b'), autosave=False)
+        viewer_b._kickoff_ai = lambda: None
+        try:
+            with patch.object(QMessageBox, 'warning', return_value=QMessageBox.Ok) as warn_mock:
+                viewer.load_data(str(mix_slice_dir))
+                check(warn_mock.called and viewer.study_document is None,
+                      'GUI load_data 拒绝载入混患单序列目录')
+            viewer.load_data(str(dir_a))
+            with patch.object(QMessageBox, 'warning', return_value=QMessageBox.Ok) as warn_mock:
+                viewer.load_data(str(dir_b))
+                check(warn_mock.called and set(viewer.study_document.series) == {ser_a}
+                      and viewer.dicom_datasets[0].PatientID == 'PAT_A',
+                      'GUI load_data 阻止向同 StudyUID 工程接入不同 PatientID 的目录')
+            viewer_b.load_data(str(dir_b))
+            with patch.object(QMessageBox, 'warning', return_value=QMessageBox.Ok) as warn_mock:
+                opened = viewer_b.open_project(str(legacy_path))
+                check(not opened and warn_mock.called
+                      and set(viewer_b.study_document.series) == {ser_b}
+                      and viewer_b.dicom_datasets[0].PatientID == 'PAT_B',
+                      '当前载入他患同 StudyUID 时，GUI open_project 拒绝将他患序列挂入原患者旧工程')
+
+            # 4) 随访目录选择：短序列同患者（3 层）vs 长序列他患（8 层），不能因切片更多选错患者
+            cmp_mix = root / 'cmp_mix'; cmp_mix.mkdir()
+            short_same = generate_uid(); long_other = generate_uid()
+            for z in range(3):
+                _write_min_dcm(str(cmp_mix / f'same_{z}.dcm'), (8, 8), short_same, float(z), z + 1,
+                               pid='PAT_B', pix=100)
+            for z in range(8):
+                _write_min_dcm(str(cmp_mix / f'other_{z}.dcm'), (8, 8), long_other, float(z), z + 1,
+                               pid='PAT_C', pix=900)
+            cmp_vol, cmp_dsets = viewer_b._read_compare_dir(str(cmp_mix))
+            check(cmp_vol is not None and len(cmp_dsets) == 3
+                  and all(str(ds.PatientID) == 'PAT_B' for ds in cmp_dsets),
+                  '随访目录同时存在同患者短序列与他患长序列时，选择同患者序列而非按帧数误选他患')
+
+            cmp_other_only = root / 'cmp_other_only'; cmp_other_only.mkdir()
+            only_other_uid = generate_uid()
+            for z in range(8):
+                _write_min_dcm(str(cmp_other_only / f'only_other_{z}.dcm'), (8, 8), only_other_uid,
+                               float(z), z + 1, pid='PAT_C', pix=900)
+            none_vol, none_dsets = viewer_b._read_compare_dir(str(cmp_other_only))
+            check(none_vol is None and none_dsets == [],
+                  '随访目录仅含另一患者序列时 _read_compare_dir 明确拒绝')
+
+            # 5) 同患者但面内原点错开 100 mm（像素恒差 100 HU）：禁止输出 MAE/RMSE 与差值图
+            cmp_shifted = root / 'cmp_shifted'; cmp_shifted.mkdir()
+            shifted_uid = generate_uid()
+            for z in range(3):
+                _write_min_dcm(str(cmp_shifted / f'sh_{z}.dcm'), (8, 8), shifted_uid, None, z + 1,
+                               pid='PAT_B', ipp=(100.0, 0.0, float(z)), pix=300)
+            sh_vol, sh_dsets = viewer_b._read_compare_dir(str(cmp_shifted))
+            check(sh_vol is not None and len(sh_dsets) == 3,
+                  '同患者且符合四项单序列几何合约的偏移对比序列可进入界面检查')
+            viewer_b.compare_volume, viewer_b.compare_datasets = sh_vol, sh_dsets
+            with patch.object(registration, 'register_rigid', wraps=registration.register_rigid) as reg:
+                viewer_b._enter_compare_mode()
+                viewer_b.combo_layout.setCurrentIndex(2)
+                app.processEvents()
+                title_off = viewer_b.views[2]['title_label'].text()
+                viewer_b.chk_register.setChecked(True)
+                viewer_b.update_display()
+                app.processEvents()
+                title_on = viewer_b.views[2]['title_label'].text()
+                check(not reg.called
+                      and all(tag not in title for title in (title_off, title_on)
+                              for tag in ('MAE', '绝对差', 'RMSE'))
+                      and ('不可比' in title_off or 'n/a' in title_off)
+                      and viewer_b.views[3]['view'].image_item.pixmap().isNull(),
+                      '同患者两序列面内原点错开 100 mm 时，勾选配准前后均不输出 MAE/RMSE 也不画差值图')
+                viewer_b._exit_compare_mode()
+
+            # 6) Codex 返工 #1：相同 PatientID、不同 IssuerOfPatientID 的发号机构隔离与正常同机构放行
+            iso_study = generate_uid()
+            issuer_mix_dir = root / 'issuer_mix'; issuer_mix_dir.mkdir()
+            issuer_series = generate_uid()
+            _write_min_dcm(str(issuer_mix_dir / '0.dcm'), (8, 8), issuer_series, 0.0, 1,
+                           pid='SHARED_NUM', issuer='HOSP_A', study_uid=iso_study)
+            _write_min_dcm(str(issuer_mix_dir / '1.dcm'), (8, 8), issuer_series, 1.0, 2,
+                           pid='SHARED_NUM', issuer='HOSP_B', study_uid=iso_study)
+            raw_issuer_pair = [pydicom.dcmread(str(issuer_mix_dir / f'{i}.dcm')) for i in range(2)]
+            try:
+                SeriesVolume.from_datasets(raw_issuer_pair)
+                issuer_intra_rejected = False
+            except ValueError:
+                issuer_intra_rejected = True
+            issuer_read = read_series_directory(str(issuer_mix_dir))
+            check(issuer_intra_rejected and not issuer_read.series,
+                  '同 PatientID、不同 IssuerOfPatientID 切片拒绝拼成可编辑序列')
+
+            dir_org_a = root / 'org_a'; dir_org_a.mkdir(); uid_org_a = generate_uid()
+            dir_org_b = root / 'org_b'; dir_org_b.mkdir(); uid_org_b = generate_uid()
+            dir_org_a2 = root / 'org_a2'; dir_org_a2.mkdir(); uid_org_a2 = generate_uid()
+            for z in range(3):
+                _write_min_dcm(str(dir_org_a / f'{z}.dcm'), (8, 8), uid_org_a, float(z), z + 1,
+                               pid='SHARED_NUM', issuer='HOSP_A', study_uid=iso_study, pix=200)
+                _write_min_dcm(str(dir_org_b / f'{z}.dcm'), (8, 8), uid_org_b, float(z), z + 1,
+                               pid='SHARED_NUM', issuer='HOSP_B', study_uid=iso_study, pix=300)
+                _write_min_dcm(str(dir_org_a2 / f'{z}.dcm'), (8, 8), uid_org_a2, float(z), z + 1,
+                               pid='SHARED_NUM', issuer='HOSP_A', study_uid=iso_study, pix=220)
+            src_org_a = read_series_directory(str(dir_org_a)).series[0]
+            src_org_b = read_series_directory(str(dir_org_b)).series[0]
+            src_org_a2 = read_series_directory(str(dir_org_a2)).series[0]
+            iso_doc = StudyDocument(iso_study)
+            iso_doc.attach_sources([src_org_a])
+            try:
+                iso_doc.attach_sources([src_org_b])
+                issuer_cross_rejected = False
+            except ValueError:
+                issuer_cross_rejected = True
+            iso_doc.attach_sources([src_org_a2])
+            check(issuer_cross_rejected and set(iso_doc.series) == {uid_org_a, uid_org_a2}
+                  and iso_doc.patient_identity == ('SHARED_NUM', 'HOSP_A'),
+                  '同号不同发号机构跨序列接入被拒，同号同发号机构正常接入')
+
+            # 随访目录筛选：3 层同号同机构 HOSP_A vs 8 层同号不同机构 HOSP_B
+            cmp_issuer_mix = root / 'cmp_issuer_mix'; cmp_issuer_mix.mkdir()
+            issuer_a_cmp = generate_uid(); issuer_b_cmp = generate_uid()
+            for z in range(3):
+                _write_min_dcm(str(cmp_issuer_mix / f'a_{z}.dcm'), (8, 8), issuer_a_cmp,
+                               float(z), z + 1, pid='SHARED_NUM', issuer='HOSP_A', pix=300)
+            for z in range(8):
+                _write_min_dcm(str(cmp_issuer_mix / f'b_{z}.dcm'), (8, 8), issuer_b_cmp,
+                               float(z), z + 1, pid='SHARED_NUM', issuer='HOSP_B', pix=900)
+            cmp_issuer_only_b = root / 'cmp_issuer_only_b'; cmp_issuer_only_b.mkdir()
+            only_b_cmp = generate_uid()
+            for z in range(8):
+                _write_min_dcm(str(cmp_issuer_only_b / f'onlyb_{z}.dcm'), (8, 8), only_b_cmp,
+                               float(z), z + 1, pid='SHARED_NUM', issuer='HOSP_B', pix=900)
+
+            viewer_iso = m.MedicalViewer(project_dir=str(root / 'projects_iso'), autosave=False)
+            viewer_iso._kickoff_ai = lambda: None
+            try:
+                viewer_iso.load_data(str(dir_org_a))
+                iso_vol, iso_dsets = viewer_iso._read_compare_dir(str(cmp_issuer_mix))
+                other_vol, other_dsets = viewer_iso._read_compare_dir(str(cmp_issuer_only_b))
+                check(iso_vol is not None and len(iso_dsets) == 3
+                      and str(iso_dsets[0].IssuerOfPatientID) == 'HOSP_A'
+                      and other_vol is None and other_dsets == [],
+                      '随访目录仅选择同 PatientID 且同 IssuerOfPatientID 序列，拒绝另一机构同号患者')
+
+                # 7) Codex 返工 #2：空 PatientID 新序列不得搭原序列顺风车（保留原序列正常重连）
+                empty_study = generate_uid()
+                orig_empty_dir = root / 'orig_empty'; orig_empty_dir.mkdir(); orig_empty_uid = generate_uid()
+                extra_empty_dir = root / 'extra_empty'; extra_empty_dir.mkdir()
+                extra_empty_uid = generate_uid()
+                for z in range(3):
+                    _write_min_dcm(str(orig_empty_dir / f'{z}.dcm'), (8, 8), orig_empty_uid,
+                                   float(z), z + 1, pid='', study_uid=empty_study, pix=200)
+                    _write_min_dcm(str(extra_empty_dir / f'{z}.dcm'), (8, 8), extra_empty_uid,
+                                   float(z), z + 1, pid='', study_uid=empty_study, pix=300)
+                src_orig_empty = read_series_directory(str(orig_empty_dir)).series[0]
+                src_extra_empty = read_series_directory(str(extra_empty_dir)).series[0]
+                empty_doc = StudyDocument(empty_study)
+                empty_doc.attach_sources([src_orig_empty])
+                empty_doc.edit_mask(orig_empty_uid, [2], 5)
+                empty_proj = root / 'legacy_empty.miwproj'
+                save_project_snapshot(capture_project_snapshot(empty_doc), empty_proj)
+                _rewrite_project(empty_proj, _strip_patient_id)
+
+                reopened_empty = load_project_snapshot(empty_proj)
+                try:
+                    reopened_empty.attach_sources([src_orig_empty, src_extra_empty])
+                    hitch_rejected = False
+                except ValueError:
+                    hitch_rejected = True
+                check(hitch_rejected and set(reopened_empty.series) == {orig_empty_uid}
+                      and reopened_empty.series[orig_empty_uid].source is None,
+                      '旧归档重开同时传入原序列与另一空编号新序列时整批拒绝，原序列不被搭车污染')
+
+                reopened_empty.attach_sources([src_orig_empty])
+                mask_ok = reopened_empty.series[orig_empty_uid].working_mask.flat[2] == 5
+                try:
+                    reopened_empty.attach_sources([src_extra_empty])
+                    post_empty_extra_rejected = False
+                except ValueError:
+                    post_empty_extra_rejected = True
+                reopened_empty.undo()
+                check(mask_ok and post_empty_extra_rejected
+                      and reopened_empty.series[orig_empty_uid].source is src_orig_empty
+                      and not reopened_empty.series[orig_empty_uid].working_mask.any(),
+                      '空编号原序列凭 source_binding 正常重连、恢复标注并 Undo；后续新增空编号序列仍被拒绝')
+
+                # 正常有号旧归档也不能让空编号新序列搭车
+                src_a_empty_extra_dir = root / 'a_empty_extra'; src_a_empty_extra_dir.mkdir()
+                a_empty_extra_uid = generate_uid()
+                for z in range(3):
+                    _write_min_dcm(str(src_a_empty_extra_dir / f'{z}.dcm'), (8, 8), a_empty_extra_uid,
+                                   float(z), z + 1, pid='', study_uid=shared_study, pix=150)
+                src_a_empty_extra = read_series_directory(str(src_a_empty_extra_dir)).series[0]
+                legacy_pat_doc = load_project_snapshot(legacy_path)
+                try:
+                    legacy_pat_doc.attach_sources([src_a, src_a_empty_extra])
+                    mixed_empty_hitch_rejected = False
+                except ValueError:
+                    mixed_empty_hitch_rejected = True
+                check(mixed_empty_hitch_rejected and set(legacy_pat_doc.series) == {ser_a}
+                      and legacy_pat_doc.series[ser_a].source is None,
+                      '有号旧归档重开同时传入原序列与空编号新序列同样整批拒绝')
+
+                # 8) Codex 返工 #3：随访差值要求共同 FrameOfReferenceUID 或经验证的跨参照系三维刚性变换
+                for mode, compare_for_uid in (('diff_for', generate_uid()), ('missing_for', None)):
+                    cmp_for_dir = root / f'cmp_{mode}'; cmp_for_dir.mkdir()
+                    cmp_for_series = generate_uid()
+                    for z in range(3):
+                        _write_min_dcm(str(cmp_for_dir / f'{z}.dcm'), (8, 8), cmp_for_series,
+                                       float(z), z + 1, pid='SHARED_NUM', issuer='HOSP_A',
+                                       pix=300, for_uid=compare_for_uid)
+                    for_vol, for_dsets = viewer_iso._read_compare_dir(str(cmp_for_dir))
+                    check(for_vol is not None and len(for_dsets) == 3,
+                          f'同机构患者 {mode} 序列可读入用于仅并排查看')
+                    viewer_iso.compare_volume, viewer_iso.compare_datasets = for_vol, for_dsets
+                    with patch.object(registration, 'register_rigid', wraps=registration.register_rigid) as reg:
+                        viewer_iso._enter_compare_mode()
+                        viewer_iso.combo_layout.setCurrentIndex(2)
+                        app.processEvents()
+                        t_off = viewer_iso.views[2]['title_label'].text()
+                        viewer_iso.chk_register.setChecked(True)
+                        viewer_iso.update_display()
+                        app.processEvents()
+                        t_on = viewer_iso.views[2]['title_label'].text()
+                        check(not reg.called
+                              and all(tag not in title for title in (t_off, t_on)
+                                      for tag in ('MAE', '绝对差', 'RMSE'))
+                              and ('不可比' in t_off or 'n/a' in t_off)
+                              and viewer_iso.views[3]['view'].image_item.pixmap().isNull(),
+                              f'{mode} 即使方向和原点数值相同，无共同参照系/变换时也不输出 MAE/RMSE 或差值图')
+                        if mode == 'diff_for':
+                            # 未经验证的 candidate 跨参照系变换仍须拒绝，仅标志点验证通过后放行
+                            prior_src = SeriesVolume.from_datasets(for_dsets)
+                            primary_src = viewer_iso._active_source
+                            eye = tuple(tuple(float(x) for x in row) for row in np.eye(4))
+                            cand_reg = series_registration.RegistrationResult(
+                                prior_src.series_uid, primary_src.series_uid,
+                                prior_src.source_binding['digest'], primary_src.source_binding['digest'],
+                                prior_src.geometry_binding, primary_src.geometry_binding,
+                                eye, 'candidate', 'SimpleITK-Euler3D-MattesMI',
+                            )
+                            viewer_iso._compare_registration = cand_reg
+                            viewer_iso.chk_register.setChecked(False)
+                            viewer_iso.update_display(); app.processEvents()
+                            t_cand = viewer_iso.views[2]['title_label'].text()
+                            check(all(tag not in t_cand for tag in ('MAE', '绝对差', 'RMSE'))
+                                  and viewer_iso.views[3]['view'].image_item.pixmap().isNull(),
+                                  '仅 candidate 状态的跨参照系变换不得开放随访差值')
+
+                            pts = np.array([[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [0.0, 5.0, 0.0]])
+                            verified_reg = series_registration.verify_landmarks(cand_reg, pts, pts)
+                            viewer_iso._compare_registration = verified_reg
+                            viewer_iso.update_display(); app.processEvents()
+                            t_verified = viewer_iso.views[2]['title_label'].text()
+                            check(('MAE 100' in t_verified or '绝对差 100' in t_verified)
+                                  and 'RMSE 100' in t_verified
+                                  and not viewer_iso.views[3]['view'].image_item.pixmap().isNull(),
+                                  '经标志点验证的跨参照系刚性变换成立时可正确输出 MAE 100 / RMSE 100 与差值图')
+                        viewer_iso._exit_compare_mode()
+
+                # 共同 FrameOfReferenceUID 正常路径仍可输出 MAE 100 / RMSE 100
+                viewer_iso.compare_volume, viewer_iso.compare_datasets = iso_vol, iso_dsets
+                viewer_iso._enter_compare_mode()
+                viewer_iso.combo_layout.setCurrentIndex(2); viewer_iso.chk_register.setChecked(False)
+                viewer_iso.update_display(); app.processEvents()
+                t_shared = viewer_iso.views[2]['title_label'].text()
+                check(('MAE 100' in t_shared or '绝对差 100' in t_shared)
+                      and 'RMSE 100' in t_shared
+                      and not viewer_iso.views[3]['view'].image_item.pixmap().isNull(),
+                      '同机构同患者且共享 FrameOfReferenceUID 与平面内原点的对比正常输出 MAE 100 / RMSE 100')
+                viewer_iso._exit_compare_mode()
+            finally:
+                viewer_iso.close(); app.processEvents()
+        finally:
+            viewer_b.close(); viewer.close(); app.processEvents()
 
 
 def test_spatial_landmark_roundtrips(app):
@@ -9003,6 +9451,7 @@ def main_run():
     test_spatial_ai_boundary_chain(app)
     test_mesh_patient_directions(app)
     test_compare_physical_grid_chain(app)
+    test_batch1_patient_and_followup_isolation(app)
     test_spatial_landmark_roundtrips(app)
     test_signed_dicom_orientation_chain(app)
     test_workstation_ui_architecture_contract()

@@ -19,7 +19,44 @@ from __future__ import annotations
 
 import numpy as np
 
-from dicom_geometry import SPACING_ATOL_MM, SPACING_RTOL
+from dicom_geometry import (
+    ORIENTATION_CONSISTENCY_ATOL,
+    POSITION_ATOL_MM,
+    SPACING_ATOL_MM,
+    SPACING_RTOL,
+    _finite_vector,
+    _is_orthonormal_iop,
+)
+from series_registration import _rigid_matrix
+
+
+def frame_of_reference_uid(ds) -> str | None:
+    """读取单张 DICOM 的 FrameOfReferenceUID；缺失或空白返回 None。"""
+    uid = str(getattr(ds, "FrameOfReferenceUID", "") or "").strip()
+    return uid or None
+
+
+def series_frame_of_reference_uid(datasets) -> str | None:
+    """返回序列唯一且非空的 FrameOfReferenceUID；缺失或片间不一致返回 None。"""
+    if not datasets:
+        return None
+    values = {frame_of_reference_uid(ds) for ds in datasets}
+    if len(values) != 1:
+        return None
+    return next(iter(values))
+
+
+def same_frame_of_reference(cur_ds, prior_ds) -> bool:
+    """两张切片是否具备非空且一致的 FrameOfReferenceUID。"""
+    cur_uid = frame_of_reference_uid(cur_ds)
+    return cur_uid is not None and cur_uid == frame_of_reference_uid(prior_ds)
+
+
+def _valid_rigid_lps_matrix(matrix) -> np.ndarray | None:
+    try:
+        return _rigid_matrix(matrix)
+    except (TypeError, ValueError):
+        return None
 
 
 def same_pixel_spacing(a, b) -> bool:
@@ -28,6 +65,47 @@ def same_pixel_spacing(a, b) -> bool:
     return bool(a.shape == b.shape == (2,) and np.isfinite(a).all() and np.isfinite(b).all()
                 and (a > 0).all() and (b > 0).all()
                 and np.allclose(a, b, rtol=SPACING_RTOL, atol=SPACING_ATOL_MM))
+
+
+def inplane_origin_offset_mm(cur_ds, prior_ds, *,
+                             iop_atol: float = ORIENTATION_CONSISTENCY_ATOL,
+                             prior_to_cur_lps=None) -> float | None:
+    """计算同参照系（或经验证跨参照系刚性变换后）同向切片的平面内原点偏移（mm）；否则返回 None。"""
+    iop_cur = _finite_vector(cur_ds, "ImageOrientationPatient", 6)
+    iop_prior = _finite_vector(prior_ds, "ImageOrientationPatient", 6)
+    ipp_cur = _finite_vector(cur_ds, "ImagePositionPatient", 3)
+    ipp_prior = _finite_vector(prior_ds, "ImagePositionPatient", 3)
+    if (iop_cur is None or iop_prior is None or ipp_cur is None or ipp_prior is None
+            or not _is_orthonormal_iop(iop_cur) or not _is_orthonormal_iop(iop_prior)):
+        return None
+    if prior_to_cur_lps is None:
+        if not same_frame_of_reference(cur_ds, prior_ds):
+            return None
+        iop_aligned = iop_prior
+        ipp_aligned = ipp_prior
+    else:
+        mat = _valid_rigid_lps_matrix(prior_to_cur_lps)
+        if mat is None:
+            return None
+        rot = mat[:3, :3]
+        iop_aligned = np.concatenate((rot @ iop_prior[:3], rot @ iop_prior[3:]))
+        ipp_aligned = rot @ ipp_prior + mat[:3, 3]
+    if not np.allclose(iop_cur, iop_aligned, rtol=0.0, atol=iop_atol):
+        return None
+    row_vec = iop_cur[:3] / float(np.linalg.norm(iop_cur[:3]))
+    col_vec = iop_cur[3:] / float(np.linalg.norm(iop_cur[3:]))
+    delta = ipp_aligned - ipp_cur
+    return float(np.hypot(np.dot(delta, row_vec), np.dot(delta, col_vec)))
+
+
+def same_inplane_grid(cur_ds, prior_ds, *, atol_mm: float = POSITION_ATOL_MM,
+                      iop_atol: float = ORIENTATION_CONSISTENCY_ATOL,
+                      prior_to_cur_lps=None) -> bool:
+    """判断两张切片是否在同参照系（或有效刚性变换后）方向一致且平面内原点吻合（允许法向层面偏移）。"""
+    offset = inplane_origin_offset_mm(
+        cur_ds, prior_ds, iop_atol=iop_atol, prior_to_cur_lps=prior_to_cur_lps
+    )
+    return bool(offset is not None and offset <= atol_mm)
 
 
 def can_compare(a: np.ndarray, b: np.ndarray) -> tuple[bool, str]:

@@ -12,6 +12,8 @@
 #       update_display 里对 compare_mode_active 的分派也留在 main。
 # =============================================================================
 
+from datetime import datetime
+
 import numpy as np
 from PySide6.QtCore import QSignalBlocker
 from PySide6.QtGui import QImage, QPixmap
@@ -20,8 +22,9 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 import followup
 import mpr_geometry
 import registration
+import series_registration
 from dicom_geometry import analyze_series
-from study_data import read_series_directory
+from study_data import SeriesVolume, datasets_patient_identity, read_series_directory
 
 
 class CompareMixin:
@@ -44,6 +47,7 @@ class CompareMixin:
             self, "Select comparison series" if self.is_english else "选择对比序列目录")
         if not path:
             return
+        self._compare_registration = None
         vol, dsets = self._read_compare_dir(path)
         if vol is None:
             QMessageBox.warning(self, "Failed", "Cannot read a DICOM series from that folder."
@@ -52,17 +56,191 @@ class CompareMixin:
         self.compare_volume, self.compare_datasets = vol, dsets
         self._enter_compare_mode()
 
-    def _read_compare_dir(self, path):
-        """读取独立 CT 候选，绝不临时修改主文档再尝试回滚。"""
+    @staticmethod
+    def _unique_patient_identity(datasets):
+        return datasets_patient_identity(datasets)
+
+    def _compare_same_patient(self):
+        primary = getattr(self, 'dicom_datasets', None) or ()
+        prior = getattr(self, 'compare_datasets', None) or ()
+        if not primary and not prior:
+            return True
+        if not primary or not prior:
+            return False
+        primary_ident = self._unique_patient_identity(primary)
+        prior_ident = self._unique_patient_identity(prior)
+        return primary_ident is not None and primary_ident == prior_ident
+
+    def _compare_series_source(self, datasets, cache_attr):
+        key = tuple(id(ds) for ds in datasets)
+        cached = getattr(self, cache_attr, None)
+        if isinstance(cached, tuple) and len(cached) == 2 and cached[0] == key:
+            return cached[1]
+        active = getattr(self, '_active_source', None)
+        if active is not None and tuple(getattr(active, 'datasets', ())) == tuple(datasets):
+            source = active
+        else:
+            try:
+                source = SeriesVolume.from_datasets(datasets)
+            except (AttributeError, TypeError, ValueError):
+                source = None
+        setattr(self, cache_attr, (key, source))
+        return source
+
+    @staticmethod
+    def _verified_registration_matrix(result, prior_src, primary_src):
+        if isinstance(result, dict):
+            try:
+                result = series_registration.RegistrationResult.from_dict(result)
+            except (KeyError, TypeError, ValueError):
+                return None
+        if not isinstance(result, series_registration.RegistrationResult):
+            return None
+        if (result.status not in ('reviewed', 'landmarks') or prior_src is None or primary_src is None
+                or not prior_src.source_binding or not primary_src.source_binding):
+            return None
+        endpoints = {result.moving_sid: (result.moving_digest, result.moving_geometry),
+                     result.fixed_sid: (result.fixed_digest, result.fixed_geometry)}
+        if (endpoints.get(prior_src.series_uid) != (prior_src.source_binding['digest'], prior_src.geometry_binding)
+                or endpoints.get(primary_src.series_uid) != (
+                    primary_src.source_binding['digest'], primary_src.geometry_binding)):
+            return None
+        if result.status == 'landmarks':
+            landmarks = result.quality.get('landmarks')
+            if not isinstance(landmarks, dict):
+                return None
+            try:
+                checked = series_registration.verify_landmarks(
+                    result, landmarks['moving_lps'], landmarks['fixed_lps'],
+                    tolerance_mm=landmarks['tolerance_mm'],
+                )
+            except (KeyError, TypeError, ValueError):
+                return None
+            if not np.allclose(landmarks.get('errors_mm', []), checked.quality['landmarks']['errors_mm']):
+                return None
+        elif result.status == 'reviewed':
+            review = result.quality.get('review', {})
+            if not isinstance(review, dict) or review.get('method') != 'visual':
+                return None
+            try:
+                datetime.fromisoformat(review['reviewed_at'])
+            except (KeyError, TypeError, ValueError):
+                return None
         try:
+            matrix = series_registration._rigid_matrix(result.moving_to_fixed_lps)
+        except (TypeError, ValueError):
+            return None
+        return matrix if prior_src.series_uid == result.moving_sid else np.linalg.inv(matrix)
+
+    def _compare_reference_transform(self):
+        primary = getattr(self, 'dicom_datasets', None) or ()
+        prior = getattr(self, 'compare_datasets', None) or ()
+        if not primary and not prior:
+            return True, None
+        if not primary or not prior:
+            return False, None
+        primary_src = self._compare_series_source(primary, '_compare_primary_src_cache')
+        prior_src = self._compare_series_source(prior, '_compare_prior_src_cache')
+        explicit_reg = getattr(self, '_compare_registration', None)
+        if explicit_reg is not None:
+            mat = self._verified_registration_matrix(explicit_reg, prior_src, primary_src)
+            return (mat is not None), mat
+        doc = getattr(self, 'study_document', None)
+        if doc is not None and primary_src is not None and prior_src is not None:
+            pair = series_registration.registration_pair(prior_src.series_uid, primary_src.series_uid)
+            rid = doc.registration_links.get(pair)
+            if rid is not None and rid in doc.registrations:
+                try:
+                    result = series_registration.RegistrationResult.from_dict(doc.registrations[rid])
+                    if result.status in ('reviewed', 'landmarks'):
+                        mat = series_registration.result_matrix(
+                            result, prior_src, primary_src, allow_candidate=False
+                        )
+                        return True, mat
+                except (KeyError, TypeError, ValueError):
+                    return False, None
+        primary_for = followup.series_frame_of_reference_uid(primary)
+        prior_for = followup.series_frame_of_reference_uid(prior)
+        return (primary_for is not None and primary_for == prior_for), None
+
+    @staticmethod
+    def _transformed_zpos(prior_datasets, primary_datasets, prior_to_cur_lps):
+        try:
+            mat = series_registration._rigid_matrix(prior_to_cur_lps)
+        except (TypeError, ValueError):
+            return None
+        if not primary_datasets or not prior_datasets:
+            return None
+        try:
+            iop = np.asarray(primary_datasets[0].ImageOrientationPatient, dtype=float)
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if iop.shape != (6,) or not np.isfinite(iop).all():
+            return None
+        normal = np.cross(iop[:3], iop[3:])
+        norm = float(np.linalg.norm(normal))
+        if not np.isfinite(norm) or norm <= 1e-6:
+            return None
+        normal = normal / norm
+        zs = []
+        for ds in prior_datasets:
+            try:
+                ipp = np.asarray(ds.ImagePositionPatient, dtype=float)
+            except (AttributeError, TypeError, ValueError):
+                return None
+            if ipp.shape != (3,) or not np.isfinite(ipp).all():
+                return None
+            transformed_ipp = mat[:3, :3] @ ipp + mat[:3, 3]
+            zs.append(float(np.dot(transformed_ipp, normal)))
+        arr = np.asarray(zs, dtype=float)
+        return arr if arr.size and np.isfinite(arr).all() else None
+
+    def _inplane_grid_aligned(self, z, z2, *, prior_to_cur_lps=None):
+        primary = getattr(self, 'dicom_datasets', None) or ()
+        prior = getattr(self, 'compare_datasets', None) or ()
+        if not primary and not prior:
+            return True
+        if not primary or not prior:
+            return False
+        if not (0 <= z < len(primary) and 0 <= z2 < len(prior)):
+            return False
+        return followup.same_inplane_grid(
+            primary[z], prior[z2], prior_to_cur_lps=prior_to_cur_lps
+        )
+
+    def _read_compare_dir(self, path):
+        """读取独立 CT 候选，先按主序列患者与几何合约过滤，绝不选错患者或污染主文档。"""
+        try:
+            primary_datasets = getattr(self, 'dicom_datasets', None) or ()
+            primary_ident = self._unique_patient_identity(primary_datasets)
+            if primary_ident is None:
+                return None, []
             candidate = read_series_directory(path)
             if not candidate.series:
                 return None, []
-            source = max(candidate.series, key=lambda item: len(item.datasets))
-            geometry = source.geometry
-            if not all((geometry.hu_calibrated, geometry.canonical_orientation,
-                        geometry.inplane_spacing_valid, geometry.uniform_z_geometry_valid)):
+            eligible = [
+                item for item in candidate.series
+                if self._unique_patient_identity(item.datasets) == primary_ident
+                and all((item.geometry.hu_calibrated, item.geometry.canonical_orientation,
+                         item.geometry.inplane_spacing_valid, item.geometry.uniform_z_geometry_valid))
+            ]
+            if not eligible:
                 return None, []
+            cur_spacing = self._comparison_pixel_spacing(1)
+            cur_shape = self.volume_hu.shape[1:] if getattr(self, 'volume_hu', None) is not None else None
+
+            def _rank(item):
+                prior_ds = item.datasets[0]
+                prior_spacing = tuple(self._dcm_float(prior_ds, 'PixelSpacing', 1.0, idx=i) for i in (0, 1))
+                spacing_match = followup.same_pixel_spacing(cur_spacing, prior_spacing)
+                inplane_match = followup.same_inplane_grid(primary_datasets[0], prior_ds)
+                same_for = followup.same_frame_of_reference(primary_datasets[0], prior_ds)
+                shape_match = cur_shape is not None and item.volume.shape[1:] == cur_shape
+                return (spacing_match and inplane_match and shape_match,
+                        same_for, spacing_match, inplane_match, len(item.datasets))
+
+            source = max(eligible, key=_rank)
+            self._compare_prior_src_cache = (tuple(id(ds) for ds in source.datasets), source)
             return source.volume, list(source.datasets)
         except Exception as e:
             print(f"读取对比序列失败: {e}")
@@ -140,6 +318,9 @@ class CompareMixin:
             self.compare_mode_active = False
             self.compare_volume = None
             self.compare_datasets = []
+            self._compare_registration = None
+            self._compare_primary_src_cache = None
+            self._compare_prior_src_cache = None
             self._primary_zpos = self._compare_zpos = None
             self.btn_compare.setText("Load Comparison" if self.is_english else "加载对比序列")
             # 配准偏好保留；临床 MPR 则仅对原来源恢复，且不触发默认平面重排。
@@ -183,9 +364,19 @@ class CompareMixin:
         self._show_windowed(1, self.volume_hu[z], ww, wl)
         self.set_view_title(1, f"V1 [Current {z + 1}/{Z1}]" if self.is_english else f"V1 [当前 {z + 1}/{Z1}]")
         Z2 = self.compare_volume.shape[0]
+        ref_ok, prior_to_cur_lps = self._compare_reference_transform()
+        compare_zpos = self._compare_zpos
+        if prior_to_cur_lps is not None:
+            transformed = self._transformed_zpos(
+                getattr(self, 'compare_datasets', None) or (),
+                getattr(self, 'dicom_datasets', None) or (),
+                prior_to_cur_lps,
+            )
+            if transformed is not None and len(transformed) == Z2:
+                compare_zpos = transformed
         # 优先按解剖 z 坐标配准（同一解剖层面），缺位置信息才回退到索引比例
-        if self._primary_zpos is not None and self._compare_zpos is not None and len(self._primary_zpos) > z:
-            z2 = mpr_geometry.nearest_slice(self._compare_zpos, self._primary_zpos[z])
+        if self._primary_zpos is not None and compare_zpos is not None and len(self._primary_zpos) > z:
+            z2 = mpr_geometry.nearest_slice(compare_zpos, self._primary_zpos[z])
             reg = "配准" if not self.is_english else "reg"
         else:
             z2 = min(Z2 - 1, max(0, int(round(z / max(1, Z1 - 1) * (Z2 - 1)))))
@@ -194,13 +385,21 @@ class CompareMixin:
         cur_spacing = self._comparison_pixel_spacing(1)
         prior_spacing = self._comparison_pixel_spacing(2)
         grid_ok, grid_reason = followup.can_compare(self.volume_hu[z], prior)
-        if grid_ok and not followup.same_pixel_spacing(cur_spacing, prior_spacing):
+        z_overlap = (self._primary_zpos is None or compare_zpos is None
+                     or compare_zpos[0] - 1e-3 <= self._primary_zpos[z] <= compare_zpos[-1] + 1e-3)
+        if not z_overlap:
+            reg = "nearest endpoint" if self.is_english else "最近端点，非同层"
+        if not self._compare_same_patient():
+            grid_reason = "patient identity differs" if self.is_english else "患者身份不一致"
+        elif not ref_ok:
+            grid_reason = "frame of reference differs or missing" if self.is_english else "空间参照系不同或缺失"
+        elif grid_ok and not followup.same_pixel_spacing(cur_spacing, prior_spacing):
             grid_reason = ("pixel spacing differs; resampling required" if self.is_english
                            else "像素间距不同，需先重采样")
-        if (self._primary_zpos is not None and self._compare_zpos is not None
-                and not self._compare_zpos[0] - 1e-3 <= self._primary_zpos[z] <= self._compare_zpos[-1] + 1e-3):
+        elif not z_overlap:
             grid_reason = "outside prior z coverage" if self.is_english else "超出既往序列 z 覆盖范围"
-            reg = "nearest endpoint" if self.is_english else "最近端点，非同层"
+        elif grid_ok and not self._inplane_grid_aligned(z, z2, prior_to_cur_lps=prior_to_cur_lps):
+            grid_reason = "in-plane origin differs" if self.is_english else "平面内原点不同"
         # 像素空间旋转只有方形像素才是物理刚性旋转；非方形像素先限制为平移。
         translation_only = not np.isclose(cur_spacing[0], cur_spacing[1], rtol=1e-3, atol=1e-4)
         rtag = ''

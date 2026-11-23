@@ -258,8 +258,8 @@ def _write_synthetic_mr_dicom_dir(
         meta.TransferSyntaxUID = ExplicitVRLittleEndian
         fp = target_dir / f'{series_uid[-6:]}_{z:03d}.dcm'
         ds = FileDataset(str(fp), {}, file_meta=meta, preamble=b'\0' * 128)
-        ds.PatientID = f'SYNTH_P3_{series_uid[-4:]}'
-        ds.PatientName = f'SYNTH^P3^{series_uid[-4:]}'
+        ds.PatientID = f'SYNTH_P3_{study_uid[-4:]}'
+        ds.PatientName = f'SYNTH^P3^{study_uid[-4:]}'
         ds.StudyInstanceUID = study_uid
         ds.SeriesInstanceUID = series_uid
         ds.SOPInstanceUID = sop_uid
