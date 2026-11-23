@@ -143,6 +143,8 @@ def mesh_shape_stats(verts: np.ndarray, faces: np.ndarray, *, touches_boundary: 
     只有闭合、边朝向一致且未触及影像边界的表面可计算体积和球形度。
     不可用时这两项为 None，并附 volume_available/mesh_status/boundary_edges。
     网格为空时保留历史零值，volume_available 为 False。
+    多壳体体积沿用同一二值等值面给出的相对朝向，空腔按反号扣除。
+    本函数不核验任意拼接网格的壳体包含关系、相对朝向或几何自交。
 
     【精度实测】以解析球体（R=20 体素、spacing=1mm）验算，逐项为实跑值：
       未平滑：体积 +0.00%，表面积 **+9.31%**，球形度 0.9148

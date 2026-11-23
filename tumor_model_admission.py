@@ -1360,7 +1360,7 @@ def qualify_lesion_type_prediction(card, prediction_record, *, series=None, laye
         failed.append('lesion_id')
 
     result_version = _result_value(prediction_record, 'result_version')
-    if not isinstance(result_version, str) or not result_version.strip():
+    if not isinstance(result_version, str) or result_version.strip().lower() in _FALSEY_WORDS:
         failed.append('result_version')
     elif layer is None:
         failed.append('result_version')

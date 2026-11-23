@@ -26,7 +26,7 @@ import hashlib
 import json
 import os
 import tempfile
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -532,6 +532,16 @@ def _verify_result_identity_and_binding_contracts(annotation_root: Path) -> dict
                 f'Negative control {label} expected gate {expected_gate}, got {d.failed_gates}'
             )
         verified_negatives.append({'case': label, 'rejected': True, 'failed_gates': list(d.failed_gates)})
+
+    for placeholder in ('', 'unknown', 'missing', 'none', 'false', 'not-established'):
+        # 记录和图层同时改成同一占位版本，不能靠版本相等误获准入。
+        decision = qualify_lesion_type_prediction(
+            synthetic_admitted_type_card, {**base_valid_record, 'result_version': placeholder},
+            series=series_203, layer=replace(readonly_layer, layer_id=placeholder))
+        if decision.admitted or 'result_version' not in decision.failed_gates:
+            raise P5AuditError(f'Placeholder result version admitted: {placeholder!r}')
+        verified_negatives.append({'case': 'placeholder_result_version_' + (placeholder or 'empty'),
+                                   'rejected': True, 'failed_gates': list(decision.failed_gates)})
 
     return {
         'all_real_cards_rejected_for_lesion_type': True,

@@ -3514,6 +3514,21 @@ def test_mesh_view(app):
     check(low_stats['volume_available'] or (low_stats['volume_mm3'] is None and low_stats['sphericity'] is None),
           '拓扑不支持闭合体积的拖动粗网格明确标记不可用')
 
+    # 实际渲染的轮廓须保留，不能只保留顶点范围却严重丢面。
+    # 多视角同时核IoU和覆盖面积；同一门还须拒绝保留全部顶点但只留1/20面片的突变。
+    for azimuth, elevation in ((30, 20), (120, 20), (90, 0), (0, 0), (90, 89)):
+        full = M.render_mesh(vt, fc, size=160, azimuth=azimuth, elevation=elevation)[..., 3] > 0
+        coarse = M.render_mesh(dv, df, size=160, azimuth=azimuth, elevation=elevation)[..., 3] > 0
+        damaged = M.render_mesh(dv, df[::20], size=160, azimuth=azimuth, elevation=elevation)[..., 3] > 0
+        iou = float(np.count_nonzero(full & coarse) / np.count_nonzero(full | coarse))
+        coverage = float(np.count_nonzero(coarse) / np.count_nonzero(full))
+        check(iou >= 0.90 and 0.90 <= coverage <= 1.10,
+              f"粗网格实际渲染轮廓保留（视角{azimuth}/{elevation}，IoU={iou:.3f}，覆盖比={coverage:.3f}）")
+        damaged_iou = float(np.count_nonzero(full & damaged) / np.count_nonzero(full | damaged))
+        damaged_coverage = float(np.count_nonzero(damaged) / np.count_nonzero(full))
+        check(not (damaged_iou >= 0.90 and 0.90 <= damaged_coverage <= 1.10),
+              f"严重缺面突变被同一渲染轮廓门拒绝（视角{azimuth}/{elevation}，IoU={damaged_iou:.3f}）")
+
 
 def test_dl_recon_ui(v, app):
     """学习式重建接入重建实验室：按钮状态随工作流与模型可用性，视角不匹配须标注。"""

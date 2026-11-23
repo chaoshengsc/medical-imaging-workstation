@@ -7,10 +7,30 @@
 - 总览通知：第一批在 4b23b77 已经“患者与随访验收”独立验收通过。当前唯一实施方继续为“标注与分割维护”，状态 READY FOR INDEPENDENT REVIEW，本会话完成实现并停止写入；总览负责持续跟进与接续独立验收。
 - 本批范围：开口/触边网格体积可用性及正常3D GUI表达、闭合网格物理尺度/平移，以及逐病灶分型的图层ID/版本/mask/来源绑定和p5审计正负对照。保留真实模型准入门及AGENTS.md既有修改。
 
+### 2026-11-23 第二批独立验收返修反馈
+
+Feedback for review
+Commit: 本返修所在提交，父提交 e96c88c；实际 hash 见 git log -1。
+Scope completed: 补齐真实粗网格渲染形状与突变回归，拒绝记录和图层同时使用占位版本，核对正常提取的多壳体方向/空腔扣除及减面可用性。
+Files changed: tumor_model_admission.py、p5_lesion_type_audit.py、mesh3d.py（仅计算前提说明）、tests/test_gui.py、tests/test_batch2_product_safety.py、tests/test_goal_p4_vs_seg_audit.py、docs/AGENT_SYNC.md。
+Validation:
+- 修前实际以patch让grid16减面结果保留全部顶点但faces=df[::20]，1684面降到68，原旋转测试13/13假绿；新增占位版本回归在unknown/missing/none/false/not-established/带空白大写UNKNOWN六个场景实际失败，空版本原已拒绝。
+- 修后 `test_mesh_view(app)` 对(30,20)/(120,20)/(90,0)/(0,0)/(90,89)五个视角实际render_mesh的alpha轮廓逐一要求IoU>=0.90且覆盖面积比在[0.90,1.10]。正常粗网格IoU=0.996/0.991/0.992/0.991/0.998、覆盖比0.997–1.003；同一门对df[::20]严重缺面突变IoU=0.147/0.142/0.137/0.150/0.123均拒绝。专项还patch真实减面调用并运行完整test_mesh_view，证实缺面使渲染轮廓断言失败、压扁至20%厚度使原尺寸断言失败，非只检验辅助公式。
+- 根目录 `PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_batch2_product_safety -v`：15/15，通过（1.492s）。保留合法只读版本ai-lesion-a-v1/1.2.3/ai-0123456789abcdef正例；占位版本与既有病灶/来源等错绑反例通过。
+- 根目录 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py`：1681/1681、exit0，日志 `/tmp/mui_batch2_rework_20261123_gui.log`。
+- 原 `_verify_result_identity_and_binding_contracts(Path('Annotation_Projects'))` 再次直接读取现有本地影像运行：合成合法正例通过，真实模型卡仍拒绝，15负对照全部拒绝；在原9项后新增6种记录与图层版本同步改成占位值的反例，原8项全部保留。无模型执行。
+- Ruff检查全部本轮Python文件及git diff --check通过。AGENTS.md摘要仍1cf4031e793056862e7645dd4ffc0a75a50c4ccfd21f28c7f2081deb98deb16d。
+Shell orientation evidence / limits:
+- 本机skimage=0.25.2，`/opt/miniconda3/envs/dicom_gui/lib/python3.10/site-packages/skimage/measure/_marching_cubes_lewiner.py`实际源码对gradient_direction='descent'统一执行faces=np.fliplr(faces)，本项目extract_surface未按组件独立翻面。smooth_taubin只移动顶点；顶点聚类按原三角形顺序映射并删除退化面，没有按组件翻转操作。
+- 在合成的两个分离实心球及带内部空腔的球壳上，以各向异性spacing=(0.75,1.25,2)、step=1/2及(smooth,grid)=(0,0)/(10,0)/(10,32)/(10,16)共16组实际走extract_surface。独立用图连通分量分壳再算有符号积分：分离实心两外壳均同号，空腔内外壳均异号，没有观察到单个实心外壳相对翻转。所有可用闭合结果的体积符合实心壳绝对体积之和或外壳减内腔，并与独立体素计数物理体积误差<10%。未减面的8组均闭合可用；hollow/step2/smooth10/grid32也闭合可用（外壳-31543.627、内壳+3732.292 mm³，正确扣除）；其余7组粗化为non_manifold，已有拓扑门拒绝体积。
+- 因此保留按全体有符号体积求和后取绝对值的计算，避免把内腔错误相加。正常产品入口从当前二值蒙版提取，不接收外部任意拼接网格。上述源码和有限反例并非对所有几何的无自交/无翻折证明；若直接调用mesh_shape_stats传入相对朝向错误的分离闭合外壳，仍可能错误相减，函数没有壳体包含关系或自交检查，也不据此宣称任意多壳网格几何认证。本前提已在函数说明中明确。
+Decision requested: 总览接续独立验收本返修提交。
+Next safe task: 根据独立验收结果返修或记录通过。
+
 ### 2026-11-23 第二批实现反馈
 
 Feedback for review
-Commit: 本反馈所在第二批本地提交，父提交 4b23b77；实际 hash 见 git log -1。
+Commit: e96c88c（父提交 4b23b77；本节为首次第二批实现记录，返修结果见上）。
 Scope completed: 修复开口/触边表面被当作闭合体积及病灶分型未匹配当前图层病灶ID；沿正常3D GUI和既有P5审计消费者完成验证。
 Files changed: mesh3d.py、annotation_lab.py、workstation_ui/mesh_preview.py、tumor_model_admission.py、p5_lesion_type_audit.py、tests/test_batch2_product_safety.py（新增）、tests/test_gui.py、tests/test_goal_p4_vs_seg_audit.py、docs/AGENT_SYNC.md。
 Validation:

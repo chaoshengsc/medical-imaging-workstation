@@ -1243,9 +1243,9 @@ def test_p5_readonly_audit_and_lesion_type_contracts() -> None:
     binding_ver = report['result_identity_and_binding_verification']
     check(
         binding_ver['all_real_cards_rejected_for_lesion_type'] is True
-        and len(binding_ver['negative_controls_verified']) == 9
+        and len(binding_ver['negative_controls_verified']) == 15
         and all(nc['rejected'] is True for nc in binding_ver['negative_controls_verified']),
-        'qualify_lesion_type_prediction 严格执行 9 项负向反例（拒绝 study_signal、最高分、prompt、目标名，要求四重绑定）',
+        'qualify_lesion_type_prediction 严格执行 15 项负向反例（拒绝 study_signal、最高分、prompt、目标名，要求四重绑定）',
     )
 
     # 验证提出的后续可执行包

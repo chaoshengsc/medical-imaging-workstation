@@ -66,6 +66,91 @@ class MeshBoundaryTests(unittest.TestCase):
             self.assertFalse(stats['volume_available'])
             self.assertIsNone(stats['volume_mm3'])
 
+    def test_actual_rotation_test_rejects_severe_face_loss(self):
+        import test_gui
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance() or QApplication([])
+        original = mesh3d.decimate_vertex_clustering
+
+        def lose_faces(vertices, faces, grid=48):
+            v, f = original(vertices, faces, grid=grid)
+            return (v, f[::20]) if grid == 16 else (v, f)
+
+        def assert_check(condition, label):
+            self.assertTrue(condition, label)
+
+        with patch.object(test_gui, 'check', side_effect=assert_check):
+            with patch.object(mesh3d, 'decimate_vertex_clustering', side_effect=lose_faces):
+                with self.assertRaisesRegex(AssertionError, '粗网格实际渲染轮廓'):
+                    test_gui.test_mesh_view(app)
+
+    def test_actual_rotation_test_rejects_flattened_drag_mesh(self):
+        import test_gui
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance() or QApplication([])
+        original = mesh3d.decimate_vertex_clustering
+
+        def flatten(vertices, faces, grid=48):
+            v, f = original(vertices, faces, grid=grid)
+            if grid == 16:
+                v = v.copy()
+                center = v[:, 0].mean()
+                v[:, 0] = center + (v[:, 0] - center) * 0.2
+            return v, f
+
+        def assert_check(condition, label):
+            self.assertTrue(condition, label)
+
+        with patch.object(test_gui, 'check', side_effect=assert_check):
+            with patch.object(mesh3d, 'decimate_vertex_clustering', side_effect=flatten):
+                with self.assertRaisesRegex(AssertionError, '粗网格三轴包围尺寸偏差'):
+                    test_gui.test_mesh_view(app)
+
+    def test_extraction_preserves_solid_shell_signs_and_subtracts_cavities(self):
+        from scipy import sparse
+
+        z, y, x = np.ogrid[:64, :64, :72]
+        disjoint = ((z-18)**2 + (y-19)**2 + (x-20)**2 <= 10**2)
+        disjoint |= ((z-44)**2 + (y-44)**2 + (x-50)**2 <= 8**2)
+        radius = (z-32)**2 + (y-32)**2 + (x-36)**2
+        hollow = (radius <= 16**2) & (radius >= 8**2)
+        spacing = (0.75, 1.25, 2.0)
+        for name, binary in (('disjoint', disjoint), ('hollow', hollow)):
+            for step in (1, 2):
+                for smooth, grid in ((0, 0), (10, 0), (10, 32), (10, 16)):
+                    with self.subTest(shape=name, step=step, smooth=smooth, grid=grid):
+                        vertices, faces = mesh3d.extract_surface(binary.astype(np.uint8), 1, spacing,
+                                                                  step=step, smooth=smooth, decimate_grid=grid)
+                        edge = np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]))
+                        graph = sparse.coo_matrix((np.ones(len(edge)), (edge[:, 0], edge[:, 1])),
+                                                  shape=(len(vertices), len(vertices))).tocsr()
+                        _, components = sparse.csgraph.connected_components(graph, directed=False)
+                        tri = vertices.astype(float)[faces] - vertices.astype(float).mean(axis=0)
+                        signed_faces = np.einsum('ij,ij->i', tri[:, 0], np.cross(tri[:, 1], tri[:, 2])) / 6
+                        shell_ids = components[faces[:, 0]]
+                        signed = np.bincount(shell_ids, weights=signed_faces)
+                        signed = signed[np.unique(shell_ids)]
+                        self.assertEqual(len(signed), 2)
+                        if name == 'disjoint':
+                            self.assertEqual(np.sign(signed[0]), np.sign(signed[1]))
+                            expected = np.abs(signed).sum()
+                        else:
+                            self.assertNotEqual(np.sign(signed[0]), np.sign(signed[1]))
+                            expected = abs(abs(signed[0]) - abs(signed[1]))
+                        stats = mesh3d.mesh_shape_stats(vertices, faces)
+                        if stats['volume_available']:
+                            self.assertAlmostEqual(stats['volume_mm3'], expected, places=6)
+                            voxels_mm3 = binary.sum() * np.prod(spacing)
+                            self.assertLess(abs(stats['volume_mm3'] / voxels_mm3 - 1), 0.10)
+                        else:
+                            self.assertIsNone(stats['volume_mm3'])
+                        if grid == 0:
+                            self.assertTrue(stats['volume_available'])
+                        print('shell-check', name, step, smooth, grid, stats['mesh_status'],
+                              'signed-components', np.round(signed, 3).tolist())
+
     def test_gui_boundary_surface_displays_unavailability(self):
         from PySide6.QtWidgets import QApplication, QLabel
 
@@ -167,6 +252,19 @@ class LesionTypeBindingTests(unittest.TestCase):
         self.assertFalse(admission.qualify_lesion_type_prediction(
             self.card, self.record, series=self.series,
             layer=replace(self.layer, lesion_id='lesion-b')).admitted)
+
+    def test_placeholder_versions_rejected_even_when_layer_and_record_agree(self):
+        for version in ('unknown', 'missing', 'none', 'false', 'not-established', '', ' UNKNOWN '):
+            with self.subTest(version=version):
+                decision = admission.qualify_lesion_type_prediction(
+                    self.card, {**self.record, 'result_version': version}, series=self.series,
+                    layer=replace(self.layer, layer_id=version))
+                self.assertFalse(decision.admitted)
+                self.assertIn('result_version', decision.failed_gates)
+        for version in ('ai-lesion-a-v1', '1.2.3', 'ai-0123456789abcdef'):
+            self.assertTrue(admission.qualify_lesion_type_prediction(
+                self.card, {**self.record, 'result_version': version}, series=self.series,
+                layer=replace(self.layer, layer_id=version)).admitted)
 
     def test_layer_version_and_mask_changes_rejected(self):
         for layer in (replace(self.layer, layer_id='ai-b-v1'), replace(self.layer, readonly=False),
