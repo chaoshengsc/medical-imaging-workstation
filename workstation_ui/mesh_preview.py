@@ -88,19 +88,34 @@ class MeshPreviewDialog(QDialog):
         col.addStretch(); row.addLayout(col); layout.addLayout(row)
         layout.addWidget(self.angle_label)
         self._render_full()
-        text = (f"Surface {stats['surface_area_mm2'] / 100:.1f} cm² · "
-                f"Volume {stats['volume_mm3'] / 1000:.1f} mL · "
-                f"Sphericity {stats['sphericity']:.3f} · {stats['n_faces']:,} faces"
-                if english else
-                f"表面积 {stats['surface_area_mm2'] / 100:.1f} cm² · "
-                f"体积 {stats['volume_mm3'] / 1000:.1f} mL · "
-                f"球形度 {stats['sphericity']:.3f} · {stats['n_faces']:,} 面片")
+        available = stats.get('volume_available', stats['volume_mm3'] is not None)
+        if available:
+            text = (f"Surface {stats['surface_area_mm2'] / 100:.1f} cm² · "
+                    f"Volume {stats['volume_mm3'] / 1000:.1f} mL · "
+                    f"Sphericity {stats['sphericity']:.3f} · {stats['n_faces']:,} faces"
+                    if english else
+                    f"表面积 {stats['surface_area_mm2'] / 100:.1f} cm² · "
+                    f"体积 {stats['volume_mm3'] / 1000:.1f} mL · "
+                    f"球形度 {stats['sphericity']:.3f} · {stats['n_faces']:,} 面片")
+        else:
+            text = (f"Visible surface {stats['surface_area_mm2'] / 100:.1f} cm² · "
+                    f"Volume unavailable · Sphericity unavailable · {stats['n_faces']:,} faces"
+                    if english else
+                    f"可见表面积 {stats['surface_area_mm2'] / 100:.1f} cm² · "
+                    f"体积不可用 · 球形度不可用 · {stats['n_faces']:,} 面片")
         layout.addWidget(QLabel(text))
-        note = QLabel("Pipeline: marching cubes → Taubin smoothing → decimation. On an analytic "
-                      "sphere: volume within 0.1%, surface area within ~1.3%."
-                      if english else
-                      "流程：marching cubes → Taubin 平滑 → 减面。解析球体验算：体积误差 0.1% 以内，"
-                      "表面积误差约 1.3%。")
+        if not available:
+            reason = ('The mask reaches the image boundary.' if english else '蒙版触及影像边界。') if stats.get(
+                'mask_touches_boundary') else ('The surface does not enclose a consistently oriented volume.'
+                                               if english else '表面未形成朝向一致的闭合体积。')
+            note = QLabel(reason + (' Surface preview and STL export remain available.' if english else
+                                    '可继续预览表面或导出 STL。'))
+        else:
+            note = QLabel("Pipeline: marching cubes → Taubin smoothing → decimation. On an analytic "
+                          "sphere: volume within 0.1%, surface area within ~1.3%."
+                          if english else
+                          "流程：marching cubes → Taubin 平滑 → 减面。解析球体验算：体积误差 0.1% 以内，"
+                          "表面积误差约 1.3%。")
         note.setWordWrap(True)
         note.setStyleSheet("color:#9BAABD; font-size:10px;")
         layout.addWidget(note)

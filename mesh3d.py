@@ -133,14 +133,16 @@ def decimate_vertex_clustering(verts: np.ndarray, faces: np.ndarray,
     return new_v, nf[ok].astype(np.int32)
 
 
-def mesh_shape_stats(verts: np.ndarray, faces: np.ndarray) -> dict:
+def mesh_shape_stats(verts: np.ndarray, faces: np.ndarray, *, touches_boundary: bool = False) -> dict:
     """由三角网格算形状特征。顶点单位 mm ⇒ 面积 mm²、体积 mm³。
 
     surface_area_mm2  三角面积之和
     volume_mm3        散度定理下的封闭网格体积，取绝对值以免朝向翻转导致负值
     sphericity        球形度 = π^(1/3)·(6V)^(2/3) / A，完美球=1，越不规则越小。
                       这是形状的无量纲描述，与器官大小无关，故可跨器官/跨病例比较。
-    网格为空时各项返回 0.0（不返回 nan：调用方多半直接格式化显示）。
+    只有闭合、边朝向一致且未触及影像边界的表面可计算体积和球形度。
+    不可用时这两项为 None，并附 volume_available/mesh_status/boundary_edges。
+    网格为空时保留历史零值，volume_available 为 False。
 
     【精度实测】以解析球体（R=20 体素、spacing=1mm）验算，逐项为实跑值：
       未平滑：体积 +0.00%，表面积 **+9.31%**，球形度 0.9148
@@ -163,18 +165,40 @@ def mesh_shape_stats(verts: np.ndarray, faces: np.ndarray) -> dict:
     """
     if len(faces) == 0 or len(verts) == 0:
         return {'surface_area_mm2': 0.0, 'volume_mm3': 0.0, 'sphericity': 0.0,
-                'n_vertices': 0, 'n_faces': 0}
-    tri = verts[faces]                         # (F, 3, 3)
+                'n_vertices': 0, 'n_faces': 0, 'volume_available': False,
+                'mesh_status': 'empty', 'boundary_edges': 0, 'mask_touches_boundary': touches_boundary}
+    vertices = np.asarray(verts, dtype=np.float64)
+    tri = vertices[faces]
     a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
-    cross = np.cross(b - a, c - a)
-    area = float(0.5 * np.linalg.norm(cross, axis=1).sum())
-    # 散度定理：V = |Σ (a · (b × c)) / 6|
-    vol = float(abs(np.einsum('ij,ij->i', a, np.cross(b, c)).sum() / 6.0))
-    sph = 0.0
-    if area > 0 and vol > 0:
-        sph = float(np.pi ** (1 / 3) * (6 * vol) ** (2 / 3) / area)
+    area = float(0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1).sum())
+    # 每条无向边须恰由两片朝向相反的面共享；开口表面不能使用散度定理求体积。
+    edges = np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]))
+    _, inverse, counts = np.unique(np.sort(edges, axis=1), axis=0, return_inverse=True, return_counts=True)
+    directions = np.where(edges[:, 0] < edges[:, 1], 1, -1)
+    balances = np.bincount(inverse, weights=directions)
+    boundary_edges = int(np.count_nonzero(counts == 1))
+    if np.any(counts > 2):
+        status = 'non_manifold'
+    elif boundary_edges:
+        status = 'open'
+    elif np.any(balances != 0):
+        status = 'inconsistent_winding'
+    else:
+        status = 'closed'
+    available = status == 'closed' and not touches_boundary
+    vol = sph = None
+    if available:
+        # 闭合表面可任选参考点。先用float64平移至局部原点，避免远离原点时的消减误差。
+        local = tri - vertices.mean(axis=0)
+        vol = float(abs(np.einsum('ij,ij->i', local[:, 0], np.cross(local[:, 1], local[:, 2])).sum() / 6.0))
+        if area > 0 and vol > 0:
+            sph = float(np.pi ** (1 / 3) * (6 * vol) ** (2 / 3) / area)
+        else:
+            available, status, vol = False, 'degenerate', None
     return {'surface_area_mm2': area, 'volume_mm3': vol, 'sphericity': sph,
-            'n_vertices': int(len(verts)), 'n_faces': int(len(faces))}
+            'n_vertices': int(len(verts)), 'n_faces': int(len(faces)),
+            'volume_available': available, 'mesh_status': status, 'boundary_edges': boundary_edges,
+            'mask_touches_boundary': touches_boundary}
 
 
 def _rotation(azimuth_deg: float, elevation_deg: float) -> np.ndarray:

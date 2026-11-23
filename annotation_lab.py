@@ -2522,7 +2522,9 @@ class AnnotationMixin:
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             verts, faces = mesh3d.extract_surface(surface_mask, lid, (ps_row, ps_col, st), step=2)
-            stats = mesh3d.mesh_shape_stats(verts, faces)
+            touches_boundary = any(np.any(np.take(surface_mask, (0, -1), axis=axis) == lid)
+                                   for axis in range(3))
+            stats = mesh3d.mesh_shape_stats(verts, faces, touches_boundary=touches_boundary)
         finally:
             QApplication.restoreOverrideCursor()
         if len(faces) == 0:

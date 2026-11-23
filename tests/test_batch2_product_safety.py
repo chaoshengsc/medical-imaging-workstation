@@ -1,0 +1,198 @@
+"""第二批网格体积可用性和逐病灶绑定回归，使用合成数据与协议模型卡。"""
+import hashlib
+import tempfile
+import unittest
+from dataclasses import asdict, fields, replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+from pydicom.uid import MRImageStorage, generate_uid
+from test_gui import _write_min_dcm
+
+import mesh3d
+import tumor_model_admission as admission
+from annotation_state import AnnotationLayer
+from study_data import read_series_directory
+
+
+class MeshBoundaryTests(unittest.TestCase):
+    def test_cropped_mask_never_has_enclosed_volume(self):
+        mask = np.zeros((12, 14, 16), np.uint8)
+        mask[:7, 3:11, 4:12] = 1
+        vertices, faces = mesh3d.extract_surface(mask, 1, (2, 3, 4), step=1, smooth=0, decimate_grid=0)
+        for offset in ((0, 0, 0), (25, -40, 70), (10000, 20000, -30000)):
+            stats = mesh3d.mesh_shape_stats(vertices.astype(float) + offset, faces)
+            self.assertIsNone(stats['volume_mm3'])
+            self.assertIsNone(stats['sphericity'])
+            self.assertFalse(stats['volume_available'])
+            self.assertGreater(stats['boundary_edges'], 0)
+            self.assertGreater(stats['surface_area_mm2'], 0)
+
+    def test_closed_mesh_translation_spacing_and_winding(self):
+        vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], float)
+        faces = np.array([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])
+        for scale in ((1, 1, 1), (2, 3, 4)):
+            expected = np.prod(scale) / 6
+            for shift in ((0, 0, 0), (1e8, -2e8, 3e8)):
+                for orientation in (faces, faces[:, ::-1]):
+                    stats = mesh3d.mesh_shape_stats(vertices * scale + shift, orientation)
+                    self.assertAlmostEqual(stats['volume_mm3'], expected, places=8)
+                    self.assertTrue(stats['volume_available'])
+                    self.assertEqual(stats['mesh_status'], 'closed')
+
+    def test_all_six_cropped_boundaries_remain_unavailable(self):
+        for axis in range(3):
+            for high in (False, True):
+                with self.subTest(axis=axis, high=high):
+                    mask = np.zeros((12, 12, 12), np.uint8)
+                    selection = [slice(3, 9)] * 3
+                    selection[axis] = slice(6, 12) if high else slice(0, 6)
+                    mask[tuple(selection)] = 1
+                    stats = mesh3d.mesh_shape_stats(*mesh3d.extract_surface(
+                        mask, 1, (0.5, 1.5, 2), step=1, smooth=0, decimate_grid=0))
+                    self.assertFalse(stats['volume_available'])
+                    self.assertIsNone(stats['volume_mm3'])
+                    self.assertGreater(stats['boundary_edges'], 0)
+
+    def test_nonmanifold_or_inconsistently_oriented_mesh_is_unavailable(self):
+        vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], float)
+        faces = np.array([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])
+        wrong_winding = faces.copy()
+        wrong_winding[0] = wrong_winding[0, ::-1]
+        for invalid in (wrong_winding, np.vstack([faces, faces[0]])):
+            stats = mesh3d.mesh_shape_stats(vertices, invalid)
+            self.assertFalse(stats['volume_available'])
+            self.assertIsNone(stats['volume_mm3'])
+
+    def test_gui_boundary_surface_displays_unavailability(self):
+        from PySide6.QtWidgets import QApplication, QLabel
+
+        import main
+        from workstation_ui.mesh_preview import MeshPreviewDialog
+
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = root / 'dicom'
+            data.mkdir()
+            series, study = generate_uid(), generate_uid()
+            for z in range(10):
+                _write_min_dcm(str(data / f'{z}.dcm'), (12, 12), series, z * 4, z + 1,
+                               study_uid=study, pixel_spacing=(2, 3))
+            viewer = main.MedicalViewer(project_dir=str(root / 'projects'), autosave=False)
+            viewer._kickoff_ai = lambda: None
+            try:
+                viewer.load_data(str(data))
+                mask = np.zeros(viewer.volume_hu.shape, np.uint8)
+                mask[:6, 2:10, 2:10] = 255
+                viewer.cb_layers.setCurrentIndex(viewer.cb_layers.findData('working-manual'))
+                viewer.study_document.edit_mask(series, np.flatnonzero(mask), 255, layer_id='working-manual')
+                viewer._sync_committed_edit()
+                viewer.cb_paint_target.setCurrentIndex(viewer.cb_paint_target.findData(255))
+                with patch.object(viewer, '_show_mesh_dialog') as show:
+                    viewer.show_mesh3d()
+                show.assert_called_once()
+                _, vertices, faces, stats = show.call_args.args
+                self.assertTrue(stats['mask_touches_boundary'])
+                self.assertFalse(stats['volume_available'])
+                for english, unavailable in ((True, 'unavailable'), (False, '不可用')):
+                    dialog = MeshPreviewDialog(vertices, faces, stats, name='lesion', rgb=(255, 0, 0),
+                                               english=english, export_callback=lambda *args: None, style='')
+                    try:
+                        text = ' '.join(label.text() for label in dialog.findChildren(QLabel))
+                        self.assertIn(unavailable, text)
+                        self.assertNotIn('None', text)
+                    finally:
+                        dialog.close()
+            finally:
+                viewer.close()
+                app.processEvents()
+
+
+class LesionTypeBindingTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        series, study = generate_uid(), generate_uid()
+        for z in range(3):
+            _write_min_dcm(str(root / f'{z}.dcm'), (8, 8), series, float(z), z + 1,
+                           study_uid=study, modality='MR', sop_class_uid=MRImageStorage, slope=1, intercept=0)
+        self.series = read_series_directory(str(root)).series[0]
+        self.binding = admission.qualify_vs_t1_source(self.series).source_binding
+        verified = {field.name: admission.EvidenceState.VERIFIED for field in fields(admission.VS_SEG_CARD)
+                    if isinstance(getattr(admission.VS_SEG_CARD, field.name), admission.EvidenceState)}
+        self.card = replace(admission.VS_SEG_CARD, **verified, automatic_execution=True, product_execution=True,
+                            type_scope=admission.TypeOutputScope.PER_LESION_TUMOR_TYPE,
+                            output_scope='per-lesion synthetic protocol classifier')
+        mask = np.zeros(self.series.volume.shape, np.uint8)
+        mask[1, 2:4, 2:4] = 1
+        self.layer = AnnotationLayer('ai-lesion-a-v1', mask, kind='lesion', readonly=True, lesion_id='lesion-a',
+                                     provenance={'source_binding': asdict(self.binding)})
+        self.record = dict(result_identity=admission.RESULT_IDENTITY_LESION_TYPE_PREDICTION,
+                           source_kind='lesion_roi_classifier', lesion_id=self.layer.lesion_id,
+                           result_version=self.layer.layer_id,
+                           mask_sha256=hashlib.sha256(mask.tobytes()).hexdigest(),
+                           source_binding=asdict(self.binding), type_prediction='synthetic-type')
+
+    def qualify(self, **changes):
+        return admission.qualify_lesion_type_prediction(self.card, {**self.record, **changes},
+                                                        series=self.series, layer=self.layer)
+
+    def test_bound_normal_record_admitted_and_real_models_remain_closed(self):
+        self.assertTrue(self.qualify().admitted)
+        for card in (admission.VS_SEG_CARD, admission.BIOMEDPARSE_CARD):
+            self.assertFalse(admission.qualify_lesion_type_prediction(
+                card, self.record, series=self.series, layer=self.layer).admitted)
+
+    def test_wrong_or_unknown_lesion_id_rejected_even_with_same_mask_and_version(self):
+        for lesion_id in ('lesion-b', '', 'unknown', None):
+            self.assertFalse(self.qualify(lesion_id=lesion_id).admitted)
+        self.layer.lesion_id = None
+        self.assertFalse(self.qualify().admitted)
+
+    def test_multiple_lesions_admit_only_their_own_record(self):
+        mask_b = np.roll(self.layer.mask, 2, axis=2)
+        layer_b = replace(self.layer, layer_id='ai-lesion-b-v1', lesion_id='lesion-b', mask=mask_b)
+        record_b = {**self.record, 'lesion_id': 'lesion-b', 'result_version': layer_b.layer_id,
+                    'mask_sha256': hashlib.sha256(mask_b.tobytes()).hexdigest()}
+        self.assertTrue(admission.qualify_lesion_type_prediction(
+            self.card, record_b, series=self.series, layer=layer_b).admitted)
+        for record, layer in ((self.record, layer_b), (record_b, self.layer)):
+            self.assertFalse(admission.qualify_lesion_type_prediction(
+                self.card, record, series=self.series, layer=layer).admitted)
+        # 即使mask和版本恰好相同，另一病灶ID也不能套用该记录。
+        self.assertFalse(admission.qualify_lesion_type_prediction(
+            self.card, self.record, series=self.series,
+            layer=replace(self.layer, lesion_id='lesion-b')).admitted)
+
+    def test_layer_version_and_mask_changes_rejected(self):
+        for layer in (replace(self.layer, layer_id='ai-b-v1'), replace(self.layer, readonly=False),
+                      replace(self.layer, kind='organ'), replace(self.layer, mask=None),
+                      replace(self.layer, mask=np.zeros_like(self.layer.mask))):
+            with self.subTest(layer=layer.layer_id, readonly=layer.readonly):
+                self.assertFalse(admission.qualify_lesion_type_prediction(
+                    self.card, self.record, series=self.series, layer=layer).admitted)
+
+    def test_missing_layer_source_or_layer_binding_rejected(self):
+        self.assertFalse(admission.qualify_lesion_type_prediction(self.card, self.record, series=self.series).admitted)
+        self.assertFalse(admission.qualify_lesion_type_prediction(self.card, self.record, layer=self.layer).admitted)
+        for provenance in ({}, {'source_binding': {**asdict(self.binding), 'series_instance_uid': generate_uid()}}):
+            self.assertFalse(admission.qualify_lesion_type_prediction(
+                self.card, self.record, series=self.series, layer=replace(self.layer, provenance=provenance)).admitted)
+
+    def test_audit_positive_and_negative_controls(self):
+        import p5_lesion_type_audit as audit
+
+        with patch.object(audit, 'read_series_directory', return_value=SimpleNamespace(series=[self.series])):
+            report = audit._verify_result_identity_and_binding_contracts(Path(self.temp.name))
+        self.assertTrue(report['all_real_cards_rejected_for_lesion_type'])
+        cases = {row['case']: row for row in report['negative_controls_verified']}
+        self.assertIn('wrong_lesion_id', cases)
+        self.assertTrue(all(row['rejected'] for row in cases.values()))
+
+
+if __name__ == '__main__':
+    unittest.main()

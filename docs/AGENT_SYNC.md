@@ -2,6 +2,27 @@
 
 本文件是参与本项目的 Codex、Claude、Antigravity 的唯一协作状态。各方在同一台电脑、同一工作树中工作；任何一方开始前都必须先读取本文件、`git status --short` 和最近提交。
 
+## 当前调度与写入所有权（2026-11-23 第二批产品安全修复）
+
+- 总览通知：第一批在 4b23b77 已经“患者与随访验收”独立验收通过。当前唯一实施方继续为“标注与分割维护”，状态 READY FOR INDEPENDENT REVIEW，本会话完成实现并停止写入；总览负责持续跟进与接续独立验收。
+- 本批范围：开口/触边网格体积可用性及正常3D GUI表达、闭合网格物理尺度/平移，以及逐病灶分型的图层ID/版本/mask/来源绑定和p5审计正负对照。保留真实模型准入门及AGENTS.md既有修改。
+
+### 2026-11-23 第二批实现反馈
+
+Feedback for review
+Commit: 本反馈所在第二批本地提交，父提交 4b23b77；实际 hash 见 git log -1。
+Scope completed: 修复开口/触边表面被当作闭合体积及病灶分型未匹配当前图层病灶ID；沿正常3D GUI和既有P5审计消费者完成验证。
+Files changed: mesh3d.py、annotation_lab.py、workstation_ui/mesh_preview.py、tumor_model_admission.py、p5_lesion_type_audit.py、tests/test_batch2_product_safety.py（新增）、tests/test_gui.py、tests/test_goal_p4_vs_seg_audit.py、docs/AGENT_SYNC.md。
+Validation:
+- 先实际复现开口网格仍返回9818 mm³及同mask/版本但错误lesion_id被准入两项失败。新增专项命令（根目录）：`PYTHONPATH=tests:. PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python -m unittest test_batch2_product_safety -v`：11/11，通过（0.548s）。含六面触边和任意平移均体积/球形度不可用，闭合四面体体积1/6与各向异性比例24/平移1e8/整体反向朝向，非流形与局部错向拒绝体积；正常GUI show_mesh3d取得触边信息及中英文弹窗可用性；两个病灶各自正例及相互套用负例；缺上下文、错误病灶/图层/版本/mask/来源拒绝；真实模型卡保持关闭。合成MR和模型卡仅作工程协议测试。
+- 既有 `tests.compute_contracts.test_mesh3d(check)` 17/17实际通过，含球体解析体积/面积、平滑、z spacing×2、渲染及STL。
+- 根目录 `SKIP_REAL_DATA=1 QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 /opt/miniconda3/envs/dicom_gui/bin/python tests/test_gui.py`：1671/1671、exit0，最终日志 `/tmp/mui_batch2_20261123_gui.log`。首次运行暴露既有旋转测试长轴触边但仍比较体积，改为完整椭球并保留独立触边测试；顶点聚类粗网格可能非流形，因此拖动显示形状用三轴包围尺寸偏差验证（0.2%<5%），完整网格单独验证闭合体积，粗网格不可用状态也有断言。原GUI候选类型未知、保存恢复和患者/随访门全部通过。
+- 原 `p5_lesion_type_audit._verify_result_identity_and_binding_contracts(Path('Annotation_Projects'))` 已直接使用现有本地审计影像运行，无mock：合成完整记录正例通过，真实4张模型卡全部拒绝，9个负对照全部拒绝。新增 wrong_lesion_id，原有8项保留。审计层补齐lesion_id及来源绑定，协议mask位置按输入尺寸生成；既有目标测试负例数同步为9。此调用只读影像和核验合同，没有模型前向或训练。
+- `/opt/miniconda3/envs/dicom_gui/bin/ruff check mesh3d.py tumor_model_admission.py annotation_lab.py workstation_ui/mesh_preview.py p5_lesion_type_audit.py tests/test_batch2_product_safety.py tests/test_goal_p4_vs_seg_audit.py tests/test_gui.py --no-cache`、`git diff --check` 通过。
+Known limits / failures: 闭合网格使用float64局部参考点计算散度体积，开口/非流形/不一致朝向/退化网格返回None；GUI从原蒙版检查六面触边，即使粗化后表面碰巧闭合也不输出封闭体积或球形度。可见表面积、表面预览与STL仍可用；不对截断影像外的病灶外推或人工封口。GUI仍用step2和既有平滑/减面，其表面积与体积是预览网格的近似值。逐病灶准入要求传入实际只读lesion层与当前源序列，病灶ID精确匹配、版本精确匹配、同源全网格uint8非空mask及摘要一致，且图层provenance的SourceBinding与记录及经重新核验的源一致；未知/缺字段拒绝。正常GUI现有真实候选继续类型未知；本批不增加真实分类器或开放模型准入。独立验收尚待总览接续，AGENTS.md既有修改保持摘要1cf4031e…deb16d。
+Decision requested: 总览接续独立验收第二批本地提交，发现问题由本会话返修。
+Next safe task: 根据独立验收结果返修或记录通过结论。
+
 ## 当前调度与写入所有权（2026-11-23 第一批兼容回归修复）
 
 - 总览转达用户确认，由“标注与分割维护”接任当前工作区唯一实施方；Antigravity 已释放写锁。总览持续跟进，“患者与随访验收”独立复核。本轮先修旧工程部分重连保存及缺失发号机构的兼容回归，备妥后等待总览调度独立复核；通过后继续第二批。保留 AGENTS.md 既有修改。
@@ -10,7 +31,7 @@
 ### 2026-11-23 第三轮独立验收返修反馈
 
 Feedback for review
-Commit: 本返修所在提交，父提交 f7a5a7b；实际 hash 见 git log -1。
+Commit: 4b23b77（父提交 f7a5a7b，第一批已获独立验收通过）。
 Scope completed: 原始DICOM同样缺PatientID的旧双序列工程，精确重连后保留原有未知身份，恢复部分/全部重连、编辑、保存重开及Undo。
 Files changed: study_data.py、tests/test_legacy_project_identity.py、docs/AGENT_SYNC.md。
 Validation:

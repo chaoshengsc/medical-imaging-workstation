@@ -3489,8 +3489,8 @@ def test_mesh_view(app):
     # 旋转不能是摆设：画面必须真的不同，且同角度须逐像素可复现
     N = 48; c = (N - 1) / 2
     zz, yy, xx = np.ogrid[:N, :N, :N]
-    # 椭球而非球——球从任何角度看都一样，根本测不出旋转是否生效
-    ell = ((((zz - c) / 1.8) ** 2 + ((yy - c) / 1.0) ** 2 + ((xx - c) / 0.7) ** 2) <= 14.0 ** 2)
+    # 用完整位于网格内的椭球，同时验证旋转和闭合体积；长轴不得触边。
+    ell = ((((zz - c) / 1.8) ** 2 + ((yy - c) / 1.0) ** 2 + ((xx - c) / 0.7) ** 2) <= 12.0 ** 2)
     vt, fc = M.extract_surface(ell.astype(np.uint8) * 3, 3, (1.0, 1.0, 1.0), step=2)
     a0 = M.render_mesh(vt, fc, size=160, azimuth=30, elevation=20)
     a1 = M.render_mesh(vt, fc, size=160, azimuth=120, elevation=20)
@@ -3504,10 +3504,15 @@ def test_mesh_view(app):
     # （实测减 31%），而真实器官规模减得多得多——比例断言放在有真实数据的 test_mesh3d_ui。
     dv, df = M.decimate_vertex_clustering(vt, fc, grid=16)
     check(0 < len(df) < len(fc), f"拖动用粗网格面数更少且非空（{len(fc):,} → {len(df):,}）")
-    v_full = M.mesh_shape_stats(vt, fc)['volume_mm3']
-    v_low = M.mesh_shape_stats(dv, df)['volume_mm3']
-    rel = abs(v_low - v_full) / v_full
-    check(rel < 0.05, f"粗网格体积偏差 <5%，拖动中看到的仍是同一形状（得 {rel * 100:.1f}%）")
+    full_stats = M.mesh_shape_stats(vt, fc)
+    check(full_stats['volume_available'], '完整椭球通过闭合体积可用性检查')
+    # 顶点聚类可能改变粗网格拓扑。它只用于拖动渲染，形状以包围尺寸验证；
+    # 定量与导出仍使用完整网格，开口/非流形粗网格不得再假定有闭合体积。
+    span_error = float(np.max(np.abs(np.ptp(dv, axis=0) / np.ptp(vt, axis=0) - 1)))
+    check(span_error < 0.05, f"粗网格三轴包围尺寸偏差 <5%（得 {span_error * 100:.1f}%）")
+    low_stats = M.mesh_shape_stats(dv, df)
+    check(low_stats['volume_available'] or (low_stats['volume_mm3'] is None and low_stats['sphericity'] is None),
+          '拓扑不支持闭合体积的拖动粗网格明确标记不可用')
 
 
 def test_dl_recon_ui(v, app):

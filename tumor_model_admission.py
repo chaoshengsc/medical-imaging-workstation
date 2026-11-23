@@ -1333,7 +1333,9 @@ def qualify_lesion_type_prediction(card, prediction_record, *, series=None, laye
     2. ``result_identity`` is explicitly ``'lesion_type_prediction'``;
     3. It is NOT derived from ``study_signal``, ``prompt_name``, or ``segmentation_target_name``;
     4. It binds a concrete ``lesion_id``, ``result_version`` (read-only AI layer),
-       ``mask_sha256``, and verified ``SourceBinding``.
+       ``mask_sha256``, and verified ``SourceBinding``. The supplied layer must
+       carry that lesion ID, version, mask, and source binding; both layer and
+       current source series are required for admission.
     """
     failed = list(lesion_type_admission(card).failed_gates)
     if prediction_record is None:
@@ -1353,13 +1355,16 @@ def qualify_lesion_type_prediction(card, prediction_record, *, series=None, laye
         failed.append('prohibited_type_source')
 
     lesion_id = _result_value(prediction_record, 'lesion_id')
-    if not isinstance(lesion_id, str) or not lesion_id.strip():
+    if (not isinstance(lesion_id, str) or lesion_id.strip().lower() in _FALSEY_WORDS
+            or layer is None or getattr(layer, 'lesion_id', None) != lesion_id):
         failed.append('lesion_id')
 
     result_version = _result_value(prediction_record, 'result_version')
     if not isinstance(result_version, str) or not result_version.strip():
         failed.append('result_version')
-    elif layer is not None:
+    elif layer is None:
+        failed.append('result_version')
+    else:
         if (not getattr(layer, 'readonly', False)
                 or getattr(layer, 'kind', None) != 'lesion'
                 or getattr(layer, 'layer_id', None) != result_version):
@@ -1368,17 +1373,27 @@ def qualify_lesion_type_prediction(card, prediction_record, *, series=None, laye
     mask_sha = _result_value(prediction_record, 'mask_sha256')
     if not isinstance(mask_sha, str) or not _SHA256_RE.fullmatch(mask_sha):
         failed.append('mask_sha256')
-    elif layer is not None and getattr(layer, 'mask', None) is not None:
-        if _actual_mask_digest(layer.mask) != mask_sha:
+    else:
+        mask = getattr(layer, 'mask', None)
+        source_shape = getattr(getattr(series, 'volume', None), 'shape', None)
+        if (not isinstance(mask, np.ndarray) or mask.dtype != np.uint8 or mask.ndim != 3
+                or mask.shape != source_shape or not mask.any() or _actual_mask_digest(mask) != mask_sha):
             failed.append('mask_sha256')
 
     binding = _coerce_source_binding(_result_value(prediction_record, 'source_binding'))
     if not _binding_complete(binding):
         failed.append('source_binding')
-    elif series is not None:
+    elif series is None:
+        failed.append('source_binding')
+    else:
         qualified = qualify_vs_t1_source(series)
         if not qualified.qualified or qualified.source_binding != binding:
             failed.append('source_binding')
+
+    provenance = getattr(layer, 'provenance', None)
+    layer_binding = _coerce_source_binding(provenance.get('source_binding')) if isinstance(provenance, Mapping) else None
+    if not _binding_complete(layer_binding) or layer_binding != binding:
+        failed.append('layer_source_binding')
 
     predicted_label = _result_value(prediction_record, 'type_prediction')
     if not isinstance(predicted_label, str) or predicted_label.strip().lower() in _FALSEY_WORDS:

@@ -403,14 +403,18 @@ def _verify_result_identity_and_binding_contracts(annotation_root: Path) -> dict
     binding = src_dec.source_binding
 
     dummy_mask = np.zeros(series_203.volume.shape, dtype=np.uint8)
-    dummy_mask[60, 250:255, 250:255] = 1
+    center = tuple(size // 2 for size in dummy_mask.shape)
+    dummy_mask[tuple(slice(max(0, c - 2), min(size, c + 3))
+                     for c, size in zip(center, dummy_mask.shape, strict=True))] = 1
     dummy_mask_sha = hashlib.sha256(np.ascontiguousarray(dummy_mask).tobytes()).hexdigest()
     readonly_layer = AnnotationLayer(
         layer_id='ai-candidate-v1',
         kind='lesion',
         mask=dummy_mask,
         readonly=True,
-        provenance={'model_id': KCL_VS_SEG_T1_MODEL_ID, 'type_status': 'unknown'},
+        provenance={'model_id': KCL_VS_SEG_T1_MODEL_ID, 'type_status': 'unknown',
+                    'source_binding': asdict(binding)},
+        lesion_id='lesion-001',
     )
 
     base_valid_record = {
@@ -495,6 +499,11 @@ def _verify_result_identity_and_binding_contracts(annotation_root: Path) -> dict
             'lesion_id',
         ),
         (
+            'wrong_lesion_id',
+            {**base_valid_record, 'lesion_id': 'lesion-002'},
+            'lesion_id',
+        ),
+        (
             'wrong_result_version',
             {**base_valid_record, 'result_version': 'working-manual'},
             'result_version',
@@ -534,9 +543,10 @@ def _verify_result_identity_and_binding_contracts(annotation_root: Path) -> dict
             'target_name',
         ],
         'required_bindings_enforced': [
-            'lesion_id',
+            'lesion_id (exact match to the read-only AI lesion layer)',
             'result_version (read-only AI lesion layer)',
             'mask_sha256 (exact C-order uint8 mask digest)',
+            'layer_source_binding (same verified source as the prediction)',
             'source_binding (StudyUID + SeriesUID + source_digest + geometry_digest + ordered_sop_digest)',
         ],
         'negative_controls_verified': verified_negatives,
