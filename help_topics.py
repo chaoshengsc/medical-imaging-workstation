@@ -154,7 +154,7 @@ _ALIASES = {
     'ai': ('AI CSV STL 三维 分割 模型 置信度', 'AI CSV STL 3D segmentation model confidence'),
     'compare': ('随访 既往 当前 配准 参考 序列', 'follow-up prior current registration reference series'),
     'project': ('保存 打开 离线 连接 来源 脱敏 miwproj', 'save open offline reconnect source de-identification miwproj'),
-    'recon': ('重建实验室 Radon Sinogram BP FBP DFR DMR ART SIRT ASD-POCS 模体 滤波器', 'Radon sinogram BP FBP DFR DMR ART SIRT ASD-POCS phantom filter'),
+    'recon': ('重建实验室 Radon Sinogram BP FBP DFR DMR ART SIRT SART ASD-POCS 模体 滤波器', 'Radon sinogram BP FBP DFR DMR ART SIRT SART ASD-POCS phantom filter'),
 }
 # 顺序同时用于目录浏览，分组及关联只表达查阅关系，不执行功能。
 TOPICS = {key: dict(TOPICS[key], group=_GROUPS[key], related=_RELATED[key], aliases=_ALIASES[key])

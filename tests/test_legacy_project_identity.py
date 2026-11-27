@@ -354,6 +354,66 @@ class LegacyProjectIdentityTests(unittest.TestCase):
         with self.assertRaises(ProjectError):
             capture_project_snapshot(doc)
 
+    def test_explicit_anonymous_pair_roundtrip_and_legacy_object_folder(self):
+        import json
+        from unittest.mock import patch
+
+        from PySide6.QtWidgets import QApplication
+
+        import main
+        from workstation_ui.object_masks import export_object
+
+        source = self.source('empty_pair', patient='', issuer='')
+        sid = source.series_uid
+        doc = StudyDocument(self.study)
+        doc.attach_sources([source])
+        lid = doc.create_lesion_layer(sid)
+        layer = doc.series[sid].layers[lid]
+        doc.edit_mask(sid, [3, 17], 255, layer_id=lid)
+        export = export_object(self.root, source, layer.mask, 'Eye',
+                               details={'lesion_id': layer.lesion_id, 'layer_id': lid, 'color': ''})
+        manifest = export / 'manifest.json'
+        metadata = json.loads(manifest.read_text())
+        for key in ('bundle_schema', 'patient_binding_sha256', 'mask_sha256'):
+            del metadata[key]
+        manifest.write_text(json.dumps(metadata))
+        doc.edit_mask(sid, [3], 0, layer_id=lid)
+        save_project_snapshot(capture_project_snapshot(doc), self.path)
+
+        def check_wrong_source(reopened):
+            for pid, issuer in (('', 'OTHER'), ('OTHER', '')):
+                changed = copy.deepcopy(source.datasets)
+                for ds in changed:
+                    ds.PatientID, ds.IssuerOfPatientID = pid, issuer
+                self.assert_atomic_rejection(reopened, [replace(source, datasets=changed)])
+
+        restored = load_project_snapshot(self.path)
+        self.assertEqual((restored.series[sid].patient_id, restored.series[sid].patient_issuer), ('', ''))
+        check_wrong_source(restored)
+        app = QApplication.instance() or QApplication([])
+        viewer = main.MedicalViewer(project_dir=str(self.root / 'empty-project'), autosave=False)
+        viewer._kickoff_ai = lambda: None
+        try:
+            self.assertTrue(viewer.open_project(str(self.path)))
+            viewer.load_data(str(self.root / 'empty_pair'))
+            with patch('workstation_ui.object_tools.QFileDialog.getExistingDirectory', return_value=str(export)), \
+                    patch('workstation_ui.object_tools.QMessageBox.question', return_value=main.QMessageBox.Yes):
+                self.assertTrue(viewer._import_object_bundle())
+                self.assertEqual(viewer.study_document.series[sid].layers[lid].mask.flat[3], 255)
+                viewer._undo_mask_edit()
+                self.assertTrue(viewer.save_project())
+                unknown = self.legacy('patient_issuer')
+                self.assertIsNone(unknown.series[sid].patient_issuer)
+                check_wrong_source(unknown)
+                self.assertTrue(viewer.open_project(str(self.path)))
+                viewer.load_data(str(self.root / 'empty_pair'))
+                self.assertIsNone(viewer.study_document.series[sid].patient_issuer)
+                self.assertFalse(viewer._import_object_bundle())
+                self.assertEqual(viewer.study_document.series[sid].layers[lid].mask.flat[3], 0)
+        finally:
+            viewer.close()
+            app.processEvents()
+
     def test_known_issuer_conflict_and_known_empty_are_rejected(self):
         doc = load_project_snapshot(self.path)
         changed = copy.deepcopy(self.a.datasets)

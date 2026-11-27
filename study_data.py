@@ -455,8 +455,14 @@ class StudyDocument:
                 raise ValueError('Source identity or geometry changed; existing annotations retained')
             if raw_pair[0] or raw_pair[1]:
                 issuers.add(raw_pair[1])
-            if existing is not None and existing.patient_issuer and existing.patient_issuer != raw_pair[1]:
-                raise ValueError('Series issuer does not match the saved issuer')
+            if existing is not None:
+                if existing.patient_id == '' and raw_pair[0]:
+                    raise ValueError('PatientID conflicts with the explicitly anonymous series')
+                # Older writers omitted both an empty and an unknown anonymous issuer.
+                # An incoming nonempty issuer cannot establish which one was saved.
+                if (existing.patient_issuer is not None and existing.patient_issuer != raw_pair[1]) or (
+                        existing.patient_id == '' and existing.patient_issuer is None and raw_pair[1]):
+                    raise ValueError('Series issuer does not match the saved issuer')
             if not raw_pair[0] and raw_pair[1]:
                 anonymous_issuers[uid] = raw_pair[1]
             if existing is not None and existing.patient_identity is not None:

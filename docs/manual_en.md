@@ -216,11 +216,11 @@ This angle search applies only to square pixels. With matching spacing but non-s
 
 In **Annotate**, create an annotation object and assign its name and color. Create separate objects for the left and right eye. **Outline object** closes and fills a drawn boundary; use the brush and eraser for corrections. Press **S** and click a colored region to reselect it. Overlapping regions open a choice list. Picking an object or pressing Esc restores the previous tool. Hiding annotations in a view cancels its current drawing gesture. Names and colors persist in the project.
 
-**Extend from an annotated slice** lets you choose a starting source slice when several are available. The search follows local intensity and overlap until it reaches an ambiguous boundary or an annotated slice. The preview lists new slice numbers. Orange marks proposed additions and teal marks existing annotations. Accept the changes as one undoable edit, or cancel. You can then extend from another annotated slice. Low contrast, motion and adjoining structures can require manual corrections.
+**Extend from an annotated slice** lets you choose a starting source slice when several are available. The search follows local intensity and overlap until it reaches an ambiguous boundary or an annotated slice. The preview lists candidate slice numbers. Orange marks proposed additions and teal marks existing annotations. Use **Start here** and **End here** to adjust the interval or uncheck **Apply this proposed slice** to skip a single slice. The search stops on sudden motion relative to local anatomy. Adjacent structures with similar intensity still require inspection. Accept the changes as one undoable edit, or cancel. You can then extend from another annotated slice. Low contrast, motion and adjoining structures can require manual corrections.
 
-**Export selected object by slice** creates a new directory under the chosen parent. It contains the source-grid LPS volume `mask.nrrd`, one binary PNG per source slice (including empty slices), a CSV with per-slice measurements and totals, and a JSON manifest containing source DICOM identifiers, geometry and slice padding definitions. Mean HU uses valid samples and is blank when none are available. Importing a working-mask NPZ from another object requires confirmation naming both objects. Undo restores the previous target mask.
+**Export selected object by slice** creates a new directory under the chosen parent. It contains the source-grid LPS volume `mask.nrrd`, one binary PNG per source slice (including empty slices), a CSV with per-slice measurements and totals, and a JSON manifest containing source DICOM identifiers, geometry and slice padding definitions. To resume editing, open the matching DICOM series, click **Resume object from folder**, and select the exported folder. Its identity selects an existing object or restores it as a new object. One undo reverses the import. Current folders carry voxel and patient-binding checksums. Earlier folders lack a patient-binding checksum. Open the original patient project, reconnect the source and retain the original object and per-slice PNGs. Newly saved anonymous projects preserve an explicitly empty issuer, including when both patient fields are empty. If an older project records an empty ID and omits the issuer, reconnect its original images with both fields empty and re-export the annotations already in that project. Additional edits present only in the old folder cannot be verified this way. The earlier format also lacks a checksum for individual nonzero label values. Mean HU uses valid samples and is blank when none are available. Importing a working-mask NPZ from another object requires confirmation naming both objects. Undo restores the previous target mask.
 
-In **Results**, **CT fat candidates and measurements** requires spatially bound, HU-calibrated CT. It estimates candidate fat in body contours using −190 to −30 HU and excludes declared DICOM padding. Inspect the overlay, slice area and imaged volume before exporting the CSV and masks. Contact with the scanner table, truncated fields of view or atypical anatomy can affect the estimate. Visceral and subcutaneous compartments are not distinguished.
+In **Results**, **CT fat candidates and measurements** requires spatially bound, HU-calibrated CT. It estimates candidate fat in body contours using −190 to −30 HU and excludes declared DICOM padding. Inspect the overlay, slice area and imaged volume before exporting the CSV and masks. The method filters exposed pads with a narrow attachment. In the preview, use **Drag to exclude** or **Drag to restore HU candidates** to correct the current slice and review updated measurements. Export includes your corrected mask and measurements and records edit regions. Broadly attached pads, truncated fields of view or atypical anatomy can still affect the estimate. Visceral and subcutaneous compartments are not distinguished.
 
 ## 9. Reconstruction (CT Tomographic-reconstruction Teaching)
 
@@ -240,21 +240,22 @@ Its decisive advantage over a real slice is that **the ground truth is known**: 
 
 In the "X-ray projection generation" area on the right, select the **angular range (60° / 120° / 180° / 360°)** and the **sampling density (standard 1× / high 2× / ultra 4×)**, then click **Generate Sinogram** to project the current slice. V2 shows the sinogram.
 
-Projection includes the entire rectangular field. With verified in-plane spacing, the slice is resampled on an isotropic grid. Otherwise the window labels the reference as a pixel grid. V1 identifies the projection reference and V2 identifies the sinogram source. After generating a V4 result, the projection button reads **Reproject V4** and names its algorithm. Clicking it uses that result as the new projection reference.
+Projection includes the entire rectangular field. With verified in-plane spacing, the slice is resampled on an isotropic grid. Otherwise the window labels the reference as a pixel grid. V1 identifies the projection reference and V2 identifies the sinogram source, with projection angle on the horizontal axis and detector position on the vertical axis. After generating a V4 result, the projection button reads **Reproject V4** and names its algorithm. Clicking it uses that result as the new projection reference.
 
 ### 9.2 Analytic Reconstruction
 
 The "Image reconstruction algorithms" area provides:
 
 - **Direct Fourier reconstruction (DFR)**: reconstructs directly from the sinogram based on the Fourier central-slice theorem;
-- **Back-projection (BP, unfiltered)**: pure back-projection, with a blurry result (star-shaped artefacts), shown in V3 for comparison;
+- **Back-projection (BP, unfiltered)**: V4 shows the unfiltered reconstruction with star-shaped artefacts. V3 is empty when BP runs alone;
 - **Filtered back-projection (FBP)**: with a choice of 5 filters (Ram-Lak / Shepp-Logan / Cosine / Hamming / Hann), the result shown in V4.
 
 ### 9.3 Matrix / Iterative Reconstruction
 
-In the "Matrix Recon & Iterative" area, select the **image size (16/32/64)**, **iterative method (ART / SIRT / ASD-POCS)**, and **iteration count**; it provides:
+In the "Matrix Recon & Iterative" area, select the **image size (16/32/64)**, **iterative method (ART / SIRT / SART / ASD-POCS)**, and **iteration count**; it provides:
 
 - **Direct matrix reconstruction (DMR)**: solves the projection system of equations by least squares;
+- **SART** runs one, two or five sweeps on the selected small matrix. Cancel before the first sweep to retain the previous result. A partial result displays the number of completed sweeps.
 - **ART / SIRT / ASD-POCS iterative reconstruction**: algebraic and TV-regularised iterative reconstruction, with an error map and RMSE.
 
 ### 9.4 Deep-Learning Reconstruction (CNN post-processing)

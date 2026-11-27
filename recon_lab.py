@@ -59,8 +59,9 @@ class ReconLabMixin:
 
     def _show_current_sinogram(self):
         en, zh = self._projection_labels
-        self.display_numpy_image(2, self.current_sinogram.T)
-        self._caption(2, f'V2 [Sinogram · {en}]', f'V2 [投影弦图 · {zh}]')
+        self.display_numpy_image(2, self.current_sinogram)
+        self._caption(2, f'V2 [Sinogram · {en} · X: angle, Y: detector]',
+                      f'V2 [投影弦图 · {zh} · 横轴：角度，纵轴：探测器]')
 
     def _refresh_recon_empty_states(self):
         """明确当前空窗的用途和下一步；真实输出始终由set_image负责显示。"""
@@ -105,6 +106,20 @@ class ReconLabMixin:
     @staticmethod
     def _same_view_source(left, right):
         return left is not None and left[0] is right[0] and left[1:] == right[1:]
+
+    def _start_recon_action(self, *controls):
+        # Capture inputs before a modal progress dialog can process nested UI actions.
+        context = (getattr(self, '_recon_camera_epoch', 0), self._recon_source_identity(),
+                   tuple((control, control.currentIndex()) for control in controls))
+        self._current_recon_action = context
+        return context
+
+    def _recon_action_current(self, context):
+        epoch, source, options = context
+        return (self.recon_mode_active and self._current_recon_action is context
+                and getattr(self, '_recon_camera_epoch', 0) == epoch
+                and self._same_view_source(source, self._recon_source_identity())
+                and all(control.currentIndex() == index for control, index in options))
 
     def _capture_view_camera(self, view):
         return (view.transform(), view.mapToScene(view.viewport().rect().center()),
@@ -473,7 +488,7 @@ class ReconLabMixin:
         需先归一化到 [0,1] 保证弦图数值范围一致，便于后续显示和重建。
 
         生成后：
-          - V2 显示弦图（.T 转置使角度在横轴）
+          - V2 显示弦图（数组列对应投影角度）
           - V3/V4 清空并提示需要重建
           - 启用 DFR/BP/FBP 三个重建按钮
         """
@@ -495,6 +510,7 @@ class ReconLabMixin:
                                         "Load a phantom or select a non-uniform image slice."
                                         if self.is_english else "请载入模体，或选择具有灰度变化的图像切片。")
                 return
+        self._current_recon_action = None
         ar = self._get_n_angles()
         self.current_theta = recon_lib.make_theta(ar, ar * self._get_angle_oversample())
 
@@ -532,6 +548,7 @@ class ReconLabMixin:
         """
         if self.current_sinogram is None:
             return
+        self._current_recon_action = None
         self._fit_recon_views(smooth=True)
         start_t = time.perf_counter()
         recon_bp = recon_lib.compute_bp(self.current_sinogram, self.current_theta)
@@ -562,6 +579,7 @@ class ReconLabMixin:
         """
         if self.current_sinogram is None:
             return
+        self._current_recon_action = None
         self._fit_recon_views(smooth=True)
         filter_name = self.cb_filter.currentText().lower()
         # 用对象身份（is 比较）作缓存键：弦图对象替换时 self._cached_bp_sino 不再 is 新对象，自动失效
@@ -598,6 +616,7 @@ class ReconLabMixin:
         """
         if self.current_sinogram is None or not getattr(self, '_dl_model_ready', False):
             return
+        self._current_recon_action = None
         self._fit_recon_views(smooth=True)
         # 强制 ramp：模型的训练输入就是 ramp-FBP
         _, fbp_in = recon_lib.compute_fbp(self.current_sinogram, self.current_theta, 'ramp')
@@ -642,16 +661,22 @@ class ReconLabMixin:
         """
         if self.current_sinogram is None:
             return
+        context = self._start_recon_action()
         self._fit_recon_views(smooth=True)
         p = QProgressDialog("Computing 2D FFT & Gridding..." if self.is_english else "正在计算 2D 傅里叶极坐标插值...", None, 0, 0, self)
         p.setWindowModality(Qt.WindowModal); p.show(); QApplication.processEvents()
 
+        if not self._recon_action_current(context):
+            p.close()
+            return
         start_t = time.perf_counter()
         freq_domain_2d, fft_1d_display, recon_dfr = recon_lib.compute_dfr(
             self.current_sinogram, self.current_theta
         )
         elapsed = (time.perf_counter() - start_t) * 1000
         p.close()
+        if not self._recon_action_current(context):
+            return
 
         self._caption(0, f"DFR Time: {elapsed:.1f} ms", f"傅里叶重建(DFR)耗时: {elapsed:.1f} ms")
         # V2 临时征用：展示"二维频域分布图"
@@ -710,6 +735,7 @@ class ReconLabMixin:
           key = (n, 角度数, 起始角, 终止角)；图像尺寸和角度配置不变时直接复用，
           64×64 × 180角的 A 矩阵约需数分钟构建，缓存节省大量等待时间。
         """
+        context = getattr(self, '_current_recon_action', None)
         n_pixels = n * n
         step = max(1, n_pixels // 50)
         prog = QProgressDialog(
@@ -722,11 +748,16 @@ class ReconLabMixin:
             if j % step == 0:
                 prog.setValue(j)
                 QApplication.processEvents()
+                if context is not None and not self._recon_action_current(context):
+                    raise InterruptedError("Reconstruction source changed")
 
         try:
             A, key = recon_lib.build_system_matrix(
                 n, theta, self._cached_A, self._cached_A_key, progress_cb=_progress
             )
+        except InterruptedError:
+            prog.close()
+            return None
         except Exception as e:
             prog.close()   # 关键：异常时也要关模态框，否则 UI 卡死
             QMessageBox.warning(self, "Matrix Build Failed" if self.is_english else "系统矩阵构建失败", str(e))
@@ -784,19 +815,25 @@ class ReconLabMixin:
         渲染：smooth=False 保留像素块（与 kron 上采样配合）
         """
         # 不再检查 volume_hu：源图可以是内置模体，_prepare 内部统一判空
+        context = self._start_recon_action(self.cb_matrix_size)
         img_small, sinogram, theta, n = self._prepare_small_image_and_sinogram()
         if img_small is None:
             return
         A = self._build_system_matrix(n, theta)
-        if A is None:
-            return   # 系统矩阵构建失败已提示，安全退出
+        if A is None or not self._recon_action_current(context):
+            return
         p_vec = sinogram.flatten().astype(np.float32)
         # lstsq 同步阻塞主线程，用忙碌对话框提示，避免 UI 看起来像卡死
         pd = QProgressDialog("Solving A·x=p (lstsq)..." if self.is_english else "正在求解 A·x=p (最小二乘)...",
                              None, 0, 0, self)
         pd.setWindowModality(Qt.WindowModal); pd.show(); QApplication.processEvents()
+        if not self._recon_action_current(context):
+            pd.close()
+            return
         img_recon, t_ms = recon_lib.compute_dmr(A, p_vec, n)
         pd.close()
+        if not self._recon_action_current(context):
+            return
         self._show_matrix_input(sinogram, theta)
         error_map = np.abs(img_small - img_recon)
 
@@ -875,13 +912,14 @@ class ReconLabMixin:
           - 视图分配与 DMR 相同：V1=原图, V2=弦图, V3=误差, V4=重建
         """
         # 不再检查 volume_hu：源图可以是内置模体，_prepare 内部统一判空
+        context = self._start_recon_action(self.cb_matrix_size, self.cb_art_method, self.cb_art_iter)
         img_small, sinogram, theta, n = self._prepare_small_image_and_sinogram()
         if img_small is None:
             return
         method = self.cb_art_method.currentText()
         if method != 'SART':
             A = self._build_system_matrix(n, theta)
-            if A is None:
+            if A is None or not self._recon_action_current(context):
                 return
             p_vec = sinogram.flatten().astype(np.float32)
         n_iter = int(self.cb_art_iter.currentText())
@@ -893,7 +931,7 @@ class ReconLabMixin:
 
         def _cancel():
             QApplication.processEvents()
-            return prog_iter.wasCanceled()
+            return prog_iter.wasCanceled() or not self._recon_action_current(context)
 
         # done[0] 记实际完成的迭代数：两个求解器都在 cancel 时 break，但只返回
         # (图, 耗时)，调用方无从得知跑了几轮。中途取消后若照 n_iter 报告，标题与
@@ -915,7 +953,13 @@ class ReconLabMixin:
             img_recon, t_ms = solver(A, p_vec, n, n_iter, cancel_check=_cancel, progress_cb=_progress)
 
         prog_iter.close()
-        n_done = done[0]                   # 实际完成轮数；未取消时等于 n_iter
+        if not self._recon_action_current(context):
+            return
+        n_done = done[0]
+        if n_done == 0:
+            self.statusBar().showMessage("Cancelled before the first iteration." if self.is_english
+                                         else "已在第一轮迭代前取消。", 5000)
+            return
         self._show_matrix_input(sinogram, theta)
 
         error_map = np.abs(img_small - img_recon)

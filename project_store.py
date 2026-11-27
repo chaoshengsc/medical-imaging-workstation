@@ -259,7 +259,7 @@ def capture_project_snapshot(document):
         else:
             if record.patient_id is not None:
                 meta['patient_id'] = ''
-            if record.patient_issuer:
+            if record.patient_issuer is not None:
                 meta['patient_issuer'] = record.patient_issuer.strip()
         payload = {}
         shape = _validate_binding(record.source_binding, record.geometry_binding, document.study_uid, sid, ProjectLimits())

@@ -17,6 +17,7 @@ annotation_lab.py  AnnotationMixin   annotation, mask editing, organ quantificat
 workstation_ui/session_state.py   Qt-free schema-1 recent-session hint validation
 workstation_ui/project_save.py    composed save coordinator: worker, generation, timers, coalescing and receipt guard
 workstation_ui/candidate_task.py  source-bound candidate background worker
+workstation_ui/object_bundle.py   source-bound current and legacy annotation folder validation
 workstation_ui/object_masks.py    source-grid fat candidates, bidirectional propagation and per-slice export
 workstation_ui/object_tools.py    object selection, contour editing and slice review dialogs
 workstation_ui/mesh_preview.py    mesh preview dialog, drag rendering and original-mesh export callback

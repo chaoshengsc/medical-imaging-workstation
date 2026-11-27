@@ -10,7 +10,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 from pydicom.uid import generate_uid
-from PySide6.QtWidgets import QApplication, QFileDialog
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QFileDialog, QProgressBar
 
 import recon
 from main import MedicalViewer
@@ -150,6 +151,98 @@ class ReconstructionWorkflow(unittest.TestCase):
         self.assertIsNone(self.v.current_sinogram)
         self.assertTrue(self.frames()[3].isNull())
         self.assertFalse(self.v.btn_fbp.isEnabled())
+
+    def test_sinogram_image_axes_follow_angles_and_detectors(self):
+        self.v.tabs.setCurrentIndex(1)
+        self.v.PHANTOM_N = 32
+        self.v.btn_phantom.click()
+        self.v.rad_60.click()
+        self.v.combo_oversample.setCurrentIndex(1)
+        self.v.btn_gen_sino.click()
+        data = self.v.current_sinogram
+        self.assertEqual(data.shape, (32, 120))
+        en = self.v.is_english
+        self.assertIn("angle" if en else "横轴：角度", self.titles()[1])
+        image = self.frames()[1]
+        self.assertEqual((image.width(), image.height()), (120, 32))
+        low, high = np.percentile(data, (1, 99))
+        display = ((np.clip(data, low, high) - low) * (255.0 / (high - low))).astype(np.uint8)
+        for y, x in [(3, 16), (12, 7), (15, 33), (24, 96)]:
+            self.assertLessEqual(abs(image.pixelColor(x, y).red() - int(display[y, x])), 1)
+        self.v.cb_matrix_size.setCurrentIndex(0)
+        self.v.cb_art_method.setCurrentText("SART")
+        self.v.btn_art.click()
+        self.assertEqual((self.frames()[1].width(), self.frames()[1].height()), (120, 16))
+
+    def test_sart_zero_partial_and_completed_iterations(self):
+        self.v.tabs.setCurrentIndex(1)
+        self.v.PHANTOM_N = 32
+        self.v.btn_phantom.click()
+        self.v.rad_60.click()
+        self.v.cb_matrix_size.setCurrentIndex(0)
+        self.v.cb_art_method.setCurrentText("SART")
+        self.v.cb_art_iter.setCurrentText("5")
+        self.v.btn_gen_sino.click()
+        self.v.btn_fbp.click()
+        frames, titles = self.frames(), self.titles()
+        sino, last = self.v.current_sinogram, self.v._last_recon_img
+        runtime = self.v.lbl_time.text()
+        QTimer.singleShot(0, lambda: self.app.activeModalWidget().cancel())
+        self.v.btn_art.click()
+        self.assertEqual(self.frames(), frames)
+        self.assertEqual(self.titles(), titles)
+        self.assertIs(self.v.current_sinogram, sino)
+        self.assertIs(self.v._last_recon_img, last)
+        self.assertEqual(self.v.lbl_time.text(), runtime)
+        self.assertIn("FBP", self.v.btn_gen_sino.text())
+
+        def cancel_after_one():
+            dialog = self.app.activeModalWidget()
+            bar = dialog.findChild(QProgressBar)
+            bar.valueChanged.connect(lambda n: dialog.cancel() if n == 1 else None)
+
+        QTimer.singleShot(0, cancel_after_one)
+        self.v.btn_art.click()
+        self.assertIn("1/5it", self.titles()[3])
+        partial = self.v._last_recon_img.copy()
+        self.v.cb_art_iter.setCurrentText("1")
+        self.v.btn_art.click()
+        np.testing.assert_allclose(partial, self.v._last_recon_img)
+        self.v.cb_art_iter.setCurrentText("5")
+        self.v.btn_art.click()
+        self.assertNotIn("/", self.titles()[3])
+        self.assertIn("5it", self.titles()[3])
+        self.assertFalse(np.allclose(partial, self.v._last_recon_img))
+
+    def test_progress_events_cannot_publish_superseded_reconstruction(self):
+        image = np.arange(24 * 60, dtype=np.int16).reshape(24, 60)
+        self.open_ct(image)
+        self.v.cb_matrix_size.setCurrentIndex(0)
+        self.v.cb_art_method.setCurrentText("SART")
+        self.v.cb_art_iter.setCurrentText("5")
+        for name in ("btn_art", "btn_dfr"):
+            self.v.btn_gen_sino.click()
+            self.v.btn_fbp.click()
+            next_slice = (self.v.slider_slice.value() + 1) % 3
+            QTimer.singleShot(0, lambda z=next_slice: self.v.slider_slice.setValue(z))
+            getattr(self.v, name).click()
+            self.assertIsNone(self.v.current_sinogram, name)
+            self.assertIsNone(self.v._last_recon_img, name)
+            self.assertTrue(self.frames()[3].isNull(), name)
+            self.assertFalse(self.v.btn_fbp.isEnabled(), name)
+        # During DMR's solve dialog the clinical page can regain the viewer.
+        # The small deterministic matrix isolates this handoff from multiprocessing.
+        self.v.btn_gen_sino.click()
+        self.v.btn_fbp.click()
+        old = self.frames()
+        QTimer.singleShot(0, lambda: self.v.tabs.setCurrentIndex(0))
+        with patch.object(self.v, "_build_system_matrix",
+                          return_value=np.zeros((16 * 60, 16 * 16), np.float32)):
+            self.v.btn_dmr.click()
+        self.assertFalse(self.v.recon_mode_active)
+        self.v.tabs.setCurrentIndex(1)
+        self.assertEqual(self.frames(), old)
+        self.assertIn("FBP", self.titles()[3])
 
     def test_large_thin_fields_keep_all_four_edges(self):
         for shape, spacing in [((4, 16384), (1.0, 3.0)), ((16384, 4), (3.0, 1.0))]:

@@ -3,10 +3,12 @@
 from functools import partial
 
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
+    QCheckBox,
     QColorDialog,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -17,14 +19,73 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressDialog,
     QPushButton,
+    QRubberBand,
     QSlider,
     QVBoxLayout,
 )
 from skimage.draw import polygon
 
 import mpr_geometry
+from annotation_state import restore_object_command
 from constants import MANUAL_TRACK_LABEL
-from workstation_ui.object_masks import export_object, fat_mask, propagate_seed, slice_statistics
+from workstation_ui.object_masks import (
+    _valid_hu_samples,
+    export_object,
+    fat_mask,
+    propagate_seed,
+    slice_statistics,
+)
+
+
+class FatReviewImage(QLabel):
+    """Map a review rectangle on the displayed pixmap back to its native slice."""
+    region_selected = Signal(int, int, int, int)
+
+    def __init__(self, shape):
+        super().__init__()
+        self.source_shape = shape
+        self.editing = False
+        self.start = None
+        self.band = QRubberBand(QRubberBand.Rectangle, self)
+
+    def image_rectangle(self):
+        size = self.pixmap().deviceIndependentSize().toSize()
+        rect = QRect(0, 0, size.width(), size.height())
+        rect.moveCenter(self.contentsRect().center())
+        return rect
+
+    def mousePressEvent(self, event):
+        point = event.position().toPoint()
+        if self.editing and event.button() == Qt.LeftButton and self.image_rectangle().contains(point):
+            self.start = point
+            self.band.setGeometry(QRect(point, point))
+            self.band.show()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.start is not None:
+            self.band.setGeometry(QRect(self.start, event.position().toPoint()).normalized())
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self.start is None or event.button() != Qt.LeftButton:
+            return super().mouseReleaseEvent(event)
+        rect = self.image_rectangle()
+        selected = QRect(self.start, event.position().toPoint()).normalized().intersected(rect)
+        self.start = None
+        self.band.hide()
+        if selected.isEmpty():
+            return
+        h, w = self.source_shape
+        x0 = (selected.left() - rect.left()) * w // rect.width()
+        y0 = (selected.top() - rect.top()) * h // rect.height()
+        # Include the full source area of the last display pixel when downsampling.
+        x1 = min(w, ((selected.right() - rect.left() + 1) * w + rect.width() - 1) // rect.width())
+        y1 = min(h, ((selected.bottom() - rect.top() + 1) * h + rect.height() - 1) // rect.height())
+        self.region_selected.emit(y0, y1, x0, x1)
 
 
 class ObjectToolsMixin:
@@ -52,6 +113,9 @@ class ObjectToolsMixin:
         self.btn_export_object = QPushButton()
         self.btn_export_object.clicked.connect(self._export_selected_object)
         edit.addWidget(self.btn_export_object)
+        self.btn_import_object = QPushButton()
+        self.btn_import_object.clicked.connect(self._import_object_bundle)
+        edit.addWidget(self.btn_import_object)
         self.btn_fat = QPushButton()
         self.btn_fat.clicked.connect(self._show_fat)
         results.addWidget(self.btn_fat)
@@ -64,6 +128,8 @@ class ObjectToolsMixin:
             (self.btn_style_object, editable, "Object name and color", "对象名称与颜色"),
             (self.btn_outline_object, editable, "Outline object", "圈画对象"),
             (self.btn_pick_object, enabled, "Pick object (S)", "点选对象 (S)"),
+            (self.btn_import_object, enabled and layer is not None and not layer.readonly,
+             "Resume object from folder…", "从对象文件夹继续标注…"),
             (self.btn_propagate, editable, "Extend from an annotated slice…", "从已有层扩展分割…"),
             (
                 self.btn_export_object,
@@ -349,6 +415,64 @@ class ObjectToolsMixin:
             partial(self._context_matches, doc, record, layer, doc.revision),
         )
 
+    def _import_object_bundle(self):
+        from workstation_ui.object_bundle import patient_fields, read_object_bundle
+
+        doc, record, active = self._object_context()
+        if active.readonly:
+            return False
+        revision = doc.revision
+        source = record.source
+        title = self.btn_import_object.text()
+        directory = QFileDialog.getExistingDirectory(self, title)
+        if not directory or not self._context_matches(doc, record, active, revision):
+            return False
+        try:
+            mask, meta = read_object_bundle(directory, source)
+            matches = [item for item in record.layers.values() if not item.readonly
+                       and item.kind == "lesion" and item.lesion_id == meta["lesion_id"]]
+            if len(matches) > 1:
+                raise ValueError("对象身份不唯一 / Ambiguous object identity")
+            target = matches[0] if matches else None
+            if "bundle_schema" not in meta:
+                # Legacy folders did not record patient fields. A pre-existing object
+                # in the original patient-bound project supplies the missing link.
+                if (target is None or target.layer_id != meta["layer_id"]
+                        or (record.patient_id, record.patient_issuer) != patient_fields(source)):
+                    raise ValueError("请打开原患者工程中对应的对象，再恢复旧文件夹或重新导出新版。"
+                                     " / Open the original patient project and matching object for a legacy folder.")
+            same_mask = target is not None and np.array_equal(target.mask, mask)
+            if target is not None and not same_mask and target.mask.any():
+                name = target.display_name or target.layer_id
+                ok = QMessageBox.question(
+                    self, title,
+                    f"Restore the saved segmentation of {name}? Undo is available." if self.is_english
+                    else f"用文件夹中的分割恢复「{name}」？可一次撤销。",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+                )
+                if ok != QMessageBox.Yes:
+                    return False
+            if source is not record.source or not self._context_matches(doc, record, active, revision):
+                return False
+            self._cancel_view_interactions()
+            if same_mask:
+                record.active_layer_id = target.layer_id
+            else:
+                command = restore_object_command(doc, self.active_series_uid, meta, mask, tuple(self.current_3d_pos))
+                doc.history.commit(doc, command)
+                record.active_layer_id = target.layer_id if target is not None else command.layer_id
+                self._mask_cache_clear_requested = False
+                self._stop_ai_for_manual_edit()
+            self._display_layer_id = None
+            self._sync_committed_edit()
+            self.statusBar().showMessage(
+                f"Ready to edit · {meta['name']}" if self.is_english else f"已恢复，继续标注 · {meta['name']}", 5000
+            )
+            return True
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, title, str(exc))
+            return False
+
     def _propagate_object(self):
         doc, record, layer = self._object_context()
         if layer.readonly or layer.kind != "lesion":
@@ -382,7 +506,7 @@ class ObjectToolsMixin:
                 return
             z = int(choice) - 1
         try:
-            result = propagate_seed(record.source.volume, layer.mask, z)
+            result = propagate_seed(record.source.volume, layer.mask, z, affine=record.source.affine)
         except ValueError as exc:
             QMessageBox.information(self, title, str(exc))
             return
@@ -403,8 +527,11 @@ class ObjectToolsMixin:
             f"{name} · 起始来源层 {z + 1}。新增 {len(proposed)} 层（{ranges}）。"
             "橙色表示新增分割，青色表示保留的已有标注。"
         )
-        if self._preview_volume(record.source, result, z, title, msg, accept=True, existing_slices=occupied):
-            if self._context_matches(doc, record, layer, revision):
+        included = np.any(changed, axis=(1, 2))
+        if self._preview_volume(record.source, result, z, title, msg, accept=True,
+                                existing_slices=occupied, included=included):
+            changed &= included[:, None, None]
+            if included.any() and self._context_matches(doc, record, layer, revision):
                 # The normal editing command clears model confidence only where labels change.
                 doc.edit_mask(
                     self.active_series_uid, changed, result, layer_id=layer.layer_id,
@@ -447,30 +574,23 @@ class ObjectToolsMixin:
             progress.deleteLater()
         if not valid():
             return
-        save = partial(
-            self._write_bundle,
-            source,
-            mask,
-            "fat",
-            {
-                "method": "CT body contour HU threshold, research candidate",
-                "method_version": "mui-ct-fat-body-threshold-v1",
-                "lower_hu": -190,
-                "upper_hu": -30,
-                "compartment": "unclassified",
-            },
-            valid,
-        )
+        details = {
+            "method": "CT body contour HU threshold, research candidate",
+            "method_version": "mui-ct-fat-body-threshold-v2",
+            "lower_hu": -190, "upper_hu": -30, "compartment": "unclassified",
+            "review_edits": [],
+        }
+        save = partial(self._write_bundle, source, mask, "fat", details, valid)
         msg = (
             "Body contour · −190 to −30 HU · research candidates; review each slice. VAT/SAT not distinguished."
             if self.is_english
             else "体表轮廓内 −190 至 −30 HU 的脂肪候选。请逐层核对，未区分皮下与内脏脂肪。"
         )
         self._preview_volume(
-            source, mask, self.current_3d_pos[0], self.btn_fat.text(), msg, save=save
+            source, mask, self.current_3d_pos[0], self.btn_fat.text(), msg, save=save, fat_details=details
         )
 
-    def _preview_volume(self, source, mask, z, title, note, *, accept=False, save=None, existing_slices=None):
+    def _preview_volume(self, source, mask, z, title, note, *, accept=False, save=None, existing_slices=None, included=None, fat_details=None):
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         lay = QVBoxLayout(dialog)
@@ -478,7 +598,7 @@ class ObjectToolsMixin:
         intro.setTextFormat(Qt.PlainText)
         intro.setWordWrap(True)
         lay.addWidget(intro)
-        image = QLabel()
+        image = FatReviewImage(mask.shape[1:]) if fat_details is not None else QLabel()
         image.setAlignment(Qt.AlignCenter)
         lay.addWidget(image)
         stats = QLabel()
@@ -487,10 +607,104 @@ class ObjectToolsMixin:
         slider.setRange(0, len(mask) - 1)
         slider.setValue(z)
         lay.addWidget(slider)
+        buttons = QDialogButtonBox(
+            (QDialogButtonBox.Ok | QDialogButtonBox.Cancel) if accept else QDialogButtonBox.Close
+        )
         rows = slice_statistics(source, mask)
-        total = sum(r[3] for r in rows)
+        if included is not None:
+            candidates = included.copy()
+            individual = candidates.copy()
+            first, last = 0, len(mask) - 1
+            keep = QCheckBox("Apply this proposed slice" if self.is_english else "采纳本候选层")
+            lay.addWidget(keep)
+            bounds = QHBoxLayout()
+            for label, mode in (
+                ("Start here" if self.is_english else "从此层开始", "start"),
+                ("End here" if self.is_english else "到此层结束", "end"),
+                ("Include all" if self.is_english else "恢复全部候选层", "reset"),
+            ):
+                button = QPushButton(label)
+                button.clicked.connect(lambda _, m=mode: set_bound(m))
+                bounds.addWidget(button)
+            lay.addLayout(bounds)
+
+            def set_bound(mode):
+                nonlocal first, last
+                if mode == "start":
+                    first, last = slider.value(), max(slider.value(), last)
+                elif mode == "end":
+                    first, last = min(first, slider.value()), slider.value()
+                else:
+                    first, last = 0, len(mask) - 1
+                    individual[:] = candidates
+                included[:] = False
+                included[first:last + 1] = individual[first:last + 1]
+                render(slider.value())
+
+            def set_included(on):
+                individual[slider.value()] = included[slider.value()] = on
+                render(slider.value())
+
+            keep.clicked.connect(set_included)
+
+        if fat_details is not None:
+            adjust = QHBoxLayout()
+            mode = QComboBox()
+            mode.addItems(["Review", "Drag to exclude", "Drag to restore HU candidates"] if self.is_english else
+                          ["逐层查看", "框选剔除", "框选恢复阈值内候选"])
+            undo = QPushButton("Undo correction" if self.is_english else "撤销校正")
+            undo.setEnabled(False)
+            adjust.addWidget(mode)
+            adjust.addWidget(undo)
+            lay.addLayout(adjust)
+            history = []
+
+            def edit_mode(selected):
+                image.editing = bool(selected)
+                image.setCursor(Qt.CrossCursor if selected else Qt.ArrowCursor)
+
+            def edit_region(y0, y1, x0, x1):
+                index = slider.value()
+                area = np.s_[y0:y1, x0:x1]
+                before = mask[index][area].copy()
+                if mode.currentIndex() == 1:
+                    mask[index][area] = 0
+                    action = "exclude"
+                elif mode.currentIndex() == 2:
+                    plane = source.volume[index]
+                    valid = _valid_hu_samples(plane, source.datasets[index])
+                    mask[index][area] = (valid[area] & (plane[area] >= fat_details["lower_hu"])
+                                         & (plane[area] <= fat_details["upper_hu"]))
+                    action = "restore_hu"
+                else:
+                    return
+                if np.array_equal(mask[index][area], before):
+                    return
+                fat_details["review_edits"].append({"slice_1_based": index + 1, "action": action,
+                                                     "rectangle_yx_half_open": [y0, y1, x0, x1]})
+                history.append((index, area, before))
+                del history[:-20]
+                undo.setEnabled(True)
+                rows[index] = slice_statistics(source, mask, indices=[index])[0]
+                render(index)
+
+            def undo_region():
+                index, area, before = history.pop()
+                mask[index][area] = before
+                fat_details["review_edits"].pop()
+                rows[index] = slice_statistics(source, mask, indices=[index])[0]
+                undo.setEnabled(bool(history))
+                slider.setValue(index)
+                render(index)
+
+            mode.currentIndexChanged.connect(edit_mode)
+            image.region_selected.connect(edit_region)
+            undo.clicked.connect(undo_region)
 
         def render(index):
+            if fat_details is not None:
+                image.start = None
+                image.band.hide()
             plane = source.volume[index]
             low, high = (
                 (-200.0, 220.0) if source.geometry.hu_calibrated else np.percentile(plane, (1, 99))
@@ -499,6 +713,12 @@ class ObjectToolsMixin:
             rgb = np.repeat(gray[:, :, None], 3, axis=2)
             fg = mask[index] != 0
             color = (50, 220, 200) if existing_slices is not None and existing_slices[index] else (255, 160, 35)
+            if included is not None:
+                buttons.button(QDialogButtonBox.Ok).setEnabled(bool(included.any()))
+                keep.setEnabled(bool(candidates[index] and first <= index <= last))
+                keep.setChecked(bool(included[index]))
+                if candidates[index] and not included[index]:
+                    fg = np.zeros_like(fg)
             rgb[fg] = rgb[fg] * 0.5 + np.asarray(color) * 0.5
             h, w = plane.shape
             frame = QImage(rgb.data, w, h, w * 3, QImage.Format_RGB888)
@@ -512,7 +732,10 @@ class ObjectToolsMixin:
                     Qt.SmoothTransformation,
                 )
             )
-            row = rows[index]
+            total = sum(r[3] for i, r in enumerate(rows)
+                        if included is None or existing_slices[i] or included[i])
+            excluded = included is not None and candidates[index] and not included[index]
+            row = (index + 1, 0, 0., 0., None, 0) if excluded else rows[index]
             mean = "—" if row[4] is None else f"{row[4]:.1f}"
             stats.setText(
                 f"Slice {index + 1}/{len(mask)} · {row[1]} voxels · {row[2]:.1f} mm² · mean HU {mean}\nTotal {total:.2f} mL"
@@ -528,9 +751,6 @@ class ObjectToolsMixin:
             )
             button.clicked.connect(lambda: save())
             lay.addWidget(button)
-        buttons = QDialogButtonBox(
-            (QDialogButtonBox.Ok | QDialogButtonBox.Cancel) if accept else QDialogButtonBox.Close
-        )
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         lay.addWidget(buttons)

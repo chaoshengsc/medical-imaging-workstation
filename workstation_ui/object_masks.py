@@ -12,6 +12,8 @@ import numpy as np
 from PySide6.QtGui import QImage
 from scipy import ndimage
 
+from workstation_ui.object_bundle import nrrd_header, object_integrity
+
 
 def _padding_tags(dataset):
     value = getattr(dataset, "PixelPaddingValue", None)
@@ -27,6 +29,35 @@ def _valid_hu_samples(plane, dataset):
         stored = dataset.pixel_array
         valid &= (stored < low) | (stored > high)
     return valid
+
+
+def _remove_external_pads(fat, body, tissue_core):
+    """Remove exposed fat-range islands attached to the body along a small local neck."""
+    exterior = ~ndimage.binary_fill_holes(body)
+    exposed = ndimage.binary_dilation(exterior)
+    supported = ndimage.binary_dilation(tissue_core, structure=np.ones((3, 3), bool))
+    labels, _ = ndimage.label(fat)
+    rejected = np.zeros(labels.max() + 1, bool)
+    for label, box in enumerate(ndimage.find_objects(labels), 1):
+        region = labels[box] == label
+        if region.sum() < 12 or not (region & exposed[box]).any():
+            continue
+        # Border-truncated structures have an unknown outer contour.
+        if any(s.start == 0 or s.stop == size for s, size in zip(box, fat.shape, strict=True)):
+            continue
+        boundary = region & ~ndimage.binary_erosion(region)
+        contact = region & supported[box]
+        # A typical subcutaneous rim has distributed deep-tissue contact or encloses
+        # tissue. An external pad has a long exposed surface and a short contact arc.
+        if (contact.sum() >= 0.16 * boundary.sum()
+                or (ndimage.binary_fill_holes(region) & ~region & tissue_core[box]).any()):
+            continue
+        points = np.argwhere(contact)
+        span = float(np.linalg.norm(np.ptp(points, axis=0))) if points.size else 0.0
+        if (span < 0.5 * np.linalg.norm(np.asarray(region.shape) - 1)
+                and (region & exposed[box]).sum() >= 0.45 * boundary.sum()):
+            rejected[label] = True
+    return fat & ~rejected[labels]
 
 
 def fat_mask(source, lower=-190, upper=-30, *, progress=None):
@@ -66,13 +97,14 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None):
                 ):
                     support[component] = True
             body = ndimage.binary_fill_holes(ndimage.binary_dilation(support[labels]) & tissue)
-            mask[z] = body & valid & (plane >= lower) & (plane <= upper)
+            fat = body & valid & (plane >= lower) & (plane <= upper)
+            mask[z] = _remove_external_pads(fat, body, body & valid & (plane > upper))
     if progress is not None:
         progress(len(mask))
     return mask
 
 
-def propagate_seed(volume, working, z):
+def propagate_seed(volume, working, z, *, affine=None):
     """Track one object bidirectionally in native slices, stopping on ambiguous edges."""
     seed = working[z] != 0
     _, components = ndimage.label(seed)
@@ -90,9 +122,15 @@ def propagate_seed(volume, working, z):
         raise ValueError("种子周围缺少有效的强度边界 / Missing local seed boundary")
     contrast = abs(float(np.median(outside)) - float(np.median(values)))
     tolerance = max(1e-5, (hi - lo) * 0.35, contrast * 0.10)
+    axes = np.eye(3) if affine is None else np.asarray(affine, float)[:3, :3]
+    if axes.shape != (3, 3) or not np.isfinite(axes).all() or abs(np.linalg.det(axes)) < 1e-12:
+        raise ValueError("需要有效的来源体素空间 / Valid source geometry required")
+    xy_axes = axes[:, :2]
+    slice_pitch = np.linalg.norm(axes[:, 2])
     result = working.copy()
     for direction in (-1, 1):
         previous = seed
+        last_shift = np.zeros(3)
         for index in range(z + direction, len(volume) if direction > 0 else -1, direction):
             if working[index].any():
                 break  # another manually painted slice is an immutable stop
@@ -121,19 +159,35 @@ def propagate_seed(volume, working, z):
             # A component flowing beyond the search window has no local boundary.
             if region[0].any() or region[-1].any() or region[:, 0].any() or region[:, -1].any():
                 break
+            before_yx = np.argwhere(prev)
+            center_shift = np.argwhere(region).mean(axis=0) - before_yx.mean(axis=0)
+            shift = xy_axes @ center_shift[::-1]
+            innovation = shift - last_shift
+            distance = np.linalg.norm(innovation)
+            if distance > 1e-6:
+                # Bound sudden changes of track in patient space using the object's
+                # own extent along the direction of the unexpected motion.
+                unit = innovation / distance
+                projected = before_yx[:, ::-1] @ (xy_axes.T @ unit)
+                radius = 2 * np.std(projected)
+                pixel_pitch = np.linalg.norm(xy_axes.T @ unit)
+                limit = min(0.27 * radius, 1.25 * max(slice_pitch, pixel_pitch))
+                if distance > limit:
+                    break
+            last_shift = shift
             previous = np.zeros_like(previous)
             previous[roi] = region
             result[index][previous] = labels[0]
     return result
 
 
-def slice_statistics(source, mask):
+def slice_statistics(source, mask, *, indices=None):
     axes = source.affine[:3, :3]
     area_mm2 = np.linalg.norm(np.cross(axes[:, 0], axes[:, 1]))
     voxel_ml = abs(np.linalg.det(axes)) / 1000
     rows = []
-    for z, plane in enumerate(mask):
-        fg = plane != 0
+    for z in range(len(mask)) if indices is None else indices:
+        fg = mask[z] != 0
         n = int(fg.sum())
         mean, valid_count = None, 0
         if n and source.intensity_unit == "HU" and source.geometry.hu_calibrated:
@@ -159,18 +213,9 @@ def export_object(parent, source, mask, name, *, details):
         slices.mkdir()
         affine = source.affine
 
-        def vector(v):
-            return "(" + ",".join(format(float(x), ".17g") for x in v) + ")"
-
-        directions = " ".join(vector(v) for v in affine[:3, :3].T)
         z, y, x = mask.shape
-        header = (
-            "NRRD0005\ntype: uint8\ndimension: 3\nspace: left-posterior-superior\n"
-            f'sizes: {x} {y} {z}\nspace directions: {directions}\nspace units: "mm" "mm" "mm"\nencoding: gzip\n'
-            f"space origin: {vector(affine[:3, 3])}\n\n"
-        )
         with (directory / "mask.nrrd").open("xb") as f:
-            f.write(header.encode("ascii"))
+            f.write(nrrd_header(mask.shape, affine))
             with gzip.GzipFile(fileobj=f, mode="wb") as stream:
                 for plane in mask:
                     stream.write(np.ascontiguousarray(plane))
@@ -222,6 +267,8 @@ def export_object(parent, source, mask, name, *, details):
             "slice_order": "00001.png = mask[0]; PNG foreground 255; NRRD retains label values",
             **details,
         }
+        if details.get("lesion_id"):
+            meta.update(object_integrity(source, mask))
         (directory / "manifest.json").write_text(
             json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf8"
         )

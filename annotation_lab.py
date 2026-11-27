@@ -1249,7 +1249,7 @@ class AnnotationMixin(ObjectToolsMixin):
             if command.series_uid != self.active_series_uid:
                 self._activate_series(command.series_uid)
             record = self.study_document.series[command.series_uid]
-            if command.layer_id is not None:
+            if command.layer_id in record.layers:
                 record.active_layer_id = command.layer_id
             self.current_3d_pos = list(command.cursor)
             self.slider_slice.blockSignals(True)

@@ -6,7 +6,7 @@ import json
 import uuid
 import zlib
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 
 import numpy as np
@@ -107,22 +107,27 @@ class EditCommand:
         created = None
         if self.created_layer is not None:
             meta = self.created_layer
+            if self.layer_id is not None and self.layer_id != meta['layer_id']:
+                raise ValueError('Creation and voxel changes must refer to the same object')
             present = record.layers.get(meta['layer_id'])
             if undo:
-                if (present is None or present.readonly or present.mask.any()
+                if (present is None or present.readonly or (self.layer_id is None and present.mask.any())
                         or present.confidence is not None or present.lesion_id != meta['lesion_id']):
-                    raise ValueError('Created layer no longer matches its empty history boundary')
+                    raise ValueError('Created layer no longer matches its history boundary')
             else:
                 if present is not None:
                     raise ValueError('Layer identity already exists')
                 created = AnnotationLayer(meta['layer_id'], np.zeros(record.working_mask.shape, np.uint8),
-                    kind='lesion', lesion_id=meta['lesion_id'], provenance=deepcopy(meta['provenance']))
+                    kind='lesion', lesion_id=meta['lesion_id'], provenance=deepcopy(meta['provenance']),
+                    display_name=meta.get('display_name', ''), color_hex=meta.get('color_hex', ''))
         old, new = ('after', 'before') if undo else ('before', 'after')
         expected = self.annotations_after if undo else self.annotations_before
         replacement = self.annotations_before if undo else self.annotations_after
         if expected is not None and record.annotations != expected:
             raise ValueError('Annotations no longer match the history boundary')
         layer = record.layers.get(self.layer_id) if self.layer_id is not None else None
+        if created is not None and self.layer_id == created.layer_id:
+            layer = created
         if self.layer_id is not None and (layer is None or layer.readonly):
             raise ValueError('History target must be an editable layer')
         expected_provenance = self.provenance_after if undo else self.provenance_before
@@ -151,6 +156,12 @@ class EditCommand:
                 raise ValueError('Mask no longer matches the history boundary')
             decoded.append((indices, delta))
             previous_end = indices[-1]
+        if undo and self.created_layer is not None and layer is not None:
+            # An imported new object must still contain exactly its committed voxels
+            # before deletion, including any voxels outside the recorded changes.
+            if (any(np.any(delta['before']) for _, delta in decoded)
+                    or np.count_nonzero(mask) != sum(np.count_nonzero(d['after']) for _, d in decoded)):
+                raise ValueError('Imported object no longer matches its voxel boundary')
         annotations = deepcopy(replacement) if replacement is not None else None
         provenance = deepcopy(target_provenance)
         if layer is not None and cf_new and confidence is None:
@@ -185,6 +196,32 @@ class EditCommand:
             else:
                 document.registration_links[self.registration_pair] = next_link
         document.revision += 1
+
+
+def restore_object_command(document, series_uid, metadata, mask, cursor):
+    """Restore the matching object, including first creation, as one undoable action."""
+    record = _bound_record(document, series_uid)
+    identity = metadata['lesion_id']
+    matches = [layer for layer in record.layers.values()
+               if not layer.readonly and layer.kind == 'lesion' and layer.lesion_id == identity]
+    if len(matches) > 1:
+        raise ValueError('对象身份不唯一 / Ambiguous object identity')
+    provenance = {'origin': 'imported-object-folder', 'modified': True,
+                  'exported_layer_id': metadata['layer_id']}
+    if matches:
+        return replace_mask_command(document, series_uid, mask, None, layer_id=matches[0].layer_id,
+                                    description='Restore object folder', cursor=cursor, provenance=provenance)
+    lid = f'lesion-{identity}'
+    if lid in record.layers:
+        raise ValueError('对象图层身份冲突 / Layer identity conflict')
+    empty = AnnotationLayer(lid, np.zeros(record.working_mask.shape, np.uint8),
+                            kind='lesion', lesion_id=identity)
+    change = _mask_change(record, series_uid, empty, None, mask, 0, False, provenance, cursor,
+                          'Restore new object folder')
+    creation = {'layer_id': lid, 'lesion_id': identity, 'previous_active': record.active_layer_id,
+                'provenance': empty.provenance, 'display_name': metadata['name'],
+                'color_hex': metadata['color']}
+    return replace(change, created_layer=creation)
 
 
 @dataclass
@@ -343,8 +380,6 @@ def adopt_ai_command(document, series_uid, version, *, layer_id=None, cursor=Non
 def replace_mask_command(document, series_uid, mask, confidence, *, annotations=None,
                          cursor=None, description='Replace working result', layer_id=None,
                          provenance=None):
-    from dataclasses import replace
-
     record = _bound_record(document, series_uid)
     layer = record.layers[layer_id or record.active_layer_id]
     target_provenance = (deepcopy(provenance) if provenance is not None
