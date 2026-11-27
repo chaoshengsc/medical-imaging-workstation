@@ -18,6 +18,99 @@ from study_data import read_series_directory
 
 
 class MeshBoundaryTests(unittest.TestCase):
+    def test_gui_includes_an_isolated_one_slice_component(self):
+        from unittest.mock import Mock
+
+        from PySide6.QtWidgets import QApplication
+
+        from annotation_lab import AnnotationMixin
+
+        app = QApplication.instance() or QApplication([])
+        mask = np.zeros((48, 48, 48), np.uint8)
+        mask[8:16, 8:16, 8:16] = 1
+        viewer = SimpleNamespace(is_english=True, dicom_datasets=[object()], _mesh3d_ready=lambda: True,
+                                 _selected_mesh_mask=lambda: (1, mask), _dcm_float=lambda *a, **kw: 1.0,
+                                 _slice_spacing=lambda: 1.0, _show_mesh_dialog=Mock())
+
+        def measure():
+            AnnotationMixin.show_mesh3d(viewer)
+            return viewer._show_mesh_dialog.call_args.args[-1]
+
+        cube = measure()['volume_mm3']
+        mask[33, 4:44, 4:44] = 1
+        self.assertGreater(measure()['volume_mm3'] - cube, 1400)
+        mask[33] = 0
+        mask[0, 4:44, 4:44] = 1
+        self.assertIsNone(measure()['volume_mm3'])
+        app.processEvents()
+
+    def test_settled_preview_and_export_use_separate_meshes(self):
+        from unittest.mock import Mock
+
+        from PySide6.QtWidgets import QApplication
+
+        from workstation_ui.mesh_preview import MeshPreviewDialog
+
+        app = QApplication.instance() or QApplication([])
+        z, y, x = np.ogrid[-48:96, -48:96, -48:96]
+        mask = (x*x + y*y + z*z < 39**2).astype(np.uint8)
+        mask[117:120, 117:120, 117:120] = 1
+        vertices, faces = mesh3d.extract_surface(mask, 1, (1, 1, 1), step=1, decimate_grid=0)
+        export = Mock()
+        with patch.object(mesh3d, 'render_mesh', wraps=mesh3d.render_mesh) as render:
+            dialog = MeshPreviewDialog(vertices, faces, mesh3d.mesh_shape_stats(vertices, faces),
+                                       name='target', rgb=(255, 0, 0), english=True, export_callback=export, style='')
+            try:
+                self.assertLess(len(render.call_args.args[1]), len(faces))
+                self.assertGreater(len(render.call_args.args[1]), len(dialog.drag_faces))
+                complete_small = np.all(vertices[faces] > 110, axis=(1, 2)).sum()
+                self.assertGreater(complete_small, 0)
+                for points, triangles in ((dialog.drag_vertices, dialog.drag_faces),
+                                          (dialog.preview_vertices, dialog.preview_faces)):
+                    self.assertEqual(np.all(points[triangles] > 110, axis=(1, 2)).sum(), complete_small)
+                dialog._export()
+                self.assertIs(export.call_args.args[1], vertices)
+                self.assertIs(export.call_args.args[2], faces)
+            finally:
+                dialog.close()
+                app.processEvents()
+
+    def test_preview_preserves_the_rendered_outline_of_a_thin_oblique_component(self):
+        z, y, x = np.ogrid[:128, :128, :128]
+        axis = (x + y + z) / 3
+        rod = ((axis >= 12) & (axis <= 110) & ((x-axis)**2 + (y-axis)**2 + (z-axis)**2 < 1.8**2))
+        sphere = (x-28)**2 + (y-91)**2 + (z-28)**2 < 18**2
+        verts, faces = mesh3d.extract_surface((rod | sphere).astype(np.uint8), 1, (1, 1, 1),
+                                              step=1, decimate_grid=0)
+        components = mesh3d.surface_components(len(verts), faces)
+
+        def rod_outline(vertices, triangles):
+            centre = vertices[triangles].mean(axis=1)
+            on_rod = np.ptp(centre, axis=1) < 6
+            return mesh3d.render_mesh(vertices, triangles[on_rod], size=180, azimuth=90, elevation=0)[..., 3] > 0
+
+        full = rod_outline(verts, faces)
+        self.assertGreater(full.sum(), 1000)
+        for grid in (16, 32):
+            preview, reduced = mesh3d.decimate_vertex_clustering(verts, faces, grid, components=components)
+            self.assertLess(len(reduced), len(faces))
+            drawn = rod_outline(preview, reduced)
+            self.assertGreaterEqual((drawn & full).sum() / (drawn | full).sum(), 0.90)
+
+    def test_spacing_experiment_produces_two_finite_rows(self):
+        import csv
+
+        from experiments import mesh_spacing_effect
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(mesh_spacing_effect, 'RESULTS', directory):
+            self.assertEqual(mesh_spacing_effect.main(), 0)
+            with (Path(directory) / 'mesh_spacing_effect_full_grid.csv').open(encoding='utf-8-sig') as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([r['path'] for r in rows], ['native', 'via_1.5mm_roundtrip'])
+            for row in rows:
+                self.assertGreater(float(row['volume_mm3']), 0)
+                self.assertTrue(all(np.isfinite(float(v)) for k, v in row.items() if k != 'path'))
+
     def test_cropped_mask_never_has_enclosed_volume(self):
         mask = np.zeros((12, 14, 16), np.uint8)
         mask[:7, 3:11, 4:12] = 1
@@ -231,6 +324,62 @@ class LesionTypeBindingTests(unittest.TestCase):
         for card in (admission.VS_SEG_CARD, admission.BIOMEDPARSE_CARD):
             self.assertFalse(admission.qualify_lesion_type_prediction(
                 card, self.record, series=self.series, layer=self.layer).admitted)
+
+    def test_project_summary_binds_the_result_and_rechecks_offline_rows(self):
+        from test_gui import _rewrite_project
+
+        import project_store as store
+        from study_data import StudyDocument
+
+        doc = StudyDocument(self.series.study_uid)
+        doc.attach_sources([self.series])
+        sid = self.series.series_uid
+        layers = doc.series[sid].layers
+        self.layer.provenance.update(self.record, model_id=self.card.model_id, model_version=self.card.version)
+        layers[self.layer.layer_id] = self.layer
+        working = replace(self.layer, layer_id='working-manual', readonly=False,
+                          provenance={'ai_version': self.layer.layer_id}, mask=self.layer.mask.copy())
+        layers[working.layer_id] = working
+        path = Path(self.temp.name) / 'result.miwproj'
+
+        def statuses():
+            store.save_project_snapshot(store.capture_project_snapshot(doc), path)
+            loaded = store.load_project_snapshot(path)
+            return {r['layer_id']: r['type_status'] for r in loaded.series[sid].statistics}
+
+        self.assertEqual(statuses()[self.layer.layer_id], 'unknown')
+        with patch.object(admission, 'PRODUCT_LESION_TYPE_CARDS', (self.card,)):
+            self.assertEqual(statuses()[working.layer_id], 'predicted')
+            for changes in ({'lesion_id': 'other'}, {'mask': np.roll(working.mask, 1, axis=2)},
+                            {'provenance': {**working.provenance, 'modified': True}}):
+                layers[working.layer_id] = replace(working, **changes)
+                result = statuses()
+                self.assertEqual(result[working.layer_id], 'unknown')
+                self.assertEqual(result[self.layer.layer_id], 'predicted')
+            layers[working.layer_id] = working
+            self.assertEqual(statuses()[working.layer_id], 'predicted')
+            for key, value in (('mask_sha256', '0' * 64),
+                               ('source_binding', {**self.record['source_binding'], 'source_digest': 'f' * 64})):
+                def corrupt(manifest, members, key=key, value=value):
+                    meta = manifest['series'][0]
+                    original = next(item for item in meta['layers'] if item['layer_id'] == self.layer.layer_id)
+                    original['provenance'][key] = value
+                    for row in meta['statistics']:
+                        if row['layer_id'] == self.layer.layer_id:
+                            row['provenance'] = original['provenance']
+                    csv_bytes = store._summary_csv(manifest)
+                    members['summary.csv'] = csv_bytes
+                    manifest['summary']['sha256'] = hashlib.sha256(csv_bytes).hexdigest()
+
+                statuses()
+                _rewrite_project(path, corrupt)
+                archived = path.read_bytes()
+                offline = store.load_project_snapshot(path)
+                self.assertEqual(path.read_bytes(), archived)
+                self.assertTrue(all(r['type_status'] == 'unknown' for r in offline.series[sid].statistics))
+                store.save_project_snapshot(store.capture_project_snapshot(offline), path)
+                self.assertTrue(all(r['type_status'] == 'unknown'
+                                    for r in store.load_project_snapshot(path).series[sid].statistics))
 
     def test_wrong_or_unknown_lesion_id_rejected_even_with_same_mask_and_version(self):
         for lesion_id in ('lesion-b', '', 'unknown', None):

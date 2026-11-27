@@ -232,7 +232,7 @@ class UiBuilderMixin:
         self.tab_clinical = QWidget()
         self.tab_recon = QWidget()
         self.tabs.addTab(self.tab_clinical, "临床阅片")
-        self.tabs.addTab(self.tab_recon, "重建实验室")
+        self.tabs.addTab(self.tab_recon, "重建")
         self._build_clinical_tab()
         self._build_recon_tab()
         # 信号连接必须在两个 tab 构建完成后：否则 addTab 触发的 currentChanged 会
@@ -541,6 +541,7 @@ class UiBuilderMixin:
         self.btn_new_lesion = QPushButton('新建病灶图层')
         self.btn_new_lesion.clicked.connect(self._new_lesion_layer)
         edit_controls.addWidget(self.btn_new_lesion)
+        self._build_object_controls(edit_controls, ai_lay)
         self.btn_link_lesion = QPushButton('关联参考病灶')
         self.btn_link_lesion.clicked.connect(self._link_reference_lesion)
         self.btn_link_lesion.setEnabled(False)
@@ -650,7 +651,10 @@ class UiBuilderMixin:
         h_dens.addWidget(self.lbl_oversample); h_dens.addWidget(self.combo_oversample)
         play.addLayout(h_dens)
         # 内置模体：让重建实验室不依赖任何导入数据即可完整演示，且真值已知，误差图才有意义
-        self.btn_phantom = QPushButton("载入 Shepp-Logan 模体")
+        self.cb_phantom_kind = QComboBox()
+        self.cb_phantom_kind.addItems(['Shepp–Logan', '低对比度圆盘', '线对模体'])
+        play.addWidget(self.cb_phantom_kind)
+        self.btn_phantom = QPushButton("载入所选模体")
         self.btn_phantom.setProperty("class", "ActionBtn")
         self.btn_phantom.clicked.connect(self.toggle_phantom)
         play.addWidget(self.btn_phantom)
@@ -679,6 +683,16 @@ class UiBuilderMixin:
         h_fbp.addWidget(self.cb_filter)
         h_fbp.setStretch(0, 1); h_fbp.setStretch(1, 2)
         alay.addLayout(h_fbp)
+        interp = QHBoxLayout()
+        self.lbl_fbp_interp = QLabel('FBP 插值')
+        self.cb_fbp_interp = QComboBox()
+        self.cb_fbp_interp.addItems(['线性', '最近邻', '三次'])
+        interp.addWidget(self.lbl_fbp_interp)
+        interp.addWidget(self.cb_fbp_interp)
+        alay.addLayout(interp)
+        for radio in (self.rad_60, self.rad_120, self.rad_180, self.rad_360):
+            radio.toggled.connect(lambda checked: checked and self._projection_parameters_changed())
+        self.combo_oversample.currentIndexChanged.connect(self._projection_parameters_changed)
 
         self.btn_fbp = QPushButton("滤波反投影 (FBP) 对比"); self.btn_fbp.setProperty("class", "ActionBtn")
         self.btn_fbp.setStyleSheet("background-color: #27AE60; color: white;")
@@ -727,7 +741,7 @@ class UiBuilderMixin:
         h_ms.setStretch(0, 1); h_ms.setStretch(1, 2); mxlay.addLayout(h_ms)
         h_mm = QHBoxLayout()
         self.lbl_art_method = QLabel("迭代方法:"); self.lbl_art_method.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.cb_art_method = QComboBox(); self.cb_art_method.addItems(["ART", "SIRT", "ASD-POCS"])
+        self.cb_art_method = QComboBox(); self.cb_art_method.addItems(["ART", "SIRT", "ASD-POCS", "SART"])
         self.cb_art_method.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         h_mm.addWidget(self.lbl_art_method); h_mm.addWidget(self.cb_art_method)
         h_mm.setStretch(0, 1); h_mm.setStretch(1, 2); mxlay.addLayout(h_mm)
@@ -748,7 +762,7 @@ class UiBuilderMixin:
         h_mi.setStretch(0, 1); h_mi.setStretch(1, 2); mxlay.addLayout(h_mi)
         self.btn_dmr = QPushButton("直接矩阵重建 (DMR)"); self.btn_dmr.setProperty("class", "ActionBtn")
         self.btn_dmr.setStyleSheet("background-color: #1A5276; color: white;"); self.btn_dmr.clicked.connect(self.run_dmr)
-        self.btn_art = QPushButton("迭代重建 (ART / SIRT / ASD-POCS)"); self.btn_art.setProperty("class", "ActionBtn")
+        self.btn_art = QPushButton("运行所选迭代重建"); self.btn_art.setProperty("class", "ActionBtn")
         self.btn_art.setStyleSheet("background-color: #145A32; color: white;"); self.btn_art.clicked.connect(self.run_art_sirt)
         mxlay.addWidget(self.btn_dmr); mxlay.addWidget(self.btn_art)
         self.grp_matrix.setLayout(mxlay)
@@ -783,7 +797,7 @@ class UiBuilderMixin:
         sp_thick.setEnabled(False)          # 单层模式下厚度无意义，选到投影模式才启用
         cb_proj.currentIndexChanged.connect(lambda i, s=sp_thick: (s.setEnabled(i > 0), self.update_display()))
         sp_thick.valueChanged.connect(self.update_display)
-        an = QCheckBox(); an.setObjectName("ViewOption"); an.setChecked(True); an.stateChanged.connect(self.update_display)
+        an = QCheckBox(); an.setObjectName("ViewOption"); an.setChecked(True); an.toggled.connect(lambda _, id=vid: self._view_annotation_visibility_changed(id))
         # 曾经这里还有一个「锁定 / Lock」复选框：只被创建、改文案、复位与显隐，
         # 全仓库【没有一处读它的 isChecked()】——它连着 update_display，点一下会重绘
         # 一帧，看着像有反应，实际什么也没锁。阅片软件里「锁定」有明确的语义预期，
@@ -792,6 +806,7 @@ class UiBuilderMixin:
         t.set_controls(lt, cb_plane, ps, cb_proj, sp_thick, an)
         v = MedicalGraphicsView(vid)
         v.clicked_pos.connect(lambda p, id=vid: self.measure_hu(p, id))
+        v.object_pick_requested.connect(lambda p, id=vid: self._pick_object_at(id, p))
         v.wheel_scrolled.connect(lambda d, id=vid: self.on_wheel_mpr(d, id))
         v.annotation_added.connect(self.handle_annotation_added)
         v.annotation_blocked.connect(self.explain_annotation_unavailable)

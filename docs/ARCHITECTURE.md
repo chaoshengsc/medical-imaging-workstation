@@ -4,7 +4,7 @@ Technical reference for the module layout, the segmentation-model reverse-engine
 
 ## Module layout
 
-The main window is a `MedicalViewer` with five UI mixins and composed services in `workstation_ui`. The 43 top-level modules declared by `pyproject.toml` remain in the packaging inventory, alongside four modules in the new package. There are 33 Qt-free compute modules among the top-level inventory; `constants.py` is a Qt-free data table. `help_center.py` provides a non-modal Qt help reader with nine bilingual topics, section search, reading history and isolated teaching diagrams; it does not modify image or project state. `help_topics.py` holds shared content and the pure section-search function.
+The main window is a `MedicalViewer` with five UI mixins and composed services in `workstation_ui`. The 43 top-level modules declared by `pyproject.toml` remain in the packaging inventory, alongside six modules in the UI package. There are 33 Qt-free compute modules among the top-level inventory; `constants.py` is a Qt-free data table. `help_center.py` provides a non-modal Qt help reader with nine bilingual topics, section search, reading history and isolated teaching diagrams; it does not modify image or project state. `help_topics.py` holds shared content and the pure section-search function.
 
 ```
 main.py            MedicalViewer + entry point (--data load, clinical render, W/L, tools, layout, AI scheduling, i18n, keyboard nav)
@@ -17,6 +17,8 @@ annotation_lab.py  AnnotationMixin   annotation, mask editing, organ quantificat
 workstation_ui/session_state.py   Qt-free schema-1 recent-session hint validation
 workstation_ui/project_save.py    composed save coordinator: worker, generation, timers, coalescing and receipt guard
 workstation_ui/candidate_task.py  source-bound candidate background worker
+workstation_ui/object_masks.py    source-grid fat candidates, bidirectional propagation and per-slice export
+workstation_ui/object_tools.py    object selection, contour editing and slice review dialogs
 workstation_ui/mesh_preview.py    mesh preview dialog, drag rendering and original-mesh export callback
 ai_engine.py       AutoAIEngineThread  background AI inference (sliding window + signal callbacks)
 graphics_view.py   MedicalGraphicsView  interactive image view + ROIGraphicsItem

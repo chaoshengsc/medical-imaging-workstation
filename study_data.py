@@ -329,7 +329,7 @@ class SeriesRecord:
                    np.zeros(source.volume.shape, dtype=np.uint8),
                    cursor=[int(s // 2) for s in source.volume.shape],
                    patient_id=ident[0] if ident is not None else '',
-                   patient_issuer=ident[1] if ident is not None else '')
+                   patient_issuer=ident[1] if ident is not None else getattr(source, 'patient_issuer', ''))
 
 
 @dataclass
@@ -426,6 +426,9 @@ class StudyDocument:
         proposed = []
         seen = set()
         raw_pairs = set()
+        issuers = {record.patient_issuer for record in self.series.values()
+                   if record.patient_issuer is not None and (record.patient_id or record.patient_issuer)}
+        anonymous_issuers = {}
         for source in sources:
             if source.study_uid != self.study_uid:
                 raise ValueError('Cannot attach another Study to this document')
@@ -440,7 +443,6 @@ class StudyDocument:
                     str(getattr(source, 'patient_id', '') or '').strip(),
                     str(getattr(source, 'patient_issuer', '') or '').strip(),
                 )
-            raw_pairs.add(raw_pair)
             identity = raw_pair if raw_pair[0] else None
             uid = source.series_uid or f'unbound-{uuid.uuid4().hex}'
             if uid in seen:
@@ -451,21 +453,37 @@ class StudyDocument:
                     or existing.source_binding != source.source_binding
                     or existing.geometry_binding != source.geometry_binding):
                 raise ValueError('Source identity or geometry changed; existing annotations retained')
+            if raw_pair[0] or raw_pair[1]:
+                issuers.add(raw_pair[1])
+            if existing is not None and existing.patient_issuer and existing.patient_issuer != raw_pair[1]:
+                raise ValueError('Series issuer does not match the saved issuer')
+            if not raw_pair[0] and raw_pair[1]:
+                anonymous_issuers[uid] = raw_pair[1]
             if existing is not None and existing.patient_identity is not None:
                 if identity is None:
                     raise ValueError('Series PatientID does not match the study document patient')
                 merge_patient_identities((existing.patient_identity, identity))
                 if existing.patient_issuer is None and not existing.geometry_binding:
                     raise ValueError('Completing a legacy issuer requires full source geometry')
+            # Only legacy records on their exact original grid may join identified series without an ID.
+            legacy_unknown = (existing is not None and existing.patient_id is None
+                              and identity is None and existing.geometry_binding is not None)
+            if not legacy_unknown:
+                raw_pairs.add(raw_pair)
             proposed.append((uid, source, existing, identity))
-        if len(raw_pairs) != 1:
+        # A partially proven anonymous series keeps the same constraints across separate calls.
+        for uid, record in self.series.items():
+            if (uid not in seen and record.source is not None and record.patient_identity is None
+                    and (record.patient_id is not None or record.geometry_binding is None)):
+                raw_pairs.add(('', record.patient_issuer or ''))
+        if len(raw_pairs) > 1 or len(issuers) > 1:
             raise ValueError('A study document cannot mix series from multiple patients')
         if (self.series and not any(record.source is not None for record in self.series.values())
                 and not any(existing is not None for _, _, existing, _ in proposed)):
             raise ValueError('Reconnect an existing project series before attaching new series')
         established = [self.patient_identity] + [record.patient_identity for record in self.series.values()]
         incoming = [identity for _, _, _, identity in proposed]
-        if any(identity is not None for identity in established) and any(identity is None for identity in incoming):
+        if any(identity is not None for identity in established) and any(not pid for pid, _ in raw_pairs):
             raise ValueError('Series PatientID does not match the study document patient')
         resolved_identity = merge_patient_identities(established + incoming)
         has_new_series = any(existing is None for _, _, existing, _ in proposed)
@@ -476,7 +494,9 @@ class StudyDocument:
             effective.extend(identity for _, _, existing, identity in proposed if existing is None)
             if any(identity is None or identity[1] is None for identity in effective):
                 raise ValueError('Reconnect existing project series with proven patient identity before adding series')
+        identity_changed = False
         if resolved_identity is not None:
+            identity_changed = (self.patient_id, self.patient_issuer) != resolved_identity
             self.patient_id, self.patient_issuer = resolved_identity
         elif not self.series:
             self.patient_id, self.patient_issuer = '', ''
@@ -486,11 +506,17 @@ class StudyDocument:
                 self.revision += 1
             else:
                 existing.source = source
-                if identity is not None:
+                if identity is not None and (existing.patient_id, existing.patient_issuer) != identity:
                     existing.patient_id, existing.patient_issuer = identity
+                    identity_changed = True
+                elif uid in anonymous_issuers and existing.patient_issuer != anonymous_issuers[uid]:
+                    existing.patient_issuer = anonymous_issuers[uid]
+                    identity_changed = True
                 # 原 DICOM 也缺 PatientID 时，保留旧记录未知字段；
                 # 精确来源重连不能把它转换成新格式的显式空编号。
-        if has_new_series:
+        if identity_changed and not has_new_series:
+            self.revision += 1
+        if has_new_series or identity_changed:
             self.notify_changed()
 
 

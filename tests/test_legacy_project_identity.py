@@ -73,6 +73,76 @@ class LegacyProjectIdentityTests(unittest.TestCase):
         final.undo()
         self.assertEqual(final.series[self.a.series_uid].layers['working-manual'].mask.flat[5], 0)
 
+    def test_mixed_legacy_reconnect_order_and_dirty_notification(self):
+        a = self.source('anonymous', patient='', issuer='')
+        fresh = StudyDocument(self.study)
+        for src in (a, self.b):
+            record = SeriesRecord.from_source(src)
+            record.patient_id = record.patient_issuer = None
+            fresh.series[src.series_uid] = record
+        save_project_snapshot(capture_project_snapshot(fresh), self.path)
+        self.legacy('patient_id', 'patient_issuer')
+        for groups in (([a], [self.b]), ([self.b], [a]), ([a, self.b],)):
+            doc = load_project_snapshot(self.path)
+            previous = doc.revision
+            changes = []
+            doc.on_change = lambda changed, calls=changes: calls.append(changed.revision)
+            for group in groups:
+                doc.attach_sources(group)
+            doc.attach_sources([self.b, a])
+            self.assertEqual(changes, [previous + 1])
+            self.assertIsNone(doc.series[a.series_uid].patient_id)
+            saved = self.root / 'reconnected.miwproj'
+            save_project_snapshot(capture_project_snapshot(doc), saved)
+            self.assertEqual(load_project_snapshot(saved).patient_identity, self.b.patient_identity)
+            self.assert_atomic_rejection(doc, [self.a])
+
+        a = replace(a, affine=None)
+        for first, second in (([a], [self.b]), ([self.b], [a]), ([], [a, self.b])):
+            doc = load_project_snapshot(self.path)
+            doc.series[a.series_uid].geometry_binding = None
+            doc.attach_sources(first)
+            self.assert_atomic_rejection(doc, second)
+
+    def test_anonymous_issuer_survives_reopen_and_blocks_conflicts_in_any_order(self):
+        a = self.source('no_number', patient='', issuer='HOSP_B')
+        for b in (self.b, self.source('other_issuer', patient='', issuer='HOSP_C')):
+            legacy = StudyDocument(self.study)
+            for src in (a, b):
+                rec = SeriesRecord.from_source(src)
+                rec.patient_id = rec.patient_issuer = rec.source = None
+                legacy.series[src.series_uid] = rec
+            save_project_snapshot(capture_project_snapshot(legacy), self.path)
+            for first, second in (([], [a, b]), ([a], [b]), ([b], [a])):
+                doc = load_project_snapshot(self.path)
+                doc.attach_sources(first)
+                self.assert_atomic_rejection(doc, second)
+                if first:
+                    saved = self.root / 'issuer.miwproj'
+                    save_project_snapshot(capture_project_snapshot(doc), saved)
+                    restored = load_project_snapshot(saved)
+                    self.assertEqual(restored.series[first[0].series_uid].patient_issuer, first[0].patient_issuer)
+                    self.assert_atomic_rejection(restored, second)
+                    restored.attach_sources(first)
+            same = copy.deepcopy(b.datasets)
+            for ds in same:
+                ds.IssuerOfPatientID = 'HOSP_B'
+            doc = load_project_snapshot(self.path)
+            doc.attach_sources([a, replace(b, datasets=same)])
+            self.assertIsNone(doc.series[a.series_uid].patient_id)
+
+    def test_incomplete_anonymous_grids_use_same_issuer_rule_for_every_order(self):
+        a = replace(self.source('anonymous_without_issuer', patient='', issuer=''), affine=None)
+        b = replace(self.source('anonymous_with_issuer', patient='', issuer='HOSP_A'), affine=None)
+        for first, second in (([], [a, b]), ([a], [b]), ([b], [a])):
+            doc = StudyDocument(self.study)
+            for source in (a, b):
+                record = SeriesRecord.from_source(source)
+                record.source = record.patient_id = record.patient_issuer = None
+                doc.series[source.series_uid] = record
+            doc.attach_sources(first)
+            self.assert_atomic_rejection(doc, second)
+
     def test_legacy_offline_roundtrip(self):
         doc = self.legacy('patient_id', 'patient_issuer')
         save_project_snapshot(capture_project_snapshot(doc), self.path)
@@ -163,6 +233,35 @@ class LegacyProjectIdentityTests(unittest.TestCase):
             self.assertTrue(viewer.save_project(), viewer._last_save_error)
             restored = load_project_snapshot(self.path)
             np.testing.assert_array_equal(restored.series[b.series_uid].layers['working-manual'].mask, expected)
+        finally:
+            viewer.close()
+            app.processEvents()
+
+    def test_identity_backfill_triggers_gui_autosave_without_an_edit(self):
+        import time
+
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        import main
+
+        self.legacy('patient_id', 'patient_issuer')
+        app = QApplication.instance() or QApplication([])
+        viewer = main.MedicalViewer(project_dir=str(self.root / 'autosave'), autosave=True)
+        viewer._kickoff_ai = lambda: None
+        try:
+            self.assertTrue(viewer.open_project(str(self.path)))
+            doc = viewer.study_document
+            previous = doc.saved_revision
+            viewer.load_data(str(self.root / 'a'))
+            self.assertEqual(doc.revision, previous + 1)
+            deadline = time.monotonic() + 8
+            while doc.saved_revision != doc.revision and time.monotonic() < deadline:
+                QTest.qWait(20)
+            self.assertEqual(doc.saved_revision, doc.revision)
+            restored = load_project_snapshot(self.path)
+            self.assertEqual(restored.series[self.a.series_uid].patient_identity, self.a.patient_identity)
+            self.assertIsNone(restored.series[self.b.series_uid].patient_identity)
         finally:
             viewer.close()
             app.processEvents()

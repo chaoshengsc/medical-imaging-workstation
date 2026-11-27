@@ -169,13 +169,13 @@ Click **"3D Surface Preview"** and the software reconstructs a 3-D surface for *
 
 **Interaction**: press and drag on the image to rotate — horizontal motion changes azimuth, vertical motion changes elevation (0.5°/px); the six buttons on the right (Ant / Post / Left / Right / Sup / Oblique) jump to standard views; the current angles are shown live below the image. Elevation is clamped to ±89° to avoid gimbal lock, where the view direction aligns with the rotation axis, azimuth loses meaning and the image flips abruptly.
 
-The pipeline is **isosurface extraction (marching cubes) → Taubin smoothing → vertex-clustering decimation**, matching the surface-model workflow used by 3D Slicer. Rendering is implemented in pure numpy (orthographic projection + Lambert shading + painter's-algorithm depth sorting), with no dependency on OpenGL or VTK, so no GPU is required. The trade-off is no perspective and no shadows.
+The workstation runs marching cubes on every slice and applies Taubin smoothing. Measurements and STL export use this full surface. The preview uses orthographic projection, Lambert shading and depth sorting on the CPU.
 
-> **How the rotation stays responsive**: a full-mesh frame takes ≈ 114 ms (measured, 360 px view, 4,615 faces) — driving the mouse with that is visibly choppy. The dialog therefore **drops quality while dragging and restores it on release**: during a drag it renders a further-decimated mesh (measured on a real organ: 6,798 → 1,984 faces, ≈ 48 ms/frame), and the instant the button is released it repaints one frame from the full mesh — so **what you see at rest is always full precision**. The coarse mesh affects the drag preview only; **shape features and STL export always use the full mesh** (the coarse mesh is 1.6% off in volume, which would corrupt quantification).
+> Dragging uses a coarser surface. On release the viewer shows the full surface for meshes with up to 10,000 faces. Larger meshes use a higher-detail preview.
 
-> **How spacing resampling propagates into shape features (measured)**: inference now resamples the volume to the model's training spacing (1.5 mm), so mask boundaries are quantised to that grid. On an analytic sphere (R = 20 mm, native 0.713 mm grid, 10 smoothing iterations) this moves the surface-area error from +0.26% to **+1.95%**, the volume error from −0.18% to **−0.97%**, and sphericity from 0.9962 to 0.9745. Taubin smoothing absorbs most of the staircase so the magnitude stays small, but anyone using shape features for quantitative comparison should know the figure includes this term.
+> On a sphere of radius 20 mm sampled at 0.713 mm, a round trip through a 1.5 mm grid raised the full-surface area error from +1.00% to +15.36%. Volume error changed from −0.05% to −0.57% and sphericity from 0.9898 to 0.8636. Both masks used 10 smoothing iterations. [Measured values](../experiments/results/mesh_spacing_effect_full_grid.csv)
 
-> **Why smoothing matters**: marching cubes alone leaves a voxel staircase, which inflates surface area. Measured on an analytic sphere (R = 20, spacing 1 mm): without smoothing the surface area is **+9.3%** high and sphericity is 0.915; after 10 Taubin iterations these become **+1.2%** and 0.988, while **volume shifts by only +0.08%**. Taubin alternates a positive and a negative pass so the shrinkage cancels — plain Laplacian smoothing would steadily shrink the mesh and corrupt the volume measurement. Decimation (roughly halving the face count by default) halves render time at a volume error on the order of 0.1%.
+> **Why smoothing matters**: marching cubes alone leaves a voxel staircase, which inflates surface area. Measured on an analytic sphere (R = 20, spacing 1 mm): without smoothing the surface area is **+9.3%** high and sphericity is 0.915; after 10 Taubin iterations these become **+1.2%** and 0.988, while **volume shifts by only +0.08%**. Taubin alternates a positive and a negative pass so the shrinkage cancels — plain Laplacian smoothing would steadily shrink the mesh and corrupt the volume measurement.
 
 ### 7.6 Segmentation Editing
 
@@ -191,13 +191,13 @@ Select an original AI version for read-only comparison. "Use this AI version as 
 
 ## 8. Dual-series Follow-up Comparison
 
-Click **"Load comparison series"** and select the prior DICOM directory. Dual-view comparison is entered only when both series satisfy HU calibration, canonical orientation, valid in-plane spacing, and uniform projected-z geometry. Slice correspondence uses each series' `dot(IPP, normal)` patient-space positions; missing or irregular geometry is rejected explicitly rather than presented as anatomical correspondence through index-ratio fallback. When de-identification is enabled, the prior examination date in the comparison title is hidden.
+Click **"Load comparison series"** and select the prior DICOM directory. Dual-view comparison is entered only when both series satisfy HU calibration, canonical orientation, valid in-plane spacing, and uniform projected-z geometry. The viewer projects both stacks onto the current series’ unit normal to find the nearest slice. When a verified rigid transform links different frames of reference, it first maps the prior positions into the current patient coordinate system. When de-identification is enabled, the prior examination date in the comparison title is hidden.
 
 ### 8.1 Difference quantification
 
 After registration, the V2 title bar reports the HU difference for the current slice in real time: **Δ mean** (current − prior; positive means denser now), **mean absolute difference**, and **RMSE**. Switching to the quad-view layout shows a **difference map** in V3: warm colours where density has increased, cool where it has decreased, transparent where there is no change.
 
-If matrix sizes or row/column pixel spacing differ, or the current slice is outside the prior series' z coverage, the software marks the pair as incomparable, skips registration and difference quantification, and clears any previous difference map. Both images remain available side by side; an out-of-coverage prior image is explicitly labelled as the nearest endpoint, not a corresponding slice.
+The viewer checks the selected slices’ dimensions, orientation, spacing and four corresponding corner pixel centres. The maximum allowed corner displacement is 0.001 mm. A grid mismatch clears the previous difference map and disables in-plane registration and difference statistics. When the current slice falls between prior slices or beyond their coverage, both images remain visible and the prior image is labelled “nearest slice”.
 
 ### 8.2 In-plane rigid registration
 
@@ -212,9 +212,19 @@ This angle search applies only to square pixels. With matching spacing but non-s
 
 ---
 
-## 9. Reconstruction Lab (CT Tomographic-reconstruction Teaching)
+### Named objects, slice export and CT fat candidates
 
-Click the top tab to switch to **"Reconstruction lab."** This module takes the current slice as its subject and fully demonstrates the process from X-ray projection to image reconstruction. Within it, the forward Radon projection and the analytic inverses (BP / FBP) are built on scikit-image's `radon` / `iradon`; the five inverse-solver algorithms DFR, DMR, ART, SIRT and ASD-POCS are implemented as self-contained numerical code in this project.
+In **Annotate**, create an annotation object and assign its name and color. Create separate objects for the left and right eye. **Outline object** closes and fills a drawn boundary; use the brush and eraser for corrections. Press **S** and click a colored region to reselect it. Overlapping regions open a choice list. Picking an object or pressing Esc restores the previous tool. Hiding annotations in a view cancels its current drawing gesture. Names and colors persist in the project.
+
+**Extend from an annotated slice** lets you choose a starting source slice when several are available. The search follows local intensity and overlap until it reaches an ambiguous boundary or an annotated slice. The preview lists new slice numbers. Orange marks proposed additions and teal marks existing annotations. Accept the changes as one undoable edit, or cancel. You can then extend from another annotated slice. Low contrast, motion and adjoining structures can require manual corrections.
+
+**Export selected object by slice** creates a new directory under the chosen parent. It contains the source-grid LPS volume `mask.nrrd`, one binary PNG per source slice (including empty slices), a CSV with per-slice measurements and totals, and a JSON manifest containing source DICOM identifiers, geometry and slice padding definitions. Mean HU uses valid samples and is blank when none are available. Importing a working-mask NPZ from another object requires confirmation naming both objects. Undo restores the previous target mask.
+
+In **Results**, **CT fat candidates and measurements** requires spatially bound, HU-calibrated CT. It estimates candidate fat in body contours using −190 to −30 HU and excludes declared DICOM padding. Inspect the overlay, slice area and imaged volume before exporting the CSV and masks. Contact with the scanner table, truncated fields of view or atypical anatomy can affect the estimate. Visceral and subcutaneous compartments are not distinguished.
+
+## 9. Reconstruction (CT Tomographic-reconstruction Teaching)
+
+Click the top tab to switch to **"Reconstruction"** This module takes the current slice as its subject and fully demonstrates the process from X-ray projection to image reconstruction. Within it, the forward Radon projection and the analytic inverses (BP / FBP) are built on scikit-image's `radon` / `iradon`; the five inverse-solver algorithms DFR, DMR, ART, SIRT and ASD-POCS are implemented as self-contained numerical code in this project.
 
 ![Reconstruction lab](img/manual_recon_lab.png)
 
@@ -222,13 +232,15 @@ Click the top tab to switch to **"Reconstruction lab."** This module takes the c
 
 ### 9.1 Built-in Phantom (No Data Required)
 
-Clicking **"Load Shepp-Logan phantom"** makes the entire reconstruction lab usable with no DICOM loaded at all. The phantom is generated analytically from ten superposed ellipses (Toft's revised parameters, the same convention as Study I), so it can be produced at any resolution without interpolation blur.
+Choose the Shepp–Logan, low-contrast disks or line-pairs phantom and click **Load selected phantom**. FBP supports linear, nearest-neighbor and cubic interpolation. SART uses scikit-image on the selected small matrix with one, two or five sweeps. Generate a new sinogram after changing angle range or density. The Shepp–Logan phantom is generated analytically from ten superposed ellipses (Toft's revised parameters, the same convention as Study I), so it can be produced at any resolution without interpolation blur.
 
 Its decisive advantage over a real slice is that **the ground truth is known**: the V3 error map then measures the distance between the reconstruction and the truth. For a real slice the "ground truth" is only the original image, which already carries noise and reconstruction artefacts of its own, so the error map measures the distance to *that* — not to the truth. Clicking again unloads the phantom and clears the sinogram and reconstructions derived from it, so a phantom sinogram is never left paired with a real-data reference image.
 
 ### 9.1.1 Projection Generation (Radon Transform)
 
-In the "X-ray projection generation" area on the right, select the **angular range (60° / 120° / 180° / 360°)** and the **sampling density (standard 1× / high 2× / ultra 4×)**, then click **"Emit rays to generate sinogram"** to perform the Radon transform on the current slice and generate the projection sinogram, shown in V2.
+In the "X-ray projection generation" area on the right, select the **angular range (60° / 120° / 180° / 360°)** and the **sampling density (standard 1× / high 2× / ultra 4×)**, then click **Generate Sinogram** to project the current slice. V2 shows the sinogram.
+
+Projection includes the entire rectangular field. With verified in-plane spacing, the slice is resampled on an isotropic grid. Otherwise the window labels the reference as a pixel grid. V1 identifies the projection reference and V2 identifies the sinogram source. After generating a V4 result, the projection button reads **Reproject V4** and names its algorithm. Clicking it uses that result as the new projection reference.
 
 ### 9.2 Analytic Reconstruction
 

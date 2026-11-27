@@ -153,6 +153,7 @@ class ROIGraphicsItem(QGraphicsEllipseItem):
 # =========================================================================
 class MedicalGraphicsView(QGraphicsView):
     # --- 自定义信号，所有业务逻辑解耦到 MedicalViewer 中处理 ---
+    object_pick_requested = Signal(QPoint)
     clicked_pos = Signal(QPoint)       # 鼠标左键点击（指针工具），用于测量 HU 值
     wheel_scrolled = Signal(int)       # 滚轮滚动量（非 Ctrl），用于切换切片
     annotation_added = Signal(dict)    # 标注完成，携带标注数据字典
@@ -472,6 +473,10 @@ class MedicalGraphicsView(QGraphicsView):
     def mousePressEvent(self, event):
         """鼠标按下：根据当前工具初始化对应的绘制状态，或开始平移/调窗操作。"""
 
+        if event.button() == Qt.LeftButton and getattr(self, 'object_pick_mode', False):
+            self.object_pick_requested.emit(event.position().toPoint())
+            event.accept()
+            return
         if event.button() != Qt.LeftButton:
             self.cancel_interaction()
 

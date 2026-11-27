@@ -23,7 +23,7 @@ import followup
 import mpr_geometry
 import registration
 import series_registration
-from dicom_geometry import analyze_series
+from dicom_geometry import POSITION_ATOL_MM, analyze_series
 from study_data import SeriesVolume, datasets_patient_identity, read_series_directory
 
 
@@ -218,9 +218,10 @@ class CompareMixin:
             candidate = read_series_directory(path)
             if not candidate.series:
                 return None, []
+            current_uid = str(getattr(primary_datasets[0], 'SeriesInstanceUID', '')).strip()
             eligible = [
                 item for item in candidate.series
-                if self._unique_patient_identity(item.datasets) == primary_ident
+                if item.series_uid != current_uid and self._unique_patient_identity(item.datasets) == primary_ident
                 and all((item.geometry.hu_calibrated, item.geometry.canonical_orientation,
                          item.geometry.inplane_spacing_valid, item.geometry.uniform_z_geometry_valid))
             ]
@@ -247,7 +248,7 @@ class CompareMixin:
             return None, []
 
     @staticmethod
-    def _zpos_array(datasets):
+    def _zpos_array(datasets, reference=None):
         """取各切片沿 slice normal 的 patient-space 投影；无法证明则返回 None。
 
         【NaN 必须和缺失同等对待】patient-space 投影由完整有限 IPP 与逐片合规 IOP
@@ -258,8 +259,7 @@ class CompareMixin:
         geometry = analyze_series(datasets)
         if geometry.projected_positions_mm is None:
             return None
-        a = np.asarray(geometry.projected_positions_mm, dtype=float)
-        return a if a.size and np.isfinite(a).all() else None
+        return CompareMixin._transformed_zpos(datasets, datasets if reference is None else reference, np.eye(4))
 
     def _enter_compare_mode(self):
         """进入独立对比视图；临床观察位置与布局只在有效来源下恢复。"""
@@ -279,7 +279,7 @@ class CompareMixin:
         try:
             self.compare_mode_active = True
             self._primary_zpos = self._zpos_array(self.dicom_datasets)
-            self._compare_zpos = self._zpos_array(self.compare_datasets)
+            self._compare_zpos = self._zpos_array(self.compare_datasets, self.dicom_datasets)
             # MPR 回调会重排默认平面；模式切换仅临时收起联动，不能改临床选择。
             with QSignalBlocker(self.btn_mpr), QSignalBlocker(self.combo_layout):
                 self.btn_mpr.setChecked(False)
@@ -361,19 +361,18 @@ class CompareMixin:
         ww, wl = self.slider_ww.value(), self.slider_wl.value()
         self.lbl_ww.setText(f"WW: {ww}"); self.lbl_wl.setText(f"WL: {wl}")
         Z1 = self.volume_hu.shape[0]
-        self._show_windowed(1, self.volume_hu[z], ww, wl)
+        self._show_windowed(1, self.volume_hu[z], ww, wl, slice_index=z)
         self.set_view_title(1, f"V1 [Current {z + 1}/{Z1}]" if self.is_english else f"V1 [当前 {z + 1}/{Z1}]")
         Z2 = self.compare_volume.shape[0]
         ref_ok, prior_to_cur_lps = self._compare_reference_transform()
         compare_zpos = self._compare_zpos
-        if prior_to_cur_lps is not None:
+        if prior_to_cur_lps is not None and compare_zpos is not None:
             transformed = self._transformed_zpos(
                 getattr(self, 'compare_datasets', None) or (),
                 getattr(self, 'dicom_datasets', None) or (),
                 prior_to_cur_lps,
             )
-            if transformed is not None and len(transformed) == Z2:
-                compare_zpos = transformed
+            compare_zpos = transformed if transformed is not None and len(transformed) == Z2 else None
         # 优先按解剖 z 坐标配准（同一解剖层面），缺位置信息才回退到索引比例
         if self._primary_zpos is not None and compare_zpos is not None and len(self._primary_zpos) > z:
             z2 = mpr_geometry.nearest_slice(compare_zpos, self._primary_zpos[z])
@@ -382,13 +381,24 @@ class CompareMixin:
             z2 = min(Z2 - 1, max(0, int(round(z / max(1, Z1 - 1) * (Z2 - 1)))))
             reg = "比例" if not self.is_english else "ratio"
         prior = self.compare_volume[z2]
-        cur_spacing = self._comparison_pixel_spacing(1)
-        prior_spacing = self._comparison_pixel_spacing(2)
+        cur_spacing = self._comparison_pixel_spacing(1, z)
+        prior_spacing = self._comparison_pixel_spacing(2, z2)
         grid_ok, grid_reason = followup.can_compare(self.volume_hu[z], prior)
-        z_overlap = (self._primary_zpos is None or compare_zpos is None
-                     or compare_zpos[0] - 1e-3 <= self._primary_zpos[z] <= compare_zpos[-1] + 1e-3)
-        if not z_overlap:
-            reg = "nearest endpoint" if self.is_english else "最近端点，非同层"
+        has_planes = self._primary_zpos is not None and compare_zpos is not None
+        same_plane = has_planes and abs(compare_zpos[z2] - self._primary_zpos[z]) <= POSITION_ATOL_MM
+        has_dicom = bool(getattr(self, 'dicom_datasets', None) or self.compare_datasets)
+        same_grid = not has_dicom
+        if same_plane and has_dicom:
+            primary_datasets = getattr(self, 'dicom_datasets', None) or ()
+            if z < len(primary_datasets) and z2 < len(self.compare_datasets):
+                same_plane, same_grid = followup.slice_grid_alignment(
+                    primary_datasets[z], self.compare_datasets[z2], prior.shape, prior_to_cur_lps=prior_to_cur_lps)
+            else:
+                same_plane = False
+        if not ref_ok:
+            reg = 'unregistered' if self.is_english else '未配准'
+        elif has_planes and not same_plane:
+            reg = 'nearest slice' if self.is_english else '最近切片，非同层'
         if not self._compare_same_patient():
             grid_reason = "patient identity differs" if self.is_english else "患者身份不一致"
         elif not ref_ok:
@@ -396,10 +406,10 @@ class CompareMixin:
         elif grid_ok and not followup.same_pixel_spacing(cur_spacing, prior_spacing):
             grid_reason = ("pixel spacing differs; resampling required" if self.is_english
                            else "像素间距不同，需先重采样")
-        elif not z_overlap:
-            grid_reason = "outside prior z coverage" if self.is_english else "超出既往序列 z 覆盖范围"
-        elif grid_ok and not self._inplane_grid_aligned(z, z2, prior_to_cur_lps=prior_to_cur_lps):
-            grid_reason = "in-plane origin differs" if self.is_english else "平面内原点不同"
+        elif (has_dicom or has_planes) and not same_plane:
+            grid_reason = 'slice planes do not coincide' if self.is_english else '无法确认两张切片位于同一层面'
+        elif grid_ok and (not same_grid or not self._inplane_grid_aligned(z, z2, prior_to_cur_lps=prior_to_cur_lps)):
+            grid_reason = "in-plane grids differ" if self.is_english else "平面内像素网格不同"
         # 像素空间旋转只有方形像素才是物理刚性旋转；非方形像素先限制为平移。
         translation_only = not np.isclose(cur_spacing[0], cur_spacing[1], rtol=1e-3, atol=1e-4)
         rtag = ''
@@ -424,7 +434,7 @@ class CompareMixin:
                     rtag += " · translation only (non-square pixels)" if self.is_english else " · 仅平移（非方形像素）"
             else:
                 rtag = f" · reg n/a ({grid_reason})" if self.is_english else f" · 配准不适用（{grid_reason}）"
-        self._show_windowed(2, prior, ww, wl)
+        self._show_windowed(2, prior, ww, wl, slice_index=z2)
         # 标题带既往检查日期（脱敏时隐去——检查日期属可识别信息）
         date = '' if self.anonymize else (str(getattr(self.compare_datasets[0], 'StudyDate', '')) if self.compare_datasets else '')
         dtag = f" {date[:4]}-{date[4:6]}-{date[6:8]}" if len(date) == 8 else ''
@@ -475,7 +485,7 @@ class CompareMixin:
         # 差值图叠加到 V3——仅在它确实可见时才做（默认双窗布局下 V3 隐藏）
         if 3 in self.views and not self.views[3]['container'].isHidden():
             d = followup.diff_map(cur, prev)
-            self._show_windowed(3, cur, self.slider_ww.value(), self.slider_wl.value())
+            self._show_windowed(3, cur, self.slider_ww.value(), self.slider_wl.value(), slice_index=self.current_3d_pos[0])
             rgba = np.ascontiguousarray(followup.diff_to_rgba(d))
             h, w = d.shape
             mq = QImage(rgba.data, w, h, w * 4, QImage.Format_RGBA8888).copy()
@@ -486,13 +496,13 @@ class CompareMixin:
         return (f" · Δ{s['mean_diff']:+.0f} MAE {s['mae']:.0f} RMSE {s['rmse']:.0f} HU ({scope})" if e
                 else f" · Δ{s['mean_diff']:+.0f} 绝对差 {s['mae']:.0f} RMSE {s['rmse']:.0f} HU（{scope}）")
 
-    def _comparison_pixel_spacing(self, vid):
+    def _comparison_pixel_spacing(self, vid, slice_index=0):
         datasets = self.compare_datasets if vid == 2 else self.dicom_datasets
-        ds = datasets[0] if datasets else None
+        ds = datasets[slice_index] if datasets and 0 <= slice_index < len(datasets) else None
         # 没有 DICOM 的独立数值图按像素显示；真实对比入口已验证两份序列几何。
         return tuple(self._dcm_float(ds, 'PixelSpacing', 1.0, idx=i) for i in (0, 1))
 
-    def _show_windowed(self, vid, hu2d, ww, wl):
+    def _show_windowed(self, vid, hu2d, ww, wl, *, slice_index=0):
         """把 2D HU 切片按窗位映射为灰度显示到指定视图（对比模式用，不叠加蒙版/标注/四角信息）。"""
         img = np.clip(hu2d, wl - ww / 2, wl + ww / 2)
         img = ((img - (wl - ww / 2)) / ww * 255).astype(np.uint8)
@@ -502,6 +512,6 @@ class CompareMixin:
         h, w = img.shape
         qimg = QImage(img.data, w, h, w, QImage.Format_Grayscale8).copy()
         v = self.views[vid]['view']
-        v.set_image(QPixmap.fromImage(qimg), pixel_spacing=self._comparison_pixel_spacing(vid))
+        v.set_image(QPixmap.fromImage(qimg), pixel_spacing=self._comparison_pixel_spacing(vid, slice_index))
         v.set_overlay({}, {})
         v.clear_annotations()

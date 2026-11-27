@@ -50,7 +50,7 @@ class MeshView(QLabel):
 
 
 class MeshPreviewDialog(QDialog):
-    """Render a coarse drag frame and full-resolution settled/export mesh."""
+    """Keep the measurement/export surface separate from interactive rendering."""
 
     def __init__(self, vertices, faces, stats, *, name, rgb, english, export_callback, style,
                  parent=None):
@@ -62,8 +62,12 @@ class MeshPreviewDialog(QDialog):
         self.rgb = rgb
         self.english = english
         self.export_callback = export_callback
+        components = mesh3d.surface_components(len(vertices), faces)
         self.drag_vertices, self.drag_faces = mesh3d.decimate_vertex_clustering(
-            vertices, faces, grid=16)
+            vertices, faces, grid=16, components=components)
+        self.preview_vertices, self.preview_faces = (
+            mesh3d.decimate_vertex_clustering(vertices, faces, grid=32, components=components)
+            if len(faces) > 10000 else (vertices, faces))
         self._render_busy = False
         self.setWindowTitle(f"3D · {name}")
         self.setStyleSheet(style)
@@ -111,11 +115,8 @@ class MeshPreviewDialog(QDialog):
             note = QLabel(reason + (' Surface preview and STL export remain available.' if english else
                                     '可继续预览表面或导出 STL。'))
         else:
-            note = QLabel("Pipeline: marching cubes → Taubin smoothing → decimation. On an analytic "
-                          "sphere: volume within 0.1%, surface area within ~1.3%."
-                          if english else
-                          "流程：marching cubes → Taubin 平滑 → 减面。解析球体验算：体积误差 0.1% 以内，"
-                          "表面积误差约 1.3%。")
+            note = QLabel("Measurements and STL use the full surface. The preview may be simplified."
+                          if english else "测量与 STL 导出使用完整表面，预览可使用减面网格。")
         note.setWordWrap(True)
         note.setStyleSheet("color:#9BAABD; font-size:10px;")
         layout.addWidget(note)
@@ -145,7 +146,7 @@ class MeshPreviewDialog(QDialog):
             self._render_busy = False
 
     def _render_full(self):
-        self._paint(self.vertices, self.faces)
+        self._paint(self.preview_vertices, self.preview_faces)
 
     def _export(self):
         self.export_callback(self.name, self.vertices, self.faces)

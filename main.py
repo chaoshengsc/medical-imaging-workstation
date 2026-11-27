@@ -38,8 +38,10 @@ from constants import (
     MANUAL_TRACK_LABEL,
     RECON_DL_VIEWS,
     SAGITTAL,
+    TOOL_CROP,
     TOOL_DRAW,
     TOOL_POINTER,
+    TOOL_RECT_CROP,
     TOOL_ROI,
     TOOL_RULER,
     TOOL_SEG_BRUSH,
@@ -87,7 +89,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
 
     def __init__(self, data_dir=None, *, project_dir=None, autosave=True, restore_recent=False):
         super().__init__()
-        self.setWindowTitle("Medical Imaging Workstation Pro + Recon Lab")
+        self.setWindowTitle("Medical Imaging Workstation Pro + Reconstruction")
         self.resize(1600, 950)
 
         # --- 影像数据 ---
@@ -268,7 +270,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
             (self.lbl_art_method, "Method:", "迭代方法:"),
             (self.lbl_art_iter, "Iterations:", "迭代次数:"),
             (self.btn_dmr, "Direct Matrix Recon (DMR)", "直接矩阵重建 (DMR)"),
-            (self.btn_art, "Iterative (ART / SIRT / ASD-POCS)", "迭代重建 (ART / SIRT / ASD-POCS)"),
+            (self.btn_art, "Run selected iterative reconstruction", "运行所选迭代重建"),
             (self.lbl_brush, "Brush R:", "画笔半径:"),
             (self.lbl_paint_target, "Paint as:", "画笔目标:"),
             (self.btn_export_stats, "Export Working Stats CSV", "导出工作结果 CSV"),
@@ -282,7 +284,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
             (self.btn_export_mask, "Export Working Mask (.npz)", "导出工作蒙版 (.npz)"),
             (self.btn_import_mask, "Import Working Mask (.npz)", "导入工作蒙版 (.npz)"),
             (self.btn_undo, "Undo last operation (Ctrl+Z)", "撤销上一步 (Ctrl+Z)"),
-            (self.btn_phantom, "Load Shepp-Logan Phantom", "载入 Shepp-Logan 模体"),
+            (self.btn_phantom, "Load selected phantom", "载入所选模体"),
             # 英文原作 "Clear Mask" 漏了标注这一半，与中文不对等；此按钮两者都清，补齐
             (self.btn_clear_anno, "Clear Mask && Annotations", "清空蒙版与标注"),
             (self.btn_clear_slice, "Clear Selected Plane", "清空所选面"),
@@ -349,14 +351,20 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         self.btn_reset.setToolTip("Reset layout and windowing; retain annotations and Undo."
                                  if e else "重置布局与窗宽窗位，保留标注和撤销历史。")
 
+        self.setWindowTitle('Medical Imaging Workstation Pro + Reconstruction' if e else '医学影像工作站 Pro · 重建')
         self.tabs.setTabText(0, "Clinical Mode" if e else "临床阅片")
-        self.tabs.setTabText(1, "Recon Lab" if e else "重建实验室")
+        self.tabs.setTabText(1, "Reconstruction" if e else "重建")
 
         for i, title in enumerate(('Read', 'Annotate', 'Results', 'Series') if e
                                   else ('阅片', '标注', '结果', '序列')):
             self.clinical_sections.setTabText(i, title)
         self.cb_clear_view.setToolTip('Choose the visible view to clear; Undo is available.' if e
                                      else '明确选择要清空的可见视图；可用撤销恢复。')
+        self._retranslate_combo(self.cb_phantom_kind,
+                                ['Shepp–Logan', 'Low-contrast disks', 'Line pairs'],
+                                ['Shepp–Logan', '低对比度圆盘', '线对模体'], e)
+        self.lbl_fbp_interp.setText('FBP interpolation' if e else 'FBP 插值')
+        self._retranslate_combo(self.cb_fbp_interp, ['Linear', 'Nearest', 'Cubic'], ['线性', '最近邻', '三次'], e)
         self._refresh_workspace_state()
         self._refresh_clear_target()
 
@@ -529,6 +537,9 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
 
     def change_active_tool(self, tid):
         """切换全局工具，并同步更新所有视图的 current_tool，确保各视图行为一致。"""
+        if hasattr(self, 'btn_pick_object'):
+            self.btn_pick_object.setChecked(False)
+            self.btn_outline_object.setChecked(False)
         self.active_tool = tid
         if tid in (TOOL_SEG_BRUSH, TOOL_SEG_ERASE) and hasattr(self, "clinical_sections"):
             self.clinical_sections.setCurrentIndex(1)
@@ -544,6 +555,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
                 and self._display_layer_id is None
                 and (source is None or source.source_binding is not None)
                 and vd['cb_proj'].currentIndex() == 0
+                and (vd['chk_anno'].isChecked() or vd['view'].current_tool in (TOOL_CROP, TOOL_RECT_CROP))
                 and (vd['plane'] == AXIAL or
                      (self._anatomical_mpr_available() and
                       vd['view'].current_tool in (TOOL_POINTER, TOOL_SEG_BRUSH, TOOL_SEG_ERASE,
@@ -560,6 +572,10 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
 
     def keyPressEvent(self, event):
         """键盘翻片：↓/PageDown 下一层，↑/PageUp 上一层，空格切换 Cine，Ctrl+Z 撤销分割编辑。"""
+        if event.key() == Qt.Key_Escape and self.btn_pick_object.isChecked():
+            self.btn_pick_object.setChecked(False)
+            event.accept()
+            return
         if event.matches(QKeySequence.Undo) or (event.key() == Qt.Key_Z and (event.modifiers() & Qt.ControlModifier)):
             self._undo_mask_edit(); return
         if self.volume_hu is not None and not self.recon_mode_active:
@@ -750,7 +766,19 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
                     vd['cb_proj'].setCurrentIndex(0)
             vd['toolbar'].refresh_layout()
 
+    def _view_annotation_visibility_changed(self, vid):
+        vd = self.views[vid]
+        if not vd['chk_anno'].isChecked():
+            vd['view'].cancel_interaction()
+        vd['view'].annotation_enabled = self._view_editable(vd)
+        self.update_display()
+
     def explain_annotation_unavailable(self):
+        view = self.sender()
+        if any(vd['view'] is view and not vd['chk_anno'].isChecked() for vd in self.views.values()):
+            self.statusBar().showMessage("Show annotations in this view to edit" if self.is_english
+                                         else "请先开启本视图的「显示」再编辑标注", 4000)
+            return
         QMessageBox.information(self, "Annotation" if self.is_english else "标注",
             "Editing requires a verified source identity and a supported single-slice view."
             if self.is_english else "编辑需要可验证的来源身份及受支持的单层视图；身份不足时无法安全保存标注。")
@@ -858,6 +886,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
                                     else '请先重新连接并验证该序列的 DICOM 来源。')
             return
         old_uid = self.active_series_uid
+        self.btn_pick_object.setChecked(False)
         self._cancel_series_registration()
         linked_cursor = None
         if link_cursor and self.chk_series_location.isChecked() and old_uid in self.study_document.series:
@@ -1316,22 +1345,18 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         # 使用 1.0 像素比例，但 UI/测量不得把这个显示比例冒充成 mm。
         slice_thick = self._slice_spacing() or 1.0
 
+        labels = set()
+        named_objects = {}
         for vdata in self.views.values():
             if vdata['container'].isHidden():
                 continue
-            self._render_clinical_plane(vdata, z, y, x, ww_m, wl_m, px_sp, slice_thick,
-                                        ps_row=ps_row, ps_col=ps_col)
-
-        # 图例集中判定：仅当存在可见 Axial 视图开启 Anno 且蒙版有内容时才显示检出器官，
-        # 否则清空——避免"关掉 Anno 后叠加已隐藏、图例却仍列着器官"的残留不一致。
-        show_legend = self.volume_mask is not None and any(
-            vd['plane'] == AXIAL and vd['chk_anno'].isChecked() and not vd['container'].isHidden()
-            for vd in self.views.values())
-        if show_legend:
-            present = np.unique(self.volume_mask[z])
-            self._update_legend(present[present != 0])
-        else:
-            self._update_legend([])
+            plane_labels, plane_objects = self._render_clinical_plane(
+                vdata, z, y, x, ww_m, wl_m, px_sp, slice_thick,
+                ps_row=ps_row, ps_col=ps_col)
+            labels.update(plane_labels)
+            for item in plane_objects:
+                named_objects[item.layer_id] = item
+        self._update_legend(sorted(labels), named_objects.values())
         self._refresh_clear_target()
 
     def _patient_display(self):
@@ -1460,6 +1485,8 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         if self._ct_preview_scale is not None and not self.hu_calibrated:
             corners['bl'].append("Preview · units unconfirmed" if e else "显示预览 · 单位未确认")
         # 解剖方位字母：Axial 图像左=解剖右(R)；冠/矢状面上=头(S)下=足(I)
+        if vdata.get('display_projection'):
+            corners['tr'].append(vdata['display_projection'] + (' · center-slice labels' if e else ' · 中心层标注'))
         if anatomical:
             orient = ({AXIAL: {'top': 'A', 'bottom': 'P', 'left': 'R', 'right': 'L'},
                        CORONAL: {'top': 'S', 'bottom': 'I', 'left': 'R', 'right': 'L'},
@@ -1527,6 +1554,8 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
             sp = mapping.spacing
 
         # 预览只变换这张显示切片（正向统一 affine 与投影可交换），避免另存整卷。
+        vdata['display_projection'] = ({'max': 'MIP', 'min': 'MinIP', 'mean': 'AIP'}.get(pmode)
+                                       if not resliced and pthick > 1 else None)
         vdata['annotation_intensity'] = hu
         hu = self._display_intensity(hu)
         # 窗宽窗位映射：显示强度 → [0, 255]；未知单位不得标为 HU。
@@ -1541,10 +1570,11 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         # 故按与上方 hu 完全相同的索引取对应平面的蒙版切片，保证叠加与影像逐像素对齐。
         # 用调色板 LUT 一步向量化上色，每个类别号映射到 constants.LABEL_LUT 的 RGBA（0=背景全透明）。
         mq = None
-        display_mask = self.volume_mask
-        if self.study_document is not None and self._display_layer_id is not None:
-            display_mask = self.study_document.series[self.active_series_uid].layers[self._display_layer_id].mask
-        if vdata['chk_anno'].isChecked() and display_mask is not None:
+        present = ()
+        visible_objects = []
+        display_mask, objects = self._visible_object_masks()
+        named_base = any(item.mask is display_mask for item in objects)
+        if vdata['chk_anno'].isChecked() and display_mask is not None and not named_base:
             if resliced:
                 sm = mapping.sample(display_mask, labels=True)
             elif plane == AXIAL:
@@ -1567,6 +1597,26 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
                 mq = QImage(ov.data, w, h, w * 4, QImage.Format_RGBA8888).copy()
             # 图例统一在 update_display 末尾按全局状态刷新（此处不再各视图分别刷，避免多视图相互覆盖）
 
+        if (vdata['chk_anno'].isChecked() and self.study_document is not None
+                and self._display_layer_id is None):
+            if objects:
+                rgba = np.zeros((h, w, 4), np.uint8)
+                if mq is not None:
+                    rgba[:] = np.frombuffer(mq.constBits(), np.uint8).reshape(h, w, 4)
+                for item in objects:
+                    if resliced:
+                        section = mapping.sample(item.mask, labels=True)
+                    elif plane == AXIAL:
+                        section = item.mask[z]
+                    else:
+                        section = np.flipud(item.mask[:, y, :] if plane == CORONAL else item.mask[:, :, x])
+                    foreground = section != 0
+                    if not foreground.any():
+                        continue
+                    visible_objects.append(item)
+                    color = bytes.fromhex(item.color_hex[1:])
+                    rgba[foreground] = (*color, 155)
+                mq = QImage(rgba.data, w, h, w*4, QImage.Format_RGBA8888).copy()
         vdata['view'].set_image(QPixmap.fromImage(qimg), mq, sp)
         self._apply_dicom_overlay(vdata, plane, z, y, x, ww, wl, px_sp, slice_thick,
                                   ps_row=ps_row, ps_col=ps_col)
@@ -1582,6 +1632,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
             vdata['view'].draw_crosshair(cx, cy)
         else:
             vdata['view'].draw_crosshair(0, 0, show=False)
+        return present, visible_objects
 
     def select_folder(self):
         """打开文件夹选择对话框，选择后触发 DICOM 加载。"""
@@ -1595,7 +1646,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
 def build_arg_parser():
     import argparse
 
-    parser = argparse.ArgumentParser(description="医学影像工作站 Pro + 重建实验室")
+    parser = argparse.ArgumentParser(description="医学影像工作站 Pro + 重建")
     parser.add_argument("--data", metavar="DIR", default=None,
                         help="启动时加载的 DICOM 目录（显式指定时优先于最近工程恢复）")
     parser.add_argument("--no-restore", action="store_true",

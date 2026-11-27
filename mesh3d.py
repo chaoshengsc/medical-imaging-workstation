@@ -108,8 +108,23 @@ def smooth_taubin(verts: np.ndarray, faces: np.ndarray, iterations: int = 10,
     return v.astype(np.float32)
 
 
+def _triangle_areas(vertices, faces):
+    triangle = vertices[faces]
+    return 0.5 * np.linalg.norm(np.cross(triangle[:, 1] - triangle[:, 0],
+                                         triangle[:, 2] - triangle[:, 0]), axis=1)
+
+
+def surface_components(n_vertices, faces):
+    """Find connected shells once for both interactive preview levels."""
+    # Two edges connect all three vertices of each face in the undirected graph.
+    start = np.concatenate((faces[:, 0], faces[:, 1]))
+    end = np.concatenate((faces[:, 1], faces[:, 2]))
+    graph = sparse.csr_matrix((np.ones(len(start), dtype=bool), (start, end)), shape=(n_vertices, n_vertices))
+    return sparse.csgraph.connected_components(graph, directed=False, return_labels=True)[1]
+
+
 def decimate_vertex_clustering(verts: np.ndarray, faces: np.ndarray,
-                               grid: int = 48) -> tuple[np.ndarray, np.ndarray]:
+                               grid: int = 48, *, components=None) -> tuple[np.ndarray, np.ndarray]:
     """顶点聚类减面：把包围盒切成 grid³ 的格子，每格顶点合并为其质心。
 
     grid 越小减得越狠。相比二次误差度量（QEM）减面，顶点聚类精度略差但实现简单、
@@ -119,9 +134,20 @@ def decimate_vertex_clustering(verts: np.ndarray, faces: np.ndarray,
     if len(faces) == 0 or len(verts) == 0 or grid <= 0:
         return verts, faces
     lo, hi = verts.min(axis=0), verts.max(axis=0)
+    if components is not None and components.max() > 0:
+        count = int(components.max()) + 1
+        lo, hi = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)
+        np.minimum.at(lo, components, verts)
+        np.maximum.at(hi, components, verts)
+        lo, hi = lo[components], hi[components]
     span = np.where((hi - lo) == 0, 1.0, hi - lo)
     cell = np.clip(((verts - lo) / span * grid).astype(np.int64), 0, grid - 1)
     key = (cell[:, 0] * grid + cell[:, 1]) * grid + cell[:, 2]
+    if components is not None:
+        key += components.astype(np.int64) * grid ** 3
+        # Small shells are inexpensive to draw, and can fit within a single global cell.
+        small = np.bincount(components)[components] <= 256
+        key[small] = -1 - np.flatnonzero(small)
     uniq, inv = np.unique(key, return_inverse=True)
     # 每格代表点取该格内顶点质心（比取任一顶点更稳，减面后形状偏差更小）
     new_v = np.zeros((len(uniq), 3), np.float64)
@@ -130,7 +156,23 @@ def decimate_vertex_clustering(verts: np.ndarray, faces: np.ndarray,
     new_v = (new_v / cnt).astype(np.float32)
     nf = inv[faces]
     ok = (nf[:, 0] != nf[:, 1]) & (nf[:, 1] != nf[:, 2]) & (nf[:, 0] != nf[:, 2])
-    return new_v, nf[ok].astype(np.int32)
+    kept = nf[ok].astype(np.int32)
+    if components is not None and len(new_v) < len(verts):
+        # A thin shell may retain triangles but lose much of its surface during clustering.
+        group = components[faces[:, 0]]
+        n_groups = int(components.max()) + 1
+        original_area = np.bincount(group, weights=_triangle_areas(verts, faces), minlength=n_groups)
+        preview_area = np.bincount(group[ok], weights=_triangle_areas(new_v, kept), minlength=n_groups)
+        restore = (preview_area == 0) | (np.abs(preview_area - original_area) > 0.1 * original_area)
+        if restore[group].all():
+            return verts, faces
+        if restore[group].any():
+            kept = kept[~restore[group[ok]]]
+            original_ids, local = np.unique(faces[restore[group]], return_inverse=True)
+            restored_faces = local.reshape(-1, 3) + len(new_v)
+            kept = np.concatenate((kept, restored_faces.astype(np.int32)))
+            new_v = np.concatenate((new_v, verts[original_ids]))
+    return new_v, kept
 
 
 def mesh_shape_stats(verts: np.ndarray, faces: np.ndarray, *, touches_boundary: bool = False) -> dict:
@@ -153,10 +195,9 @@ def mesh_shape_stats(verts: np.ndarray, faces: np.ndarray, *, touches_boundary: 
     【spacing 重采样的传导影响，实测】AI 推理现会先把体积重采样到模型训练 spacing
     （1.5mm），蒙版边界因此按该网格量化，这一误差会传到形状特征上。同一解析球
     （R=20mm、原生 0.713mm 网格、平滑 10 次）实测：
-      直接体素化：      表面积 +0.26%  体积 -0.18%  球形度 0.9962
-      经 1.5mm 往返后： 表面积 **+1.95%** 体积 **-0.97%** 球形度 0.9745
-    即多带约 1.7 个百分点的表面积偏差。复现见 experiments/mesh_spacing_effect.py。Taubin 平滑吸收了大部分阶梯，故量级可控，
-    但拿形状特征做定量比较时应知道它包含这一项。
+      逐层提取、平滑后保留全部面片：表面积 +1.00%，体积 -0.05%，球形度 0.9898。
+      同一流程经 1.5 mm 网格往返后：表面积 +15.36%，体积 -0.57%，球形度 0.8636。
+    复现见 experiments/mesh_spacing_effect.py，结果见 mesh_spacing_effect_full_grid.csv。
 
     表面积的高估来自体素化曲面的阶梯效应，**主要靠平滑消除**（这正是 marching cubes
     之后要接平滑的原因，3D Slicer 的表面模型流程同样是"提取 → 平滑 → 减面"）。

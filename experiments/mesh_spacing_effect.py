@@ -14,7 +14,7 @@
 #       两者都走产品同一套 marching cubes + Taubin 平滑，故差异只来自那次往返。
 #
 # 用法：python experiments/mesh_spacing_effect.py
-# 产出：results/mesh_spacing_effect.csv
+# 产出：results/mesh_spacing_effect_full_grid.csv
 # =============================================================================
 
 import csv
@@ -49,8 +49,7 @@ def main():
     exact_a, exact_v = 4 * np.pi * R ** 2, 4 / 3 * np.pi * R ** 3
     rows = []
     for tag, m in (("native", truth), ("via_1.5mm_roundtrip", back)):
-        verts, faces = mesh3d.extract_surface(m, 1, (NATIVE,) * 3, step=1)
-        verts = mesh3d.smooth_taubin(verts, faces, iterations=10)
+        verts, faces = mesh3d.extract_surface(m, 1, (NATIVE,) * 3, step=1, smooth=10, decimate_grid=0)
         s = mesh3d.mesh_shape_stats(verts, faces)
         rows.append(dict(path=tag,
                          area_mm2=round(s['surface_area_mm2'], 1),
@@ -61,13 +60,13 @@ def main():
         print(f"  {tag:<22} 表面积 {rows[-1]['area_mm2']:>8.1f} ({rows[-1]['area_err_pct']:+.2f}%)"
               f"  体积 {rows[-1]['volume_mm3']:>9.1f} ({rows[-1]['volume_err_pct']:+.2f}%)"
               f"  球形度 {rows[-1]['sphericity']:.4f}")
-    with open(os.path.join(RESULTS, "mesh_spacing_effect.csv"), 'w', newline='',
+    with open(os.path.join(RESULTS, "mesh_spacing_effect_full_grid.csv"), 'w', newline='',
               encoding='utf-8-sig') as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
     d = rows[1]['area_err_pct'] - rows[0]['area_err_pct']
     print(f"\n  解析真值：表面积 {exact_a:.0f} mm²  体积 {exact_v:.0f} mm³  球形度 1.0")
     print(f"  重采样往返使表面积偏差多出 {d:+.2f} 个百分点")
-    print("    → results/mesh_spacing_effect.csv")
+    print("    → results/mesh_spacing_effect_full_grid.csv")
     return 0
 
 

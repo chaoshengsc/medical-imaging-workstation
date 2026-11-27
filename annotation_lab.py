@@ -14,6 +14,7 @@
 
 import csv
 import hashlib
+import html
 import json
 import math
 import os
@@ -100,6 +101,7 @@ from vs_seg_t1_worker import (
 from workstation_ui.candidate_task import CandidateMaskWorker as CandidateMaskWorker
 from workstation_ui.mesh_preview import MeshPreviewDialog
 from workstation_ui.mesh_preview import MeshView as MeshView
+from workstation_ui.object_tools import ObjectToolsMixin
 from workstation_ui.project_save import ProjectSaveCoordinator
 from workstation_ui.session_state import (
     _MAX_RECENT_SESSION_BYTES as _MAX_RECENT_SESSION_BYTES,
@@ -262,7 +264,7 @@ def _pin_text_to_screen(txt, view):
             bounds.height() / (abs(transform.m22()) or 1.0))
 
 
-class AnnotationMixin:
+class AnnotationMixin(ObjectToolsMixin):
     """标注 / 分割蒙版编辑 / 器官定量相关方法集合，混入 MedicalViewer。"""
 
     def _capture_edit_context(self, vid):
@@ -349,7 +351,9 @@ class AnnotationMixin:
                     name = f'Lesion {layer.lesion_id[:8]}' if e else f'病灶 {layer.lesion_id[:8]}'
                 else:
                     name = 'Working organs' if e else '器官工作结果'
-                self.cb_layers.addItem(name, layer.layer_id)
+                self.cb_layers.addItem(layer.display_name or name, layer.layer_id)
+                if layer.color_hex:
+                    self.cb_layers.setItemData(self.cb_layers.count()-1, QColor(layer.color_hex), Qt.DecorationRole)
             selected = self._display_layer_id or record.active_layer_id
             self.cb_layers.setCurrentIndex(self.cb_layers.findData(selected))
             layer = record.layers[selected]
@@ -411,6 +415,7 @@ class AnnotationMixin:
                      and record.geometry_binding == record.source.geometry_binding)
         editable_layer = (layer is not None and not layer.readonly and self._display_layer_id is None)
         enabled = bool(clinical and connected and editable_layer)
+        self._refresh_object_controls(record, layer, clinical and connected)
         self.btn_export_mask.setEnabled(enabled)
         self.btn_import_mask.setEnabled(enabled)
         if hasattr(self, 'btn_load_candidate'):
@@ -505,6 +510,12 @@ class AnnotationMixin:
         self._candidate_availability_cache = (key, result)
         return result
 
+    def _mask_io_matches(self, doc, record, layer, revision):
+        return (self.study_document is doc and self.active_series_uid in doc.series
+                and doc.series[self.active_series_uid] is record and record.source is self._active_source
+                and doc.revision == revision and record.layers.get(record.active_layer_id) is layer
+                and self._display_layer_id is None and not self.recon_mode_active and not self.compare_mode_active)
+
     def export_working_mask(self, path=None):
         """将当前选中的工作图层导出为独立单文件 .npz；提示完整路径与格式契约。"""
         e = self.is_english
@@ -530,6 +541,7 @@ class AnnotationMixin:
             return False
         self._remember_active_series()
         layer = record.layers[record.active_layer_id]
+        revision = doc.revision
         if not path:
             ed = getattr(self, 'export_dir',
                          os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions'))
@@ -546,7 +558,7 @@ class AnnotationMixin:
                 default_path,
                 'NumPy Compressed Working Mask (*.npz)',
             )
-        if not path:
+        if not path or not self._mask_io_matches(doc, record, layer, revision):
             return False
         if not str(path).endswith('.npz'):
             path = f'{path}.npz'
@@ -601,6 +613,8 @@ class AnnotationMixin:
                 'You are viewing a read-only original AI layer. Switch to a working layer first before importing a mask.'
                 if e else '当前处于只读原始 AI 图层视图。请先切换到可编辑的工作图层，再导入工作蒙版。')
             return False
+        layer = record.layers[record.active_layer_id]
+        revision = doc.revision
         if not path:
             ed = getattr(self, 'export_dir',
                          os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions'))
@@ -611,23 +625,36 @@ class AnnotationMixin:
                 start_dir,
                 'NumPy Compressed Working Mask (*.npz)',
             )
-        if not path:
+        if not path or not self._mask_io_matches(doc, record, layer, revision):
             return False
         self._cancel_view_interactions()
         self._remember_active_series()
+
+        def confirm_copy(imported_object):
+            target = f"{layer.display_name or layer.layer_id} ({layer.lesion_id[:8]})"
+            answer = QMessageBox.question(
+                self, 'Copy between objects?' if e else '跨对象复制？',
+                (f'Copy {imported_object} into {target} and replace its entire mask?' if e else
+                 f'将「{imported_object}」复制到「{target}」，并替换目标对象的全部分割？'),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            return answer == QMessageBox.Yes and self._mask_io_matches(doc, record, layer, revision)
+
         try:
             loaded, command = import_working_mask_npz(
                 doc,
                 self.active_series_uid,
                 path,
-                layer_id=record.active_layer_id,
+                layer_id=layer.layer_id,
                 cursor=tuple(self.current_3d_pos),
                 view_plane=self.views[1]['plane'],
+                confirm_object_copy=confirm_copy,
             )
         except (ProjectError, OSError, ValueError, TypeError) as exc:
             e = self.is_english
             QMessageBox.warning(
                 self, 'Import Failed' if e else '导入失败', str(exc))
+            return False
+        if command is None:
             return False
         self._stop_ai_for_manual_edit()
         self._mask_cache_clear_requested = False
@@ -768,6 +795,8 @@ class AnnotationMixin:
         self._remember_active_series()
         record = self.study_document.series[self.active_series_uid]
         layer_id = self.study_document.create_lesion_layer(self.active_series_uid, cursor=tuple(self.current_3d_pos))
+        layer = record.layers[layer_id]
+        layer.color_hex = self._next_object_color(record)
         record.active_layer_id = layer_id
         self._display_layer_id = None
         self._sync_committed_edit()
@@ -775,6 +804,7 @@ class AnnotationMixin:
     def _on_layer_selected(self, index):
         if self.study_document is None or index < 0:
             return
+        self.btn_pick_object.setChecked(False)
         layer_id = self.cb_layers.itemData(index)
         record = self.study_document.series[self.active_series_uid]
         layer = record.layers.get(layer_id)
@@ -1201,6 +1231,8 @@ class AnnotationMixin:
 
     def _undo_mask_edit(self):
         """撤销最近一次分割编辑：整卷快照整卷还原，切片快照只还原该切片。"""
+        if self.recon_mode_active or self.compare_mode_active or self._display_layer_id is not None:
+            return
         if getattr(self, 'study_document', None) is not None:
             self._cancel_view_interactions()
             self._remember_active_series()
@@ -1274,11 +1306,19 @@ class AnnotationMixin:
             return
         idx = self.current_3d_pos[0]
         ds = self.dicom_datasets[idx]
-        hu = self.volume_hu[idx]
+        vd = self.views[vid]
+        mapping = vd.get('patient_plane')
+        hu = vd.get('annotation_intensity')
+        if hu is None:
+            if mapping is not None or vd['cb_proj'].currentIndex() != 0:
+                return
+            hu = self.volume_hu[idx]
         # 列间距缺省回退到行间距而非 1.0：畸形 DICOM 的 PixelSpacing=[0.7, None] 下，
         # 写死 1.0 会让面积/体积整体偏大（0.7 时 +42.9%）。与 main.py 同一口径。
         _psr = self._dcm_float(ds, 'PixelSpacing', 0.0, idx=0)
         sp = (_psr, self._dcm_float(ds, 'PixelSpacing', 0.0, idx=1))
+        if mapping is not None:
+            sp = mapping.spacing
         h, w = hu.shape
         # 用 QPainter 将多边形光栅化为掩码图像
         mq = QImage(w, h, QImage.Format_Grayscale8); mq.fill(Qt.black)
@@ -1289,6 +1329,10 @@ class AnnotationMixin:
         # 将 QImage 转换为 NumPy 掩码，bytesPerLine 可能因对齐而大于 w，需要裁剪
         ma = np.array(mq.constBits(), dtype=np.uint8).reshape((h, mq.bytesPerLine()))[:, :w].copy()
         bm = (ma > 0).astype(np.uint8)
+        if mapping is not None and not self.canonical_orientation:
+            coordinates = mapping.source_coordinates()
+            shape = np.asarray(mapping.source_shape)[:, None, None]
+            bm &= np.all((coordinates >= -.5) & (coordinates < shape - .5), axis=0)
         rh = hu[bm == 1]
         if len(rh) > 0:
             area = len(rh) * sp[0] * sp[1]
@@ -1343,6 +1387,9 @@ class AnnotationMixin:
             context = vd['view'].edit_context
             mapping = context['mapping'] if context else vd.get('patient_plane')
             cursor = context['cursor'] if context else tuple(self.current_3d_pos)
+            if self.btn_outline_object.isChecked() and data.get('type') == 'path':
+                self._fill_object_outline(data, vd, context)
+                return
             reference = (self.chk_global_scope.isChecked() and vd['plane'] == AXIAL
                          and (self.canonical_orientation or mapping is None))
             data = mpr_geometry.bind_annotation(data, mapping, cursor, vd['plane'], reference_all=reference)
@@ -2517,11 +2564,10 @@ class AnnotationMixin:
         st = self._slice_spacing() if ds is not None else 0.0
         if not all(value > 0 for value in (ps_row, ps_col, st)):
             return
-        # marching cubes 在 512² 体积上 step=1 约 1.4s、step=2 约 0.11s（实测），
-        # 故取 2：这是交互预览，不是几何精算；耗时与精度的取舍在 mesh3d 模块注释里说明。
+        # Quantify and export the full grid. The preview dialog simplifies its drag mesh separately.
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            verts, faces = mesh3d.extract_surface(surface_mask, lid, (ps_row, ps_col, st), step=2)
+            verts, faces = mesh3d.extract_surface(surface_mask, lid, (ps_row, ps_col, st), step=1, decimate_grid=0)
             touches_boundary = any(np.any(np.take(surface_mask, (0, -1), axis=axis) == lid)
                                    for axis in range(3))
             stats = mesh3d.mesh_shape_stats(verts, faces, touches_boundary=touches_boundary)
@@ -2598,7 +2644,7 @@ class AnnotationMixin:
                             ' AI 自动推断，仅供参考，非诊断依据'])
                 # 置信度列只在模型真的产出概率时才写；数学降级路径没有概率，
                 # 那时整列缺席，而不是填 0 或 1 让下游误以为有这个量
-                has_conf = bool(rows) and 'mean_conf' in rows[0]
+                has_conf = any('mean_conf' in row for row in rows)
                 hdr = ['class_id', 'organ_zh', 'organ_en', 'voxels', 'volume_mL',
                        'mean_HU', 'SD_HU', 'median_HU', 'p5_HU', 'p95_HU', 'min_HU', 'max_HU']
                 w.writerow(hdr + (['mean_conf', 'p5_conf', 'conf_cover'] if has_conf else []))
@@ -2609,9 +2655,8 @@ class AnnotationMixin:
                            f"{r['min_hu']:.1f}", f"{r['max_hu']:.1f}"]
                     if has_conf:
                         # conf_cover<1 表示该器官被手工改过，读数只覆盖剩余的模型体素
-                        row += [f"{r.get('mean_conf', float('nan')):.4f}",
-                                f"{r.get('p5_conf', float('nan')):.4f}",
-                                f"{r.get('conf_cover', float('nan')):.4f}"]
+                        row += [f'{r[key]:.4f}' if key in r else ''
+                                for key in ('mean_conf', 'p5_conf', 'conf_cover')]
                     w.writerow(row)
             QMessageBox.information(self, "Success" if self.is_english else "成功",
                                     (f"Saved: {os.path.basename(fp)}" if self.is_english
@@ -2619,10 +2664,10 @@ class AnnotationMixin:
         except Exception as ex:
             QMessageBox.warning(self, "Export Failed" if self.is_english else "导出失败", str(ex))
 
-    def _update_legend(self, labels):
+    def _update_legend(self, labels, objects=()):
         """刷新图例：每个器官为可点击项（色块+名称），点击切换其在蒙版叠加中的显隐。
         已隐藏的项显示为灰色删除线。"""
-        if len(labels) == 0:
+        if len(labels) == 0 and not objects:
             self.lbl_ai_legend.setText("")
             return
         e = self.is_english
@@ -2637,7 +2682,10 @@ class AnnotationMixin:
             parts.append(f'<a href="toggle:{lb}" style="text-decoration:none;">'
                          f'<span style="color:{swatch};">■</span>'
                          f'<span style="{deco}"> {name}</span></a>')
-        title = "Detected: " if e else "检出器官: "
+        for item in objects:
+            name = self.cb_layers.itemText(self.cb_layers.findData(item.layer_id))
+            parts.append(f'<span style="color:{item.color_hex}">■</span> {html.escape(name)}')
+        title = "Displayed: " if e else "当前图例: "
         self.lbl_ai_legend.setText(title + "&nbsp;&nbsp;".join(parts))
 
     def _toggle_organ(self, href):

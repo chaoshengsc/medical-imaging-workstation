@@ -108,6 +108,40 @@ def same_inplane_grid(cur_ds, prior_ds, *, atol_mm: float = POSITION_ATOL_MM,
     return bool(offset is not None and offset <= atol_mm)
 
 
+def _slice_corners(ds, shape):
+    iop = _finite_vector(ds, 'ImageOrientationPatient', 6)
+    origin = _finite_vector(ds, 'ImagePositionPatient', 3)
+    spacing = _finite_vector(ds, 'PixelSpacing', 2)
+    if (iop is None or origin is None or spacing is None or not _is_orthonormal_iop(iop)
+            or np.any(spacing <= 0)):
+        return None
+    dx = (shape[1] - 1) * spacing[1] * iop[:3]
+    dy = (shape[0] - 1) * spacing[0] * iop[3:]
+    return origin + np.array([np.zeros(3), dx, dy, dx + dy])
+
+
+def slice_grid_alignment(cur_ds, prior_ds, shape, *, prior_to_cur_lps=None) -> tuple[bool, bool]:
+    """Compare planes and corresponding corner pixel centres in current patient space."""
+    cur = _slice_corners(cur_ds, shape)
+    prior = _slice_corners(prior_ds, shape)
+    if cur is None or prior is None:
+        return False, False
+    if prior_to_cur_lps is not None:
+        mat = _valid_rigid_lps_matrix(prior_to_cur_lps)
+        if mat is None:
+            return False, False
+        prior = prior @ mat[:3, :3].T + mat[:3, 3]
+    elif not same_frame_of_reference(cur_ds, prior_ds):
+        return False, False
+    iop = np.asarray(cur_ds.ImageOrientationPatient, dtype=float)
+    normal = np.cross(iop[:3], iop[3:])
+    normal /= np.linalg.norm(normal)
+    delta = prior - cur
+    same_plane = np.max(np.abs(delta @ normal)) <= POSITION_ATOL_MM
+    same_grid = np.max(np.linalg.norm(delta, axis=1)) <= POSITION_ATOL_MM
+    return bool(same_plane), bool(same_grid)
+
+
 def can_compare(a: np.ndarray, b: np.ndarray) -> tuple[bool, str]:
     """判断两个切片是否具备可比性。返回 (是否可比, 不可比的原因)。
 

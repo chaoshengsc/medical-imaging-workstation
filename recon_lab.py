@@ -25,9 +25,58 @@ from constants import RECON_DL_MODEL, RECON_DL_VIEWS
 class ReconLabMixin:
     """重建实验室相关方法集合，混入 MedicalViewer。"""
 
+    def _caption(self, vid, en, zh):
+        if not hasattr(self, '_recon_captions'):
+            self._recon_captions = {}
+        self._recon_captions[vid] = (en, zh)
+        self._render_caption(vid, en if self.is_english else zh)
+
+    def _render_caption(self, vid, text):
+        if vid == 0:
+            self.lbl_time.setText(text)
+        else:
+            self.set_view_title(vid, text)
+
+    def _projection_source_labels(self):
+        if self._phantom_img is not None:
+            return 'Phantom', '模体'
+        if self.inplane_spacing_valid:
+            return 'DICOM slice · isotropic grid', 'DICOM 切片 · 等距网格'
+        return 'DICOM slice · pixel grid', 'DICOM 切片 · 像素网格'
+
+    def _sync_projection_button(self):
+        name = getattr(self, '_last_recon_name', None)
+        if name and self._last_recon_img is not None:
+            text = f'Reproject V4 ({name})' if self.is_english else f'再次投影 V4（{name}）'
+        else:
+            text = 'Generate Sinogram' if self.is_english else '发射射线生成弦图'
+        self.btn_gen_sino.setText(text)
+
+    def _record_result(self, image, method):
+        self._last_recon_img = image
+        self._last_recon_name = method
+        self._sync_projection_button()
+
+    def _show_current_sinogram(self):
+        en, zh = self._projection_labels
+        self.display_numpy_image(2, self.current_sinogram.T)
+        self._caption(2, f'V2 [Sinogram · {en}]', f'V2 [投影弦图 · {zh}]')
+
     def _refresh_recon_empty_states(self):
         """明确当前空窗的用途和下一步；真实输出始终由set_image负责显示。"""
         e = self.is_english
+        if self.recon_mode_active:
+            self._sync_projection_button()
+            if self.current_sinogram is None:
+                if self._phantom_img is not None:
+                    self.set_view_title(1, "V1 [Phantom · known truth]" if e else "V1 [模体 · 真值已知]")
+                else:
+                    self.set_view_title(1, "V1 [Ground Truth]" if e else "V1 [真实切片]")
+                for vid in (2, 3, 4):
+                    label = "[— run projection —]" if e else "[— 请先生成弦图 —]"
+                    self.set_view_title(vid, f"V{vid} {label}")
+            for vid, labels in getattr(self, '_recon_captions', {}).items():
+                self._render_caption(vid, labels[0 if e else 1])
         roles = {2: ('Projection / frequency domain', '投影 / 频域'),
                  3: ('Comparison / error', '对照 / 误差'),
                  4: ('Reconstruction result', '重建结果')}
@@ -42,6 +91,9 @@ class ReconLabMixin:
                 next_step = ('Choose a reconstruction algorithm on the right.' if e else '在右侧选择重建算法。') if projected else (
                     'Generate the sinogram on the right to begin.' if e else '先在右侧生成弦图，再选择重建算法。')
                 message = role + ('\n\nNot generated yet\n' if e else '\n\n尚未生成\n') + next_step
+            if (self.recon_mode_active and vid == 3 and self._last_recon_img is not None
+                    and getattr(self, '_last_recon_name', None) == 'BP'):
+                message = 'BP has no separate comparison image.' if e else '纯反投影没有单独的对照图。'
             self.views[vid]['view'].set_empty_message(message)
 
     def _recon_source_identity(self):
@@ -108,21 +160,15 @@ class ReconLabMixin:
             for vid, state in saved['views'].items():
                 view = self.views[vid]['view']
                 view.set_image(state['pixmap'], pixel_spacing=state['spacing'])
-                title = state['title']
-                # 占位属于当前UI语言；已计算结果的标题保留运行时原文。
-                if '请先生成弦图' in title or 'run projection' in title:
-                    title = f'V{vid} ' + ('[— run projection —]' if self.is_english else '[— 请先生成弦图 —]')
-                elif '请选择算法重建' in title or 'run reconstruction' in title:
-                    title = f'V{vid} ' + ('[— run reconstruction —]' if self.is_english else '[— 请选择算法重建 —]')
-                self.set_view_title(vid, title)
+                self.set_view_title(vid, state['title'])
             for name, enabled in saved['buttons'].items():
                 getattr(self, name).setEnabled(enabled)
             stamp = saved['time']
             if '耗时: --' in stamp or 'Time: --' in stamp:
                 stamp = 'Run Time: -- ms' if self.is_english else '运行耗时: -- ms'
             self.lbl_time.setText(stamp)
-            self.update_display()  # 同源结果仍有效；V1采用用户在阅片页更新的窗宽/窗位。
-            if self._phantom_img is not None:
+            self.update_display()
+            if self.current_sinogram is None and self._phantom_img is not None:
                 # 空载模体不进入update_display的DICOM路径，V1标题需单独重译。
                 self.set_view_title(1, 'V1 [Phantom · known truth]' if self.is_english else 'V1 [模体 · 真值已知]')
             self._refresh_recon_empty_states()
@@ -183,9 +229,6 @@ class ReconLabMixin:
         """将 V2/V3/V4 标题统一设置为"请先生成弦图"的等待提示。
         进入重建实验室、切换切片导致旧弦图失效时调用，集中处理避免散落多份字符串。
         """
-        txt = "[— run projection —]" if self.is_english else "[— 请先生成弦图 —]"
-        for vid in (2, 3, 4):
-            self.set_view_title(vid, f"V{vid} {txt}")
         self._refresh_recon_empty_states()
 
     def _invalidate_recon_results(self):
@@ -193,12 +236,19 @@ class ReconLabMixin:
         self._recon_ref_z = None
         self._recon_view_snapshot = None
         self._recon_camera_epoch = getattr(self, '_recon_camera_epoch', 0) + 1
+        self._projected_reference = None
+        self._recon_captions = {}
+        self._last_recon_name = None
         self.current_sinogram = self.current_theta = self._last_recon_img = None
         self._cached_bp = self._cached_bp_sino = None
         self.lbl_time.setText('Run Time: -- ms' if self.is_english else '运行耗时: -- ms')
         for b in (self.btn_dfr, self.btn_bp, self.btn_fbp, self.btn_dl):
             b.setEnabled(False)
         if self.recon_mode_active:
+            if self._phantom_img is not None:
+                self.display_numpy_image(1, self._phantom_img)
+                self.set_view_title(1, 'V1 [Phantom · known truth]' if self.is_english
+                                    else 'V1 [模体 · 真值已知]')
             for vid in (2, 3, 4):
                 view = self.views[vid]['view']
                 view.set_image(QPixmap())
@@ -208,6 +258,9 @@ class ReconLabMixin:
 
     def _render_recon_reference(self, z):
         """重建实验室分支：仅刷新 V1 的"真实切片"参考图，并重置 V2-V4 重建流水线状态。"""
+        if (self.current_sinogram is not None and self._same_view_source(
+                getattr(self, '_projected_reference', None), self._recon_source_identity())):
+            return  # V1 is the exact input of the displayed projection.
         # 模体在场时 V1 就该是模体：否则切一次层，V1 变成真实切片而弦图仍来自模体，
         # 两者对不上却毫无提示。模体不随切片变化，也就不必重置重建流水线。
         if self._phantom_img is not None:
@@ -246,6 +299,20 @@ class ReconLabMixin:
     # =========================================================================
     # UI 参数读取
     # =========================================================================
+    def _projection_parameters_changed(self, *_):
+        if self.recon_mode_active:
+            self._invalidate_recon_results()
+            self.update_display()
+
+    def _show_matrix_input(self, sinogram, theta):
+        self._projected_reference = self._recon_source_identity()
+        self._projection_labels = self._projection_source_labels()
+        self.current_sinogram, self.current_theta = sinogram, theta
+        self._cached_bp = self._cached_bp_sino = None
+        for button in (self.btn_bp, self.btn_fbp, self.btn_dfr):
+            button.setEnabled(True)
+        self.btn_dl.setEnabled(self._dl_model_ready)
+
     def _get_n_angles(self):
         """读取当前 UI 选中的投影角度数（60/120/180/360），180° 为默认值。"""
         if self.rad_60.isChecked():    return 60
@@ -283,6 +350,8 @@ class ReconLabMixin:
             # 好处：DMR/ART 重建图像可能存在边缘溢出，截断后主体对比度不受影响
             pmin = np.percentile(img_array, 1)
             pmax = np.percentile(img_array, 99)
+            if pmax <= pmin:  # A sparse edge signal can occupy less than 1% of the padded field.
+                pmin, pmax = img_array.min(), img_array.max()
             img_clipped = np.clip(img_array, pmin, pmax)
             denom = pmax - pmin if pmax > pmin else 1.0
             img_norm = ((img_clipped - pmin) / denom * 255).astype(np.uint8)
@@ -313,7 +382,7 @@ class ReconLabMixin:
             b.setEnabled(has_src)
         self._refresh_workspace_state()  # 模体直接绘图，不经过update_display；同步退出空态。
 
-    def _recon_source_slice(self):
+    def _recon_source_slice(self, matrix_size=None):
         """返回重建链路的源图（float32，归一化 [0,1]）与来源标签。
 
         内置模体优先于真实切片：重建实验室原先必须先导入 DICOM 才能用，空载启动时
@@ -326,21 +395,20 @@ class ReconLabMixin:
             return self._phantom_img, ("Phantom" if self.is_english else "模体")
         if not self.dicom_datasets or self.volume_hu is None:
             return None, None
-        img = self.volume_hu[self.current_3d_pos[0]]
+        z = self.current_3d_pos[0]
+        img = np.asarray(self.volume_hu[z], dtype=np.float64)
         denom = img.max() - img.min()
         if not np.isfinite(denom) or denom <= 0:
             # 均匀切片（空白定位像、全空气层）：归一化没有意义，重建出来必是全黑，
             # 而耗时栏照样报成功。直接判为不可重建，由调用方给提示。
             return None, None
-        norm = (img - img.min()) / denom
-        norm = norm.astype(np.float32)
-        # 与 recon.prepare_small_image 同一处理：radon(circle=True) 只作用于内切圆，
-        # 圆外像素根本不进弦图。不掩膜的话 V1 展示的「真值」含有重建永远拿不到的
-        # 内容，误差图便把这部分算成算法误差——实测圆内 FBP 峰值差达显示范围的 26.9%，
-        # 而 skimage 的警告只进 stderr，界面上看不到。
-        norm = norm * recon_lib._circle_mask(norm.shape[0]) if norm.shape[0] == norm.shape[1] \
-            else norm
-        return norm, ("Origin" if self.is_english else "原图")
+        norm = ((img - img.min()) / denom).astype(np.float32)
+        ds = self.dicom_datasets[z]
+        spacing = (tuple(self._dcm_float(ds, 'PixelSpacing', 1.0, idx=i) for i in (0, 1))
+                   if self.inplane_spacing_valid else (1.0, 1.0))
+        field = recon_lib.projection_field(norm, spacing, max_side=matrix_size or 512,
+                                           fixed_grid=matrix_size is not None)
+        return field, ("Origin" if self.is_english else "原图")
 
     def toggle_phantom(self):
         """载入/卸下内置 Shepp-Logan 模体。
@@ -349,7 +417,8 @@ class ReconLabMixin:
         留着会让「模体的弦图」配上「真实数据的原图」，是最容易骗过自己的那类不一致。
         """
         on = self._phantom_img is None
-        self._phantom_img = recon_lib.shepp_logan(self.PHANTOM_N) if on else None
+        self._phantom_img = recon_lib.simulation_phantom(self.PHANTOM_N, self.cb_phantom_kind.currentIndex()) if on else None
+        self.cb_phantom_kind.setEnabled(not on)
         self._invalidate_recon_results()
         self.current_sinogram = None
         self.current_theta = None
@@ -370,15 +439,14 @@ class ReconLabMixin:
         # 绕过了按钮可达性，因此一直是绿的。
         self._sync_matrix_buttons()
         e = self.is_english
-        self.btn_phantom.setText(("Unload Phantom" if on else "Load Shepp-Logan Phantom") if e
-                                 else ("卸下模体" if on else "载入 Shepp-Logan 模体"))
+        self.btn_phantom.setText(("Unload Phantom" if on else "Load selected phantom") if e
+                                 else ("卸下模体" if on else "载入所选模体"))
         if on:
             self.display_numpy_image(1, self._phantom_img)
             # 标题必须同步改掉：进入重建实验室时 V1 被标为「真实切片」，模体在场时
             # 仍挂着那个标题等于界面在说谎（截图时发现——只读代码看不出来）
             self.set_view_title(1, "V1 [Phantom · known truth]" if e else "V1 [模体 · 真值已知]")
-            self.lbl_time.setText("Phantom loaded (known ground truth)" if e
-                                  else "已载入模体（真值已知）")
+            self._caption(0, "Phantom loaded (known ground truth)", "已载入模体（真值已知）")
         else:
             self.lbl_time.setText("")
             self.set_view_title(1, "V1 [Ground Truth]" if e else "V1 [真实切片]")
@@ -412,10 +480,16 @@ class ReconLabMixin:
         # 来源选择：有重建结果时对重建图做 Radon，用完清空（下次回到原图/模体）
         if self._last_recon_img is not None:
             img_src = self._last_recon_img
-            src_label = "重建图" if not self.is_english else "Recon"
+            name = self._last_recon_name
+            labels = (f'V4 {name}', f'V4 {name}')
+            # Fourier and matrix solutions can have values outside the native circle.
+            # Preserve the full visible result when it needs a larger projection support.
+            if np.any(img_src[recon_lib._circle_mask(img_src.shape[0]) == 0]):
+                img_src = recon_lib.projection_field(img_src)
             self._last_recon_img = None   # 消费后清空，下次按钮回到源图路径
         else:
-            img_src, src_label = self._recon_source_slice()
+            img_src, _ = self._recon_source_slice()
+            labels = self._projection_source_labels()
             if img_src is None:
                 QMessageBox.information(self, "No source" if self.is_english else "无可重建源图",
                                         "Load a phantom or select a non-uniform image slice."
@@ -427,9 +501,15 @@ class ReconLabMixin:
         start_t = time.perf_counter()
         self.current_sinogram = recon_lib.compute_sinogram(img_src, self.current_theta)
         elapsed = (time.perf_counter() - start_t) * 1000
-        self.lbl_time.setText(f"Radon [{src_label}]: {elapsed:.1f} ms")
-        self.display_numpy_image(2, self.current_sinogram.T)
-        self.set_view_title(2, f"V2 [Sinogram - {src_label}]")
+        self._projected_reference = self._recon_source_identity()
+        self._projection_labels = labels
+        en, zh = labels
+        self._caption(0, f"Radon [{en}]: {elapsed:.1f} ms", f"正投影 [{zh}]：{elapsed:.1f} ms")
+        self.display_numpy_image(1, img_src)
+        size = img_src.shape[0]
+        self._caption(1, f"V1 [Projection input · {en} · {size}x{size}]",
+                      f"V1 [投影输入 · {zh} · {size}x{size}]")
+        self._show_current_sinogram()
         for b in [self.btn_dfr, self.btn_bp, self.btn_fbp]:
             b.setEnabled(True)
         # DL 按钮额外要求模型与 onnxruntime 就绪——缺任一就一直禁用，不给用户
@@ -438,8 +518,8 @@ class ReconLabMixin:
         # 生成新弦图后，V3/V4 的旧重建结果已作废，清空并更新提示标题
         self.views[3]['view'].image_item.setPixmap(QPixmap())
         self.views[4]['view'].image_item.setPixmap(QPixmap())
-        self.set_view_title(3, "V3 [— run reconstruction —]" if self.is_english else "V3 [— 请选择算法重建 —]")
-        self.set_view_title(4, "V4 [— run reconstruction —]" if self.is_english else "V4 [— 请选择算法重建 —]")
+        self._caption(3, "V3 [— run reconstruction —]", "V3 [— 请选择算法重建 —]")
+        self._caption(4, "V4 [— run reconstruction —]", "V4 [— 请选择算法重建 —]")
         self._refresh_recon_empty_states()
 
     def run_bp(self):
@@ -456,9 +536,14 @@ class ReconLabMixin:
         start_t = time.perf_counter()
         recon_bp = recon_lib.compute_bp(self.current_sinogram, self.current_theta)
         elapsed = (time.perf_counter() - start_t) * 1000
-        self.lbl_time.setText(f"BP Time: {elapsed:.1f} ms" if self.is_english else f"纯反投影(BP)耗时: {elapsed:.1f} ms")
+        self._caption(0, f"BP Time: {elapsed:.1f} ms", f"纯反投影(BP)耗时: {elapsed:.1f} ms")
+        self._show_current_sinogram()
+        self.views[3]['view'].set_image(QPixmap())
+        self._caption(3, "V3 [No separate BP comparison]", "V3 [BP 无单独对照图]")
+        self._record_result(recon_bp, 'BP')
         self.display_numpy_image(4, recon_bp)
-        self.set_view_title(4, "V4 [BP Unfiltered]" if self.is_english else "V4 [反投影 BP - 边缘模糊]")
+        self._refresh_recon_empty_states()
+        self._caption(4, "V4 [BP Unfiltered]", "V4 [反投影 BP - 边缘模糊]")
 
     def run_fbp(self):
         """滤波反投影法 (Filtered Back Projection, FBP)——CT 扫描仪最核心的重建算法。
@@ -487,13 +572,17 @@ class ReconLabMixin:
             self._cached_bp_sino = self.current_sinogram
         recon_bp = self._cached_bp
         # compute_fbp 内部处理 'ram-lak' → 'ramp' 的名称映射
-        _, recon_fbp = recon_lib.compute_fbp(self.current_sinogram, self.current_theta, filter_name)
+        interpolation = ('linear', 'nearest', 'cubic')[self.cb_fbp_interp.currentIndex()]
+        _, recon_fbp = recon_lib.compute_fbp(self.current_sinogram, self.current_theta,
+                                             filter_name, interpolation=interpolation)
         elapsed = (time.perf_counter() - start_t) * 1000
-        self.lbl_time.setText(f"FBP ({filter_name}) Time: {elapsed:.1f} ms" if self.is_english else f"FBP ({filter_name})耗时: {elapsed:.1f} ms")
+        self._caption(0, f"FBP ({filter_name}) Time: {elapsed:.1f} ms", f"FBP ({filter_name})耗时: {elapsed:.1f} ms")
+        self._show_current_sinogram()
+        self._record_result(recon_fbp, f'FBP {filter_name}/{interpolation}')
         self.display_numpy_image(3, recon_bp)
-        self.set_view_title(3, "V3 [BP Comparison]" if self.is_english else "V3 [未滤波反投影对比]")
+        self._caption(3, "V3 [BP Comparison]", "V3 [未滤波反投影对比]")
         self.display_numpy_image(4, recon_fbp)
-        self.set_view_title(4, f"V4 [FBP - {filter_name}]" if self.is_english else f"V4 [滤波反投影 FBP - {filter_name}]")
+        self._caption(4, f"V4 [FBP - {filter_name}/{interpolation}]", f"V4 [滤波反投影 FBP - {filter_name}/{interpolation}]")
 
     def run_dl_recon(self):
         """学习式后处理重建：把 ramp-FBP 的条纹伪影交给 CNN 去除（研究三产物）。
@@ -520,14 +609,15 @@ class ReconLabMixin:
             return
         n_now = len(self.current_theta) if self.current_theta is not None else 0
         mism = n_now != RECON_DL_VIEWS
-        e = self.is_english
-        self.lbl_time.setText(f"DL recon time: {ms:.1f} ms" if e else f"深度学习重建耗时: {ms:.1f} ms")
+        self._caption(0, f"DL recon time: {ms:.1f} ms", f"深度学习重建耗时: {ms:.1f} ms")
+        self._show_current_sinogram()
+        self._record_result(out, 'CNN')
         self.display_numpy_image(3, fbp_in)
-        self.set_view_title(3, "V3 [FBP ramp — network input]" if e else "V3 [FBP ramp — 网络输入]")
+        self._caption(3, "V3 [FBP ramp — network input]", "V3 [FBP ramp — 网络输入]")
         self.display_numpy_image(4, out)
-        tag = ((f" ⚠ view mismatch: model trained at {RECON_DL_VIEWS}, now {n_now}" if e
-                else f" ⚠ 视角不匹配：模型训练于 {RECON_DL_VIEWS} 视角，当前 {n_now}") if mism else "")
-        self.set_view_title(4, ("V4 [CNN post-processing]" if e else "V4 [CNN 后处理重建]") + tag)
+        en_tag = f" ⚠ view mismatch: trained at {RECON_DL_VIEWS}, now {n_now}" if mism else ""
+        zh_tag = f" ⚠ 视角不匹配：训练于 {RECON_DL_VIEWS} 视角，当前 {n_now}" if mism else ""
+        self._caption(4, "V4 [CNN post-processing]" + en_tag, "V4 [CNN 后处理重建]" + zh_tag)
 
     def run_dfr(self):
         """直接傅里叶重建法 (Direct Fourier Reconstruction, DFR)。
@@ -563,16 +653,18 @@ class ReconLabMixin:
         elapsed = (time.perf_counter() - start_t) * 1000
         p.close()
 
-        self.lbl_time.setText(f"DFR Time: {elapsed:.1f} ms" if self.is_english else f"傅里叶重建(DFR)耗时: {elapsed:.1f} ms")
+        self._caption(0, f"DFR Time: {elapsed:.1f} ms", f"傅里叶重建(DFR)耗时: {elapsed:.1f} ms")
         # V2 临时征用：展示"二维频域分布图"
         self.display_numpy_image(2, freq_domain_2d, is_freq=True)
-        self.set_view_title(2, "V2 [2D Freq Spectrum]" if self.is_english else "V2 [映射后的二维频域分布]")
+        self._caption(2, "V2 [2D Freq Spectrum]", "V2 [映射后的二维频域分布]")
         # V3 显示：投影的一维傅里叶谱
         self.display_numpy_image(3, fft_1d_display, is_freq=False)
-        self.set_view_title(3, "V3 [1D FFT Spectrum]" if self.is_english else "V3 [投影的一维傅里叶谱]")
+        self._caption(3, "V3 [1D FFT Spectrum]", "V3 [投影的一维傅里叶谱]")
         # V4 显示：重建图像（朝向已在 compute_dfr 内校正，直接 abs 即可）
-        self.display_numpy_image(4, np.abs(recon_dfr))
-        self.set_view_title(4, "V4 [Direct Fourier DFR]" if self.is_english else "V4 [直接傅里叶重建 DFR]")
+        result = np.abs(recon_dfr)
+        self._record_result(result, 'DFR')
+        self.display_numpy_image(4, result)
+        self._caption(4, "V4 [Direct Fourier DFR]", "V4 [直接傅里叶重建 DFR]")
 
     # =========================================================================
     # 矩阵重建准备 + 系统矩阵构建 + 视图刷新
@@ -592,10 +684,10 @@ class ReconLabMixin:
 
         返回：(img_small, sinogram, theta, n)
         """
-        img_norm, _ = self._recon_source_slice()
+        n = int(self.cb_matrix_size.currentText().split('×')[0])
+        img_norm, _ = self._recon_source_slice(matrix_size=n)
         if img_norm is None:
             return None, None, None, None
-        n = int(self.cb_matrix_size.currentText().split('×')[0])
         ar = self._get_n_angles()
         img_small, sinogram, theta = recon_lib.prepare_small_image(img_norm, n, ar, ar * self._get_angle_oversample())
         return img_small, sinogram, theta, n
@@ -705,11 +797,11 @@ class ReconLabMixin:
         pd.setWindowModality(Qt.WindowModal); pd.show(); QApplication.processEvents()
         img_recon, t_ms = recon_lib.compute_dmr(A, p_vec, n)
         pd.close()
-        self._last_recon_img = img_recon   # 供"生成弦图"按钮对重建结果做正向投影
+        self._show_matrix_input(sinogram, theta)
         error_map = np.abs(img_small - img_recon)
 
         self.display_numpy_image(1, recon_lib.upscale_recon(img_small, n))
-        self.display_numpy_image(2, sinogram.T)
+        self._show_current_sinogram()
         self.display_numpy_image(3, recon_lib.upscale_recon(error_map, n))
         self.display_numpy_image(4, recon_lib.upscale_recon(img_recon, n))
         self._fit_recon_views(smooth=False)
@@ -722,11 +814,12 @@ class ReconLabMixin:
         # 但真值本身已被掩到圆内，误差就该在同一支撑上统计。
         _cm = recon_lib._circle_mask(n) > 0
         rmse = float(np.sqrt(np.mean(error_map[_cm] ** 2)))
-        self.set_view_title(1, f"V1 [Orig {n}x{n}]" if self.is_english else f"V1 [原始 {n}x{n}]")
-        self.set_view_title(2, "V2 [Sinogram]" if self.is_english else "V2 [投影弦图]")
-        self.set_view_title(3, f"V3 [Error RMSE={rmse:.4f}]")
-        self.set_view_title(4, f"V4 [DMR {n}x{n}]")
-        self.lbl_time.setText(f"DMR lstsq: {t_ms:.1f} ms" if self.is_english else f"直接矩阵重建耗时: {t_ms:.1f} ms")
+        en, zh = self._projection_labels
+        self._caption(1, f"V1 [Matrix input · {en} · {n}x{n}]", f"V1 [矩阵输入 · {zh} · {n}x{n}]")
+        self._caption(3, f"V3 [Error RMSE={rmse:.4f}]", f"V3 [误差 RMSE={rmse:.4f}]")
+        self._record_result(img_recon, 'DMR')
+        self._caption(4, f"V4 [DMR {n}x{n}]", f"V4 [直接矩阵重建 DMR {n}x{n}]")
+        self._caption(0, f"DMR lstsq: {t_ms:.1f} ms", f"直接矩阵重建耗时: {t_ms:.1f} ms")
 
     # =========================================================================
     # ART / SIRT / ASD-POCS 迭代重建
@@ -738,6 +831,7 @@ class ReconLabMixin:
     ITER_OPTIONS = {
         'ART':      (["10", "20", "50"], 1),
         'SIRT':     (["10", "20", "50"], 1),
+        'SART':     (["1", "2", "5"], 1),
         # 50 是实测第一个胜过 FBP 的档（0.0672 对 FBP 0.0995）。耗时与轮数成正比，
         # 默认 32×32 下约 8.8 ms/轮（300 轮 ≈2.7 s），64×64 下约 37 ms/轮——
         # 绝对秒数随机器与负载变化，此处只作量级参考。
@@ -784,11 +878,12 @@ class ReconLabMixin:
         img_small, sinogram, theta, n = self._prepare_small_image_and_sinogram()
         if img_small is None:
             return
-        A = self._build_system_matrix(n, theta)
-        if A is None:
-            return   # 系统矩阵构建失败已提示，安全退出
-        p_vec = sinogram.flatten().astype(np.float32)
         method = self.cb_art_method.currentText()
+        if method != 'SART':
+            A = self._build_system_matrix(n, theta)
+            if A is None:
+                return
+            p_vec = sinogram.flatten().astype(np.float32)
         n_iter = int(self.cb_art_iter.currentText())
         prog_iter = QProgressDialog(
             f"Running {method} ({n_iter} iterations)..." if self.is_english else f"正在运行 {method}（共 {n_iter} 次迭代）...",
@@ -811,19 +906,21 @@ class ReconLabMixin:
             prog_iter.setValue(it + 1)
             QApplication.processEvents()
 
-        solver = {'ART': recon_lib.compute_art,
-                  'SIRT': recon_lib.compute_sirt,
-                  'ASD-POCS': recon_lib.compute_asdpocs}.get(method, recon_lib.compute_sirt)
-        img_recon, t_ms = solver(
-            A, p_vec, n, n_iter, cancel_check=_cancel, progress_cb=_progress)
+        if method == 'SART':
+            img_recon, t_ms = recon_lib.compute_sart(sinogram, theta, n_iter,
+                                                     cancel_check=_cancel, progress_cb=_progress)
+        else:
+            solver = {'ART': recon_lib.compute_art, 'SIRT': recon_lib.compute_sirt,
+                      'ASD-POCS': recon_lib.compute_asdpocs}[method]
+            img_recon, t_ms = solver(A, p_vec, n, n_iter, cancel_check=_cancel, progress_cb=_progress)
 
         prog_iter.close()
         n_done = done[0]                   # 实际完成轮数；未取消时等于 n_iter
+        self._show_matrix_input(sinogram, theta)
 
-        self._last_recon_img = img_recon   # 供"生成弦图"按钮对重建结果做正向投影
         error_map = np.abs(img_small - img_recon)
         self.display_numpy_image(1, recon_lib.upscale_recon(img_small, n))
-        self.display_numpy_image(2, sinogram.T)
+        self._show_current_sinogram()
         self.display_numpy_image(3, recon_lib.upscale_recon(error_map, n))
         self.display_numpy_image(4, recon_lib.upscale_recon(img_recon, n))
         self._fit_recon_views(smooth=False)
@@ -835,15 +932,15 @@ class ReconLabMixin:
         # 但真值本身已被掩到圆内，误差就该在同一支撑上统计。
         _cm = recon_lib._circle_mask(n) > 0
         rmse = float(np.sqrt(np.mean(error_map[_cm] ** 2)))
-        self.set_view_title(1, f"V1 [Orig {n}x{n}]" if self.is_english else f"V1 [原始 {n}x{n}]")
-        self.set_view_title(2, "V2 [Sinogram]" if self.is_english else "V2 [投影弦图]")
-        self.set_view_title(3, f"V3 [Error RMSE={rmse:.4f}]")
+        en, zh = self._projection_labels
+        self._caption(1, f"V1 [Matrix input · {en} · {n}x{n}]", f"V1 [矩阵输入 · {zh} · {n}x{n}]")
+        self._caption(3, f"V3 [Error RMSE={rmse:.4f}]", f"V3 [误差 RMSE={rmse:.4f}]")
         _cancelled = n_done < n_iter
         _tag = f"{n_done}/{n_iter}it" if _cancelled else f"{n_iter}it"
-        self.set_view_title(4, f"V4 [{method} {_tag} {n}x{n}]"
-                            + (" (cancelled)" if _cancelled and self.is_english else
-                               "（已取消）" if _cancelled else ""))
-        _sfx = ((f"  ← cancelled, not the {n_iter}-iteration result" if self.is_english
-                 else f"  ← 已取消，非 {n_iter} 次迭代的结果") if _cancelled else "")
-        self.lbl_time.setText((f"{method} ({_tag}): {t_ms:.1f} ms" if self.is_english
-                               else f"{method} ({_tag} 迭代)耗时: {t_ms:.1f} ms") + _sfx)
+        self._record_result(img_recon, f'{method} {_tag}')
+        en_suffix = ' (cancelled)' if _cancelled else ''
+        zh_suffix = '（已取消）' if _cancelled else ''
+        self._caption(4, f"V4 [{method} {_tag} {n}x{n}]{en_suffix}",
+                      f"V4 [{method} {_tag} {n}x{n}]{zh_suffix}")
+        self._caption(0, f"{method} ({_tag}): {t_ms:.1f} ms{en_suffix}",
+                      f"{method} ({_tag} 迭代)耗时: {t_ms:.1f} ms{zh_suffix}")

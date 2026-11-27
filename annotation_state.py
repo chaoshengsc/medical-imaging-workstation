@@ -37,6 +37,8 @@ class AnnotationLayer:
     readonly: bool = False
     provenance: dict = field(default_factory=lambda: {'origin': 'empty', 'modified': False})
     lesion_id: str | None = None
+    display_name: str = ''
+    color_hex: str = ''
 
 
 @dataclass(frozen=True)

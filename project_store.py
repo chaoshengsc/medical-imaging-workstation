@@ -19,6 +19,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+import tumor_model_admission as admission
 from annotation_state import AnnotationLayer, EditCommand, EditHistory, MaskChunk
 from mpr_geometry import annotation_points
 from series_registration import validate_registration_state
@@ -173,6 +174,10 @@ def _validate_annotations(annotations, shape, geometry):
 
 def _validate_layer_metadata(layers):
     for layer in layers.values():
+        if (not isinstance(layer.display_name, str) or len(layer.display_name) > 80
+                or not isinstance(layer.color_hex, str)
+                or (layer.color_hex and not re.fullmatch(r'#[0-9a-fA-F]{6}', layer.color_hex))):
+            raise ProjectError('Invalid object display properties')
         if (type(layer.readonly) is not bool or not isinstance(layer.layer_id, str) or not layer.layer_id
                 or layer.kind not in ('organ', 'lesion') or not isinstance(layer.provenance, dict)
                 or (layer.kind == 'lesion' and not layer.readonly and not isinstance(layer.lesion_id, str))):
@@ -251,8 +256,9 @@ def capture_project_snapshot(document):
             meta['patient_id'] = ident[0]
             if ident[1] is not None:
                 meta['patient_issuer'] = ident[1]
-        elif record.patient_id is not None:
-            meta['patient_id'] = ''
+        else:
+            if record.patient_id is not None:
+                meta['patient_id'] = ''
             if record.patient_issuer:
                 meta['patient_issuer'] = record.patient_issuer.strip()
         payload = {}
@@ -263,6 +269,8 @@ def capture_project_snapshot(document):
             layer_meta = {'layer_id': layer.layer_id, 'kind': layer.kind, 'readonly': layer.readonly,
                           'provenance': deepcopy(layer.provenance), 'lesion_id': layer.lesion_id,
                           'mask_key': f'm{j}', 'confidence_key': f'c{j}' if layer.confidence is not None else None}
+            if layer.display_name or layer.color_hex:
+                layer_meta.update(display_name=layer.display_name, color_hex=layer.color_hex)
             for key, value in ((f'm{j}', layer.mask), (f'c{j}', layer.confidence)):
                 if value is not None:
                     if value.dtype != np.uint8 or value.shape != shape:
@@ -282,6 +290,7 @@ def capture_project_snapshot(document):
 
 def _validate_patient_metadata(series):
     identities = []
+    issuers = set()
     for meta in series:
         pid = meta.get('patient_id')
         issuer = meta.get('patient_issuer')
@@ -290,9 +299,9 @@ def _validate_patient_metadata(series):
                 or ('patient_id' in meta and pid is None)
                 or ('patient_issuer' in meta and issuer is None)):
             raise ProjectError('Invalid series patient_id metadata')
+        if issuer is not None and (pid or issuer.strip()):
+            issuers.add(issuer.strip())
         if pid is None:
-            if issuer:
-                raise ProjectError('Invalid series patient_id metadata')
             continue
         pid = pid.strip()
         if not pid:
@@ -300,6 +309,8 @@ def _validate_patient_metadata(series):
                 raise ProjectError('Project series cannot mix multiple patients')
             continue
         identities.append((pid, issuer.strip() if issuer is not None else None))
+    if len(issuers) > 1:
+        raise ProjectError('Project series cannot mix issuers')
     try:
         return merge_patient_identities(identities)
     except ValueError as exc:
@@ -446,10 +457,45 @@ def _summary_csv(manifest):
     return output.getvalue().encode('utf-8')
 
 
+def _summary_type(layer, layers, masks, meta):
+    """Carry a saved type only across the exact, unedited lesion mask in this series."""
+    version = layer['layer_id'] if layer['readonly'] else layer['provenance'].get('ai_version')
+    original = layers.get(version) if isinstance(version, str) else None
+    if (original is None or not original['readonly'] or layer['kind'] != 'lesion'
+            or original['kind'] != 'lesion' or not layer['lesion_id']
+            or layer['lesion_id'] != original['lesion_id'] or layer['provenance'].get('modified')):
+        return None, None
+    provenance = original['provenance']
+    card = next((c for c in admission.PRODUCT_LESION_TYPE_CARDS
+                 if (c.model_id, c.version) == (provenance.get('model_id'), provenance.get('model_version'))), None)
+    if card is None or provenance.get('modified'):
+        return None, None
+    mask = masks[original['mask_key']]
+    if original is not layer and not np.array_equal(mask, masks[layer['mask_key']]):
+        return None, None
+    ai_layer = AnnotationLayer(version, mask, kind='lesion', readonly=True,
+                               provenance=provenance, lesion_id=original['lesion_id'])
+    source = meta['source_binding']
+    reference = admission.project_source_key(source, meta['geometry_binding'])
+    decision = admission.qualify_bound_lesion_type(card, provenance, ai_layer, reference, tuple(source['shape']))
+    return (provenance['type_prediction'], version) if decision.admitted else (None, None)
+
+
+def _bind_summary_types(meta, masks, *, restoring=False):
+    layers = {layer['layer_id']: layer for layer in meta['layers']}
+    types = {lid: _summary_type(layer, layers, masks, meta) for lid, layer in layers.items()}
+    for row in meta['statistics']:
+        prediction, version = types[row['layer_id']]
+        if ((restoring or row['statistics_status'] == 'cached')
+                and (row['type_prediction'], row['type_result_version']) != (prediction, version)):
+            prediction = version = None
+        row.update(type_prediction=prediction, type_result_version=version,
+                   type_status='predicted' if prediction else 'unknown')
+
+
 def _build_summary(snapshot, manifest, saved_at):
     for meta in manifest['series']:
         source = snapshot.sources[meta['series_uid']]
-        layer_index = {layer['layer_id']: layer for layer in meta['layers']}
         records = []
         for layer in meta['layers']:
             lid = layer['layer_id']
@@ -461,19 +507,15 @@ def _build_summary(snapshot, manifest, saved_at):
                                revision=manifest['revision'])
             else:
                 rows = _label_statistics(snapshot.arrays[meta['file']][layer['mask_key']], source)
-                original = layer if layer['readonly'] else layer_index.get(layer['provenance'].get('ai_version'))
-                prediction = original['provenance'].get('type_prediction') if original and layer['kind'] == 'lesion' else None
-                prediction = prediction if isinstance(prediction, str) and prediction else None
                 for row in rows:
                     row.update(series_uid=meta['series_uid'], layer_id=lid, lesion_id=layer['lesion_id'],
-                        kind=layer['kind'], readonly=layer['readonly'], type_prediction=prediction,
-                        type_status='predicted' if prediction else 'unknown',
-                        type_result_version=original['layer_id'] if prediction else None,
+                        kind=layer['kind'], readonly=layer['readonly'],
                         modified=bool(layer['provenance'].get('modified')), provenance=layer['provenance'],
                         source_connected=source is not None, statistics_status='computed' if source else 'source-unavailable',
                         statistics_computed_at=saved_at if source else None, saved_at=saved_at, revision=manifest['revision'])
             records.extend(rows)
         meta['statistics'] = records
+        _bind_summary_types(meta, snapshot.arrays[meta['file']])
     return _summary_csv(manifest)
 
 
@@ -499,7 +541,8 @@ def save_project_snapshot(snapshot, path, *, limits=None):
                               annotations=_annotations_restore(meta['annotations']), cursor=meta['cursor'])
         record.layers = {layer['layer_id']: AnnotationLayer(layer['layer_id'], payload[layer['mask_key']],
             payload[layer['confidence_key']] if layer['confidence_key'] else None,
-            layer['kind'], layer['readonly'], layer['provenance'], layer['lesion_id']) for layer in meta['layers']}
+            layer['kind'], layer['readonly'], layer['provenance'], layer['lesion_id'], layer.get('display_name', ''),
+            layer.get('color_hex', '')) for layer in meta['layers']}
         record.active_layer_id = meta['active_layer_id']
         verifier.series[meta['series_uid']] = record
     try:
@@ -743,7 +786,8 @@ def load_project_snapshot(path, *, limits=None, recover_history=False):
                             if confidence is not None:
                                 confidence.flags.writeable = False
                         layers[layer['layer_id']] = AnnotationLayer(layer['layer_id'], mask, confidence,
-                            layer['kind'], layer['readonly'], layer['provenance'], layer['lesion_id'])
+                            layer['kind'], layer['readonly'], layer['provenance'], layer['lesion_id'],
+                            layer.get('display_name', ''), layer.get('color_hex', ''))
                 _validate_layer_metadata(layers)
                 if (meta['active_layer_id'] not in layers or layers[meta['active_layer_id']].readonly
                         or not {'working-organs', 'working-manual'} <= layers.keys()):
@@ -764,6 +808,11 @@ def load_project_snapshot(path, *, limits=None, recover_history=False):
                                    digest=manifest['summary']['sha256'])
             if summary != _summary_csv(manifest):
                 raise ProjectError('CSV summary does not describe the manifest revision')
+            # Verify archived CSV first, then reconcile legacy cached rows with the restored masks.
+            for meta in manifest['series']:
+                record = doc.series[meta['series_uid']]
+                masks = {item['mask_key']: record.layers[item['layer_id']].mask for item in meta['layers']}
+                _bind_summary_types(meta, masks, restoring=True)
             try:
                 doc.history = _load_history(package, manifest, doc, limits)
             except (ValueError, KeyError, TypeError, AttributeError, IndexError, zlib.error,
@@ -980,7 +1029,7 @@ def load_working_mask_npz(path, *, limits=None):
 
 
 def import_working_mask_npz(document, series_uid, path, *, layer_id=None, cursor=None,
-                            view_plane=None, limits=None):
+                            view_plane=None, limits=None, confirm_object_copy=None):
     """校验独立工作图层 .npz 并在匹配当前已连接来源时作为可撤销操作导入工作图层。"""
     if document is None or not isinstance(document.study_uid, str) or not document.study_uid:
         raise ProjectError('Working mask import requires a bound Study')
@@ -1009,6 +1058,15 @@ def import_working_mask_npz(document, series_uid, path, *, layer_id=None, cursor
         raise ProjectError(
             f"Working mask kind ({meta['kind']}) does not match the selected working layer ({target_layer.kind})"
         )
+    if meta['kind'] == 'lesion' and meta['lesion_id'] != target_layer.lesion_id:
+        source_layer = record.layers.get(meta['layer_id'])
+        source_name = (source_layer.display_name if source_layer is not None
+                       and source_layer.lesion_id == meta['lesion_id'] else '')
+        imported_object = f"{source_name or meta['layer_id']} ({meta['lesion_id'][:8]})"
+        if confirm_object_copy is None:
+            raise ProjectError(f"请选择原标注对象 / Select the original object: {imported_object}")
+        if not confirm_object_copy(imported_object):
+            return loaded, None
     imported_at = datetime.now(timezone.utc).isoformat()
     new_provenance = {
         'origin': 'imported-working-mask',

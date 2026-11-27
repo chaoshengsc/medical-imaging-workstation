@@ -503,6 +503,15 @@ def _canonical_digest(value):
     return hashlib.sha256(encoded).hexdigest()
 
 
+def project_source_key(binding, geometry):
+    """Derive the same source key from validated project metadata online or offline."""
+    if geometry is None or binding['modality'] != 'MR':
+        return None
+    return SourceBinding(binding['study_uid'], binding['series_uid'], binding['digest'],
+                         _canonical_digest(geometry),
+                         _canonical_digest([frame['sop'] for frame in binding['frames']]))
+
+
 def qualify_vs_t1_source(series):
     """Rebuild a real ``SeriesVolume`` and derive its immutable VS source key."""
     # Local import keeps the admission module independent of the DICOM loader at
@@ -534,14 +543,7 @@ def qualify_vs_t1_source(series):
     if failed:
         return VSQualificationDecision(
             False, 'vs-t1-source-qualification', tuple(dict.fromkeys(failed)))
-    ordered_sops = [str(ds.SOPInstanceUID) for ds in rebuilt.datasets]
-    binding = SourceBinding(
-        study_instance_uid=rebuilt.study_uid,
-        series_instance_uid=rebuilt.series_uid,
-        source_digest=rebuilt.source_binding['digest'],
-        geometry_digest=_canonical_digest(rebuilt.geometry_binding),
-        ordered_sop_digest=_canonical_digest(ordered_sops),
-    )
+    binding = project_source_key(rebuilt.source_binding, rebuilt.geometry_binding)
     return VSQualificationDecision(
         True, 'vs-t1-source-qualification', (), binding)
 
@@ -1337,6 +1339,17 @@ def qualify_lesion_type_prediction(card, prediction_record, *, series=None, laye
        carry that lesion ID, version, mask, and source binding; both layer and
        current source series are required for admission.
     """
+    reference = qualify_vs_t1_source(series).source_binding if series is not None else None
+    shape = getattr(getattr(series, 'volume', None), 'shape', None)
+    return qualify_bound_lesion_type(card, prediction_record, layer, reference, shape)
+
+
+# Only product-approved classifiers may author persisted type predictions.
+PRODUCT_LESION_TYPE_CARDS = ()
+
+
+def qualify_bound_lesion_type(card, prediction_record, layer, reference, source_shape):
+    """Check the prediction against an independently verified source key and mask grid."""
     failed = list(lesion_type_admission(card).failed_gates)
     if prediction_record is None:
         failed.append('prediction_record')
@@ -1375,20 +1388,13 @@ def qualify_lesion_type_prediction(card, prediction_record, *, series=None, laye
         failed.append('mask_sha256')
     else:
         mask = getattr(layer, 'mask', None)
-        source_shape = getattr(getattr(series, 'volume', None), 'shape', None)
         if (not isinstance(mask, np.ndarray) or mask.dtype != np.uint8 or mask.ndim != 3
                 or mask.shape != source_shape or not mask.any() or _actual_mask_digest(mask) != mask_sha):
             failed.append('mask_sha256')
 
     binding = _coerce_source_binding(_result_value(prediction_record, 'source_binding'))
-    if not _binding_complete(binding):
+    if not _binding_complete(binding) or binding != reference:
         failed.append('source_binding')
-    elif series is None:
-        failed.append('source_binding')
-    else:
-        qualified = qualify_vs_t1_source(series)
-        if not qualified.qualified or qualified.source_binding != binding:
-            failed.append('source_binding')
 
     provenance = getattr(layer, 'provenance', None)
     layer_binding = _coerce_source_binding(provenance.get('source_binding')) if isinstance(provenance, Mapping) else None

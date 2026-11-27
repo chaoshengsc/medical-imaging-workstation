@@ -13,8 +13,15 @@
 # =============================================================================
 import os
 import sys
+import tempfile
 import time
 import traceback
+
+# Tests and modules that reuse these GUI fixtures must never update the user's recent project.
+# Keep a strong reference so QSettings workers can finish before the temporary path expires.
+if not os.environ.get("MUI_PROJECT_SETTINGS_INI", "").strip():
+    _GUI_SETTINGS_TEMP = tempfile.TemporaryDirectory(prefix="mui-test-settings-")
+    os.environ["MUI_PROJECT_SETTINGS_INI"] = os.path.join(_GUI_SETTINGS_TEMP.name, "gui.ini")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -2081,10 +2088,10 @@ def test_compare_registration_label_truth():
         def set_view_title(self, vid, text):
             self.titles[vid] = text
 
-        def _show_windowed(self, vid, hu2d, ww, wl):
+        def _show_windowed(self, vid, hu2d, ww, wl, *, slice_index=0):
             pass                          # 渲染不在本测试范围内
 
-        def _comparison_pixel_spacing(self, vid):
+        def _comparison_pixel_spacing(self, vid, slice_index=0):
             return (1.0, 1.0)             # 本测试的两份合成数组位于相同的方形像素网格
 
     rs = _np.random.RandomState(0)
@@ -3004,7 +3011,9 @@ def test_undo_restores_confidence():
     print("[撤销：置信度一并还原 / 清空快照不被顶掉]")
     import main as _m
     v = _m.MedicalViewer.__new__(_m.MedicalViewer)
-    v.recon_mode_active = True                    # 让 _undo_mask_edit 跳过重绘
+    v.recon_mode_active = v.compare_mode_active = False
+    v._display_layer_id = None
+    v.update_display = lambda: None               # 在支持撤销的阅片模式下隔离数值回归
     v._update_organ_stats = lambda *a, **k: None
     v.volume_hu = np.zeros((6, 16, 16), np.float32)
     v.volume_mask = np.zeros((6, 16, 16), np.uint8); v.volume_mask[2:4, 4:9, 4:9] = 5
@@ -5636,12 +5645,73 @@ def test_compare_physical_grid_chain(app):
             check(all(np.isclose(v.views[i]['view'].transform().m22() /
                                  v.views[i]['view'].transform().m11(), 0.5) for i in (1, 2, 3)),
                   "对比图实际纵横缩放比与 0.6/1.2 mm 物理比例一致")
+            check(v._read_compare_dir(paths[0])[0] is None, "既往目录仅含当前序列时拒绝自比较")
+            import shutil
+            mixed = os.path.join(root, 'mixed')
+            shutil.copytree(paths[0], os.path.join(mixed, 'current'))
+            shutil.copytree(paths[1], os.path.join(mixed, 'prior'))
+            _, selected = v._read_compare_dir(mixed)
+            check(selected and selected[0].SeriesInstanceUID == v.compare_datasets[0].SeriesInstanceUID,
+                  "目录同时含本次和既往时选中不同 UID 的既往序列")
             # 同网格但像素非方形，二维像素旋转不是物理刚性旋转；仅能做平移。
             with patch.object(registration, 'register_rigid', wraps=registration.register_rigid) as reg:
                 v.chk_register.setChecked(True); v.update_display()
                 check(reg.called and all(c.kwargs.get('max_angle') == 0 for c in reg.call_args_list),
                       "各向异性像素不做错误的像素空间角度旋转")
             v._exit_compare_mode()
+            v.compare_volume, v.compare_datasets = v._read_compare_dir(paths[1])
+            for i, ds in enumerate(v.compare_datasets):
+                ds.ImagePositionPatient[2] = i * 5.0
+            v._enter_compare_mode()
+            v.combo_layout.setCurrentIndex(2)
+            with patch.object(registration, 'register_rigid', wraps=registration.register_rigid) as reg:
+                v.current_3d_pos[0] = 2
+                v._render_compare()
+                check(reg.called and 'RMSE' in v.views[2]['title_label'].text(), "层距不同但真实同层仍可定量")
+                reg.reset_mock()
+                v.current_3d_pos[0] = 1
+                v._render_compare()
+                check(not reg.called and 'RMSE' not in v.views[2]['title_label'].text()
+                      and v.views[3]['view'].image_item.pixmap().isNull(),
+                      "重叠范围内层间空隙只显示最近图像，清除上一层差值")
+            v._exit_compare_mode()
+            # Small per-pixel header tolerances can accumulate across the image.
+            v.compare_volume, v.compare_datasets = v._read_compare_dir(paths[1])
+            v.compare_datasets[1].PixelSpacing[1] += 0.0009
+            v._enter_compare_mode()
+            v.combo_layout.setCurrentIndex(2)
+            with patch.object(registration, 'register_rigid', wraps=registration.register_rigid) as reg:
+                v.current_3d_pos[0] = 0
+                v._render_compare()
+                check(reg.called and 'RMSE' in v.views[2]['title_label'].text(), "首片的像素中心逐点对应")
+                reg.reset_mock()
+                v.current_3d_pos[0] = 1
+                v._render_compare()
+                check(not reg.called and 'RMSE' not in v.views[2]['title_label'].text()
+                      and v.views[3]['view'].image_item.pixmap().isNull()
+                      and np.allclose(v.views[2]['view'].pixel_spacing, (0.6, 1.2009)),
+                      "实际配对层使用自身间距，边缘误差超限时清除差值")
+            v._exit_compare_mode()
+            # Equal per-series projections can hide a normal offset. A shared origin
+            # can also hide a tilt whose far edge separates by more than 0.001 mm.
+            angle = 0.00008
+            for normal_offset in (-0.008, 0.0):
+                v.compare_volume, v.compare_datasets = v._read_compare_dir(paths[1])
+                for cur_ds, prior_ds in zip(v.dicom_datasets, v.compare_datasets, strict=True):
+                    cur_ds.ImagePositionPatient[0] = 100
+                    prior_ds.ImagePositionPatient[0] = 100
+                    prior_ds.ImagePositionPatient[2] += normal_offset
+                    prior_ds.ImageOrientationPatient = [float(np.cos(angle)), 0, -float(np.sin(angle)), 0, 1, 0]
+                v._enter_compare_mode()
+                v.combo_layout.setCurrentIndex(2)
+                v.current_3d_pos[0] = 0
+                v._render_compare()
+                check('RMSE' not in v.views[2]['title_label'].text()
+                      and v.views[3]['view'].image_item.pixmap().isNull(),
+                      f"微倾斜序列的原点或边缘超出同层容差时拒绝差值，原点偏移 {normal_offset} mm")
+                v._exit_compare_mode()
+                for cur_ds in v.dicom_datasets:
+                    cur_ds.ImagePositionPatient[0] = 0
             v.compare_volume, v.compare_datasets = v._read_compare_dir(paths[2])
             with patch.object(registration, 'register_rigid', wraps=registration.register_rigid) as reg:
                 v._enter_compare_mode(); v.combo_layout.setCurrentIndex(2); app.processEvents()

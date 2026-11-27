@@ -10,6 +10,7 @@
 #       Mixin，若放到 Mixin 会被遮蔽，故留在 MedicalViewer 本体。
 # =============================================================================
 
+import numpy as np
 from PySide6.QtCore import QTimer
 
 import mpr_geometry
@@ -62,12 +63,23 @@ class InteractionMixin:
         if mapping is not None:
             voxel = mapping.scene_to_voxel(scene_pos.x(), scene_pos.y())
             if voxel is None:
+                self.lbl_hud.clear()
                 return
             z, y, x = voxel
         else:
             z, y, x = mpr_geometry.hover_to_voxel(source_plane, pos_x, pos_y,
                                                   tuple(self.current_3d_pos), self.volume_hu.shape)
-        self._update_hud(z, y, x)  # HUD 实时更新，不依赖 MPR 联动开关
+        vd = self.views[vid]
+        sampled = vd.get('annotation_intensity')
+        if sampled is not None and 0 <= scene_pos.x() < sampled.shape[1] and 0 <= scene_pos.y() < sampled.shape[0]:
+            projection = vd.get('display_projection')
+            self._update_hud(z, y, x, value=sampled[pos_y, pos_x] if projection else None,
+                             projection=projection)
+        elif sampled is None:
+            self._update_hud(z, y, x)
+        else:
+            self.lbl_hud.clear()
+            return
         if any(vd['view'].is_drawing for vd in self.views.values()):
             return  # 预览期间 hover 只更新提示，不换面或触发清除预览的重绘。
         if not self.btn_mpr.isChecked():
@@ -92,14 +104,21 @@ class InteractionMixin:
                       mpr_geometry.voxel_to_crosshair(vdata['plane'], z, y, x, self.volume_hu.shape))
             vdata['view'].draw_crosshair(cx, cy)
 
-    def _update_hud(self, z, y, x):
+    def _update_hud(self, z, y, x, *, value=None, projection=None):
         """更新光标 HUD：显示 (x,y,z) 坐标、该体素 HU 值、以及所在器官（若有分割）。"""
-        hu = float(self.volume_hu[z, y, x])
+        hu = float(self.volume_hu[z, y, x] if value is None else value)
         unit = "HU" if getattr(self, 'hu_calibrated', False) else (
             "stored value" if self.is_english else "原始值")
         txt = f"({x}, {y}, {z})  {hu:.0f} {unit}"
-        if self.volume_mask is not None:
-            lid = int(self.volume_mask[z, y, x])
+        if projection:
+            self.lbl_hud.setText(f'{projection}  {txt}')
+            return
+        display_mask, objects = self._visible_object_masks()
+        hits = [item for item in objects if item.mask[z,y,x]]
+        if hits:
+            txt += ' · ' + ', '.join(self.cb_layers.itemText(self.cb_layers.findData(item.layer_id)) for item in hits)
+        elif display_mask is not None:
+            lid = int(display_mask[z, y, x])
             if lid != 0:
                 name = self.organ_names.get(lid, ("", ""))[1 if self.is_english else 0]
                 if name:
@@ -200,5 +219,18 @@ class InteractionMixin:
             "stored value" if self.is_english else "原始值")
         plane_name = names[plane] if mapping is not None or getattr(self, 'canonical_orientation', False) else (
             "Source plane" if self.is_english else "原始体素平面")
+        sampled = vd.get('annotation_intensity')
+        if sampled is not None and not (0 <= px < sampled.shape[1] and 0 <= py < sampled.shape[0]):
+            self.lbl_hu_value.clear()
+            return
+        value = float(self.volume_hu[idx])
+        detail = ''
+        if sampled is not None:
+            shown = float(sampled[py, px])
+            if vd.get('display_projection'):
+                value = shown
+                plane_name += ' · ' + vd['display_projection']
+            elif mapping is not None and not np.isclose(value, shown):
+                detail = (f' · interpolated {shown:.1f}' if self.is_english else f' · 显示插值 {shown:.1f}') + ' ' + unit
         self.lbl_hu_value.setText(
-            f"V{vid} [{plane_name}] ({c[0]}, {c[1]}) : {float(self.volume_hu[idx]):.1f} {unit}")
+            f"V{vid} [{plane_name}] ({c[0]}, {c[1]}) : {value:.1f} {unit}{detail}")

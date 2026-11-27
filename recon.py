@@ -17,7 +17,7 @@ import numpy as np
 import scipy.ndimage as ndimage
 from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import Delaunay
-from skimage.transform import iradon, radon
+from skimage.transform import iradon, iradon_sart, radon
 
 # -------------------------------------------------------------------------
 # 模块级缓存（顶部集中声明，便于阅读时一眼看清全局可变状态）
@@ -113,6 +113,61 @@ _purge_stale_matrix_cache()
 # 正向投影
 # -------------------------------------------------------------------------
 
+
+def _resize_field(image, shape):
+    """Average each covered source pixel on reduction; interpolate pixel centers on enlargement."""
+    field = image
+    for axis in np.argsort(np.asarray(shape) / np.asarray(image.shape)):
+        old = field.shape[axis]
+        new = int(shape[axis])
+        if old == new:
+            continue
+        if new > old:
+            zoom = [1.0, 1.0]
+            zoom[axis] = new / old
+            field = ndimage.zoom(field, zoom, order=1, grid_mode=True, mode='nearest')
+            continue
+        # Interpolating the area integral at bin edges conserves signal at both borders.
+        rows = np.moveaxis(field, axis, 0)
+        edges = np.linspace(0, old, new + 1)
+        index = edges.astype(np.intp)
+        cumulative = np.empty((old + 1, rows.shape[1]), np.float64)
+        cumulative[0] = 0
+        np.cumsum(rows, axis=0, dtype=np.float64, out=cumulative[1:])
+        areas = cumulative[index] + (edges - index)[:, None] * rows[np.minimum(index, old - 1)]
+        field = np.moveaxis((np.diff(areas, axis=0) * (new / old)).astype(np.float32), 0, axis)
+    return field
+
+
+def projection_field(image, spacing=(1.0, 1.0), *, max_side=512, fixed_grid=False):
+    """Fit the entire physical rectangle in Radon's circle with bounded isotropic sampling.
+
+    A fixed grid uses all available resolution for a matrix solver. An analytic field
+    retains native sampling up to the detector limit. Padding has zero attenuation.
+    """
+    image = np.asarray(image)
+    if image.ndim != 2 or not image.size or not isinstance(max_side, int) or max_side < 8:
+        raise ValueError('Projection needs a nonempty 2D image and at least eight detector bins')
+    pitch = np.asarray(spacing, dtype=float)
+    if pitch.shape != (2,) or not np.isfinite(pitch).all() or (pitch <= 0).any():
+        raise ValueError('Projection spacing must contain two positive finite numbers')
+    rows, cols = image.shape
+    row_pitch, col_pitch = pitch
+    largest_pitch = max(row_pitch, col_pitch)
+    physical = np.array([rows * (row_pitch / largest_pitch), cols * (col_pitch / largest_pitch)])
+    diagonal = np.hypot(*physical)
+    scale = (max_side - 4) / diagonal
+    if not fixed_grid:
+        smallest_pitch = min(row_pitch, col_pitch) / largest_pitch
+        if scale * smallest_pitch > 1:
+            scale = 1 / smallest_pitch
+    h, w = np.maximum(1, np.rint(physical * scale)).astype(int)
+    side = max_side if fixed_grid else min(max_side, int(np.ceil(np.hypot(h, w))) + 2)
+    field = np.zeros((side, side), np.float32)
+    y, x = side // 2 - h // 2, side // 2 - w // 2
+    field[y:y + h, x:x + w] = _resize_field(image, (h, w))
+    return field
+
 def compute_sinogram(img_norm: np.ndarray, theta: np.ndarray) -> np.ndarray:
     """对归一化图像执行 Radon 变换，返回弦图。
 
@@ -167,7 +222,7 @@ def compute_bp(sinogram: np.ndarray, theta: np.ndarray) -> np.ndarray:
     return iradon(sinogram, theta=theta, filter_name=None, circle=True)
 
 
-def compute_fbp(sinogram: np.ndarray, theta: np.ndarray, filter_name: str) -> tuple[np.ndarray, np.ndarray]:
+def compute_fbp(sinogram: np.ndarray, theta: np.ndarray, filter_name: str, *, interpolation='linear') -> tuple[np.ndarray, np.ndarray]:
     """滤波反投影（FBP），返回 (recon_bp_unfiltered, recon_fbp)。
 
     同时返回未滤波结果供对比展示，避免调用方重复计算。
@@ -182,7 +237,7 @@ def compute_fbp(sinogram: np.ndarray, theta: np.ndarray, filter_name: str) -> tu
     # 此前只有矩阵/迭代法设了这道防线，解析法没有——防御不一致，此处补齐。
     s = np.nan_to_num(sinogram, nan=0.0, posinf=0.0, neginf=0.0)
     recon_bp = iradon(s, theta=theta, filter_name=None, circle=True)
-    recon_fbp = iradon(s, theta=theta, filter_name=filter_name, circle=True)
+    recon_fbp = iradon(s, theta=theta, filter_name=filter_name, interpolation=interpolation, circle=True)
     return recon_bp, recon_fbp
 
 
@@ -329,6 +384,44 @@ _SHEPP_LOGAN = (
     (0.0230, 0.0230, 0.0, -0.606, 0.0, 0.1),
     (0.0230, 0.0460, 0.06, -0.605, 0.0, 0.1),
 )
+
+
+def compute_sart(sinogram, theta, n_iter, *, cancel_check=None, progress_cb=None):
+    """One SART sweep per iteration on the small parallel-beam projection grid."""
+    measurements = np.asarray(sinogram, dtype=np.float32)
+    angles = np.asarray(theta, dtype=np.float32)
+    if (measurements.ndim != 2 or angles.shape != (measurements.shape[1],)
+            or not measurements.size or not np.isfinite(measurements).all()
+            or not np.isfinite(angles).all() or not isinstance(n_iter, int) or n_iter < 1):
+        raise ValueError('Invalid SART sinogram, angles or iteration count')
+    start = time.perf_counter()
+    image = np.zeros((measurements.shape[0], measurements.shape[0]), np.float32)
+    for i in range(n_iter):
+        if cancel_check and cancel_check():
+            break
+        image = iradon_sart(measurements, theta=angles, image=image, clip=(0, 1))
+        if progress_cb:
+            progress_cb(i)
+    return image, (time.perf_counter() - start) * 1000
+
+
+def simulation_phantom(n, kind=0):
+    """Normalized teaching phantoms for contrast and in-plane resolution comparisons."""
+    if kind == 0:
+        return shepp_logan(n)
+    y, x = np.ogrid[-1:1:complex(n), -1:1:complex(n)]
+    image = np.zeros((n, n), dtype=np.float32)
+    if kind == 1:
+        image[x*x + y*y < .8**2] = .45
+        for offset, contrast in zip((-.4, 0, .4), (.04,.10,.25), strict=True):
+            image[(x-offset)**2+y*y < .14**2] += contrast
+    elif kind == 2:
+        for offset, frequency in zip((-.45, 0, .45), (8,16,32), strict=True):
+            bars = (abs(x-offset)<.15) & (abs(y)<.39) & (np.cos(2*np.pi*frequency*x)>0)
+            image[bars] = 1
+    else:
+        raise ValueError('Unknown phantom')
+    return image
 
 
 def shepp_logan(n: int = 256) -> np.ndarray:
