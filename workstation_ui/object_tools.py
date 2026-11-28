@@ -138,6 +138,83 @@ def _renal_search_window_contact_runs(candidate, seed_index, proposed, affine):
     return _source_slice_runs(renal_search_window_contacts(candidate, seed_index, proposed, affine))
 
 
+@dataclass
+class _AlternatePropagation:
+    mask: np.ndarray
+    available: np.ndarray
+    note: str
+    selected: bool = False
+    optional_slices: np.ndarray | None = None
+
+
+@dataclass
+class _TerminalReviewNavigation:
+    entries: list[tuple[bool, int, str]]
+    manual_slice: int | None = None
+
+
+def _renal_optional_preview(mask, occupied, planes, *, label):
+    """Validate optional source planes without allocating or editing a volume."""
+    optional = np.zeros(len(mask), dtype=bool)
+    overlays = {}
+    for index, plane in planes:
+        if (not 0 <= index < len(mask) or occupied[index] or optional[index]
+                or mask[index].any() or plane.shape != mask.shape[1:]
+                or plane.dtype != np.uint8 or not plane.any()
+                or np.any((plane != 0) & (plane != label))):
+            continue
+        overlays[index] = plane
+        optional[index] = True
+    return overlays, optional
+
+
+def _renal_candidate_indices(mask, included, overlays):
+    """Return native voxel indices for accepted slices, including sparse overlays."""
+    plane_size = mask.shape[1] * mask.shape[2]
+    return np.concatenate([
+        np.flatnonzero(overlays.get(k, mask[k])) + int(k) * plane_size
+        for k in np.flatnonzero(included)
+    ])
+
+
+def _upper_renal_disagreement(assisted, local, seed_index, occupied, affine):
+    axes = affine[:3, :3]
+    pitch = np.linalg.norm(axes[:, 2])
+    area = np.linalg.norm(np.cross(axes[:, 0], axes[:, 1]))
+    step = 1 if axes[2, 2] > 0 else -1
+    upper = np.arange(seed_index + step, len(assisted) if step > 0 else -1, step)
+    occupied_at = np.flatnonzero(occupied[upper])
+    if occupied_at.size:
+        upper = upper[:occupied_at[0]]
+    spans = []
+    for mask in (assisted, local):
+        nonempty = np.flatnonzero(np.any(mask, axis=(1, 2))[upper])
+        spans.append(int(nonempty[-1]) if nonempty.size else -1)
+    ends = tuple(int(upper[pos]) if pos >= 0 else seed_index for pos in spans)
+    start = max(0, min(spans) - int(np.ceil(15. / pitch)))
+    disputed = []
+    for k in upper[start:max(spans) + 1]:
+        a, b = assisted[k] != 0, local[k] != 0
+        difference = np.count_nonzero(a ^ b)
+        if difference * area >= 12. and 4 * difference >= np.count_nonzero(a | b):
+            disputed.append(int(k))
+    return ends, disputed
+
+
+class _PropagationSlices:
+    def __init__(self, available, optional=None):
+        self.optional = np.zeros_like(available) if optional is None else optional.copy()
+        self.available = available | self.optional
+        self.defaults = available & ~self.optional
+        self.checked = self.defaults.copy()
+        self.first, self.last = 0, len(available) - 1
+
+    def update(self, included):
+        included[:] = False
+        selected = slice(self.first, self.last + 1)
+        included[selected] = self.checked[selected]
+
+
 class FatReviewImage(QLabel):
     """Map a review rectangle on the displayed pixmap back to its native slice."""
     region_selected = Signal(int, int, int, int)
@@ -225,6 +302,8 @@ class ObjectToolsMixin:
         self.btn_import_object = QPushButton()
         self.btn_import_object.clicked.connect(self._import_object_bundle)
         edit.addWidget(self.btn_import_object)
+        self.fat_soft_tissue = QCheckBox()
+        results.addWidget(self.fat_soft_tissue)
         self.btn_fat = QPushButton()
         self.btn_fat.clicked.connect(self._show_fat)
         results.addWidget(self.btn_fat)
@@ -269,6 +348,12 @@ class ObjectToolsMixin:
         self.pick_object_action.setEnabled(enabled)
         self.btn_new_lesion.setText("New annotation object" if e else "新建标注对象")
         self.btn_new_lesion.setEnabled(enabled and self._display_layer_id is None)
+        self.fat_soft_tissue.setText("Soft tissue only (exclude identifiable marrow)" if e else "仅量测软组织脂肪（排除可辨骨髓）")
+        self.fat_soft_tissue.setEnabled(self.btn_fat.isEnabled())
+        self.fat_soft_tissue.setToolTip(
+            "Exclude identified narrow closed bone cavities with internal mineral evidence."
+            if e else "排除可辨认的闭合窄骨腔，要求腔内也有矿化证据。"
+        )
         self.btn_fat.setToolTip(
             "Requires calibrated CT and a verified source grid."
             if e
@@ -779,14 +864,117 @@ class ObjectToolsMixin:
                 progress.deleteLater()
         if not context_matches():
             return
-        changed = (result != layer.mask)
-        proposed = np.flatnonzero(np.any(changed, axis=(1, 2)))
-        if not len(proposed):
+        included = np.any(result, axis=(1, 2)) & ~occupied
+        planes = model_proposal.optional_cap_planes if model_proposal is not None else ()
+        seed_label = int(layer.mask[z].max())
+        overlays, optional = _renal_optional_preview(result, occupied, planes, label=seed_label)
+        alternate = None
+        local_slices = None
+        model_used = model_proposal is not None and model_proposal.used_model
+        if model_used and model_proposal.local_mask is not None:
+            local = model_proposal.local_mask
+            if optional.any() or not np.array_equal(local, result):
+                local_slices = np.any(local, axis=(1, 2)) & ~occupied
+                local_optional = local_slices & optional
+                local_slices &= ~local_optional
+                local_note = "\nLocal tracking candidate." if self.is_english else "\n局部跟踪候选。"
+                local_note = self._propagation_note(local, z, local_slices, source, layer, renal, local_note)
+                alternate = _AlternatePropagation(local, local_slices, local_note, optional_slices=local_optional)
+
+        review = _TerminalReviewNavigation([])
+        if model_proposal is not None:
+            for terminal in model_proposal.terminal_review:
+                review.entries.append(self._format_terminal_review(terminal, source.affine, z, local_slices))
+        if alternate is not None and not any(upper for upper, _, _ in review.entries):
+            (model_end, local_end), disputed = _upper_renal_disagreement(result, alternate.mask, z, occupied, source.affine)
+            if disputed:
+                ranges = _source_slice_labels(_source_slice_runs(np.sort(disputed)))
+                note = (
+                    f"Upper end. Model-assisted stops at slice {model_end + 1}, local tracking at slice "
+                    f"{local_end + 1}. Check source slices {ranges}. Apply can be undone to restore the seed."
+                    if self.is_english else
+                    f"上端候选中，模型辅助至第 {model_end + 1} 层，局部跟踪至第 {local_end + 1} 层。"
+                    f"请核对来源层 {ranges}。采纳后可撤销回原种子。"
+                )
+                review.entries.append((True, disputed[0], note))
+        if not (included | optional).any() and (alternate is None or not alternate.available.any()):
             QMessageBox.information(
                 self, title, "未找到可信的相邻层延伸 / No supported extension"
             )
             return
-        ranges = _source_slice_labels(_source_slice_runs(proposed))
+
+        method_note = ""
+        if model_used:
+            added, trimmed = len(model_proposal.added_slices), len(model_proposal.trimmed_slices)
+            method_note = (f"\nLocal model: extended {added} slices and omitted {trimmed} tail slices."
+                           if self.is_english else f"\n本机模型辅助续接 {added} 层，排除末端 {trimmed} 层。")
+            if trimmed:
+                omitted = _source_slice_labels(_source_slice_runs(np.asarray(model_proposal.trimmed_slices)))
+                method_note += (f" Omitted source slices: {omitted}." if self.is_english else f" 省略来源层 {omitted}。")
+        elif use_model:
+            method_note = ("\nLocal tracking supplied this candidate."
+                           if self.is_english else "\n本次候选由局部跟踪生成。")
+            if model_note:
+                method_note += " " + model_note
+        msg = self._propagation_note(result, z, included, source, layer, renal, method_note)
+        if self._preview_volume(source, result, z, title, msg, accept=True,
+                                existing_slices=occupied, included=included, review_ends=renal,
+                                alternate=alternate, terminal_review=review, optional_slices=optional,
+                                optional_overlays=overlays):
+            selected = included & ~occupied
+            if selected.any() and context_matches():
+                local_selected = alternate is not None and alternate.selected
+                chosen = alternate.mask if local_selected else result
+                description = "Propagate object"
+                if model_used:
+                    mode = "local tracking" if local_selected else "model-assisted"
+                    description = f"Propagate kidney using {mode}"
+                    reviewed = _source_slice_labels(_source_slice_runs(np.flatnonzero(included & optional)))
+                    if reviewed:
+                        description += f" · Confirmed terminal source slices {reviewed}"
+                if renal:
+                    indices = _renal_candidate_indices(chosen, selected, {} if local_selected else overlays)
+                    replacement = seed_label
+                else:
+                    indices = (chosen != layer.mask) & selected[:, None, None]
+                    replacement = chosen
+                # The normal editing command clears model confidence only where labels change.
+                doc.edit_mask(
+                    self.active_series_uid, indices, replacement, layer_id=layer.layer_id,
+                    cursor=tuple(self.current_3d_pos), description=description,
+                )
+                self._stop_ai_for_manual_edit()
+                self._sync_committed_edit()
+        elif review.manual_slice is not None and context_matches():
+            self.slider_slice.setValue(review.manual_slice)
+            self._toggle_outline(True)
+
+    def _format_terminal_review(self, review, affine, seed_index, local_slices):
+        direction = review["direction"]
+        upper = direction * affine[2, 2] > 0
+        first, last = review["first_z0"] + 1, review["last_z0"] + 1
+        stop = review["last_accepted_z0"] + 1
+        conflict = review["reason"] == "local_model_divergence"
+        local_stop = ""
+        if local_slices is not None:
+            relative = (np.flatnonzero(local_slices) - seed_index) * direction
+            end = seed_index + direction * max(relative.max(initial=0), 0) + 1
+            local_stop = (f" Local tracking ends at slice {end}."
+                          if self.is_english else f"局部跟踪至第 {end} 层。")
+        if self.is_english:
+            end = "Upper end" if upper else "Lower end"
+            reason = ("Local and model-assisted outlines differ." if conflict else
+                      "The candidate stops after a substantial cross-section.")
+            note = f"{end}. {reason} Candidate ends at slice {stop}.{local_stop} Check source slices {first}–{last}."
+        else:
+            end = "上端" if upper else "下端"
+            reason = "局部与模型辅助轮廓分歧" if conflict else "候选在截面仍较大时停止"
+            note = f"{end}{reason}。候选至第 {stop} 层。{local_stop}请核对来源层 {first}–{last}。"
+        return upper, review["focus_z0"], note
+
+    def _propagation_note(self, mask, z, included, source, layer, renal, method_note):
+        proposed = np.flatnonzero(included)
+        ranges = _source_slice_labels(_source_slice_runs(proposed)) or "—"
         name = layer.display_name or self.cb_layers.currentText()
         msg = (
             f"{name} · Start at source slice {z + 1}. New slices ({len(proposed)}): {ranges}. "
@@ -795,52 +983,26 @@ class ObjectToolsMixin:
             f"{name} · 起始来源层 {z + 1}。新增 {len(proposed)} 层（{ranges}）。"
             "橙色表示新增分割，青色表示保留的已有标注。"
         )
-        if renal:
+        if not renal:
+            return msg
+        msg += (
+            " Start from a clear slice near the middle of the kidney. Check that the first and last "
+            "included slices cover both ends and review where nearby tissue touches the contour. "
+            "Draw any missing slices by hand." if self.is_english else
+            "建议在肾脏中段边界清晰的来源层起笔。采纳前请核对首末层是否覆盖两端，"
+            "并检查轮廓与邻近组织相连的位置。若有漏层，请手动补画。"
+        ) + method_note
+        contact = _renal_search_window_contact_runs(mask, z, proposed, source.affine)
+        if contact:
+            contact_ranges = _source_slice_labels(contact)
             msg += (
-                " Start from a clear slice near the middle of the kidney. Check that the first and last "
-                "included slices cover both ends and review where nearby tissue touches the contour. "
-                "Draw any missing slices by hand." if self.is_english else
-                "建议在肾脏中段边界清晰的来源层起笔。采纳前请核对首末层是否覆盖两端，"
-                "并检查轮廓与邻近组织相连的位置。若有漏层，请手动补画。"
+                f"\nSearch-window contact on source slices {contact_ranges}. Tracking may stop early. "
+                "Check the last candidate and adjacent slices, or redraw on a more complete middle slice."
+                if self.is_english else
+                f"\n来源层 {contact_ranges} 持续贴近局部搜索窗边缘，跟踪可能提前停止。"
+                "请查看末层候选及邻层，或在更居中、轮廓完整的一层重画。"
             )
-            if use_model:
-                added = len(model_proposal.added_slices) if model_proposal is not None else 0
-                trimmed = len(model_proposal.trimmed_slices) if model_proposal is not None else 0
-                if model_proposal is not None and model_proposal.used_model:
-                    msg += (f"\nLocal model: extended {added} slices and omitted {trimmed} tail slices."
-                            if self.is_english else f"\n本机模型辅助续接 {added} 层，排除末端 {trimmed} 层。")
-                    if trimmed:
-                        omitted = _source_slice_labels(_source_slice_runs(np.asarray(model_proposal.trimmed_slices)))
-                        msg += (f" Omitted source slices: {omitted}." if self.is_english else f" 省略来源层 {omitted}。")
-                else:
-                    msg += ("\nLocal tracking supplied this candidate."
-                            if self.is_english else "\n本次候选由局部跟踪生成。")
-                    if model_note:
-                        msg += " " + model_note
-            contact = _renal_search_window_contact_runs(result, z, proposed, source.affine)
-            if contact:
-                contact_ranges = _source_slice_labels(contact)
-                msg += (
-                    f"\nSearch-window contact on source slices {contact_ranges}. Tracking may stop early. "
-                    "Check the last candidate and adjacent slices, or redraw on a more complete middle slice."
-                    if self.is_english else
-                    f"\n来源层 {contact_ranges} 持续贴近局部搜索窗边缘，跟踪可能提前停止。"
-                    "请查看末层候选及邻层，或在更居中、轮廓完整的一层重画。"
-                )
-        included = np.any(changed, axis=(1, 2))
-        comparison = model_proposal.local_mask if model_proposal is not None else None
-        if self._preview_volume(source, result, z, title, msg, accept=True,
-                                existing_slices=occupied, included=included, review_ends=renal,
-                                local_comparison=comparison):
-            changed &= included[:, None, None]
-            if included.any() and context_matches():
-                # The normal editing command clears model confidence only where labels change.
-                doc.edit_mask(
-                    self.active_series_uid, changed, result, layer_id=layer.layer_id,
-                    cursor=tuple(self.current_3d_pos), description="Propagate object",
-                )
-                self._stop_ai_for_manual_edit()
-                self._sync_committed_edit()
+        return msg
 
     def _show_fat(self):
         doc, record, layer = self._object_context()
@@ -861,11 +1023,13 @@ class ObjectToolsMixin:
 
         def advance(z):
             progress.setValue(z)
-            if progress.wasCanceled():
+            if (progress.wasCanceled() or self._active_source is not source
+                    or self.study_document is not doc or doc.revision != revision):
                 raise InterruptedError()
 
         try:
-            mask = fat_mask(source, progress=advance)
+            soft_tissue = self.fat_soft_tissue.isChecked()
+            mask = fat_mask(source, progress=advance, soft_tissue_only=soft_tissue)
         except InterruptedError:
             return
         except ValueError as exc:
@@ -878,7 +1042,8 @@ class ObjectToolsMixin:
             return
         details = {
             "method": "CT body contour HU threshold with air–soft tissue partial-volume suppression, research candidate",
-            "method_version": "mui-ct-fat-body-threshold-v6",
+            "method_version": "mui-ct-fat-body-threshold-v7",
+            "measurement_scope": "soft_tissue_excluding_supported_marrow" if soft_tissue else "all_fat_candidates",
             "lower_hu": -190, "upper_hu": -30, "compartment": "unclassified",
             "review_edits": [],
         }
@@ -888,13 +1053,24 @@ class ObjectToolsMixin:
             if self.is_english
             else "体表轮廓内 −190 至 −30 HU 的脂肪候选，已筛除典型空气界面过渡。请逐层核对薄脂肪，未区分皮下与内脏脂肪。"
         )
+        if soft_tissue:
+            msg += (
+                "\nSoft-tissue scope. Identifiable marrow is excluded where a narrow closed bone cavity "
+                "has internal mineral evidence. Manual restoration is recorded on export."
+                if self.is_english else
+                "\n软组织口径。自动排除有内部矿化证据的闭合窄骨腔内候选，框选恢复会记录在导出清单。"
+            )
+        else:
+            msg += ("\nAll fat candidates. Identifiable marrow remains in scope."
+                    if self.is_english else "\n全脂肪候选口径，骨髓内符合条件的候选也计入。")
         self._preview_volume(
             source, mask, self.current_3d_pos[0], self.btn_fat.text(), msg, save=save, fat_details=details
         )
 
     def _preview_volume(self, source, mask, z, title, note, *, accept=False, save=None,
                         existing_slices=None, included=None, fat_details=None, review_ends=False,
-                        local_comparison=None):
+                        alternate=None, terminal_review=None, optional_slices=None,
+                        optional_overlays=None):
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         lay = QVBoxLayout(dialog)
@@ -915,45 +1091,122 @@ class ObjectToolsMixin:
             (QDialogButtonBox.Ok | QDialogButtonBox.Cancel) if accept else QDialogButtonBox.Close
         )
         rows = slice_statistics(source, mask)
-        if local_comparison is not None:
-            show_local_only = QCheckBox(
-                "Show local-only contour in purple" if self.is_english else "显示局部跟踪独有的紫色轮廓"
+        optional_overlays = optional_overlays or {}
+        for row in slice_statistics(source, optional_overlays, indices=optional_overlays):
+            rows[row[0] - 1] = row
+        has_optional = bool(
+            (optional_slices is not None and optional_slices.any())
+            or (alternate is not None and alternate.optional_slices is not None and alternate.optional_slices.any())
+        )
+        if alternate is not None:
+            choice = QComboBox()
+            choice.setObjectName("renalCandidateChoice")
+            choice.setAccessibleName("Candidate to apply" if self.is_english else "采纳候选")
+            choice.addItems(["Model-assisted", "Local tracking"] if self.is_english else ["模型辅助", "局部跟踪"])
+            lay.addWidget(choice)
+            show_difference = QCheckBox(
+                "Show the other candidate's exclusive regions in purple"
+                if self.is_english else "用紫色显示另一候选独有的区域"
             )
-            show_local_only.setObjectName("renalLocalComparison")
-            lay.addWidget(show_local_only)
-            show_local_only.toggled.connect(lambda: render(slider.value()))
+            show_difference.setObjectName("renalLocalComparison")
+            lay.addWidget(show_difference)
+            show_difference.toggled.connect(lambda: render(slider.value()))
+        if has_optional or (terminal_review is not None and terminal_review.entries):
+            review_buttons = QHBoxLayout()
+            optional_note = None
+            if has_optional:
+                optional_note = QLabel()
+                optional_note.setWordWrap(True)
+                optional_note.setObjectName("renalOptionalSlices")
+                lay.addWidget(optional_note)
+                jump_optional = QPushButton("Find optional slice" if self.is_english else "定位待核末层")
+                jump_optional.setObjectName("renalOptionalJump")
+
+                def jump_to_optional():
+                    pending = np.flatnonzero(selection.optional)
+                    if pending.size:
+                        following = pending[pending > slider.value()]
+                        slider.setValue(int(following[0] if following.size else pending[0]))
+
+                jump_optional.clicked.connect(jump_to_optional)
+                review_buttons.addWidget(jump_optional)
+            for upper, focus, note in (terminal_review.entries if terminal_review is not None else ()):
+                review_note = QLabel(note)
+                review_note.setTextFormat(Qt.PlainText)
+                review_note.setWordWrap(True)
+                review_note.setObjectName("renalUpperDisagreement" if upper else "renalLowerDisagreement")
+                lay.addWidget(review_note)
+                label = ("Review upper end" if upper else "Review lower end") if self.is_english else (
+                    "核对上端" if upper else "核对下端"
+                )
+                jump_to_review = QPushButton(label)
+                jump_to_review.setObjectName("renalUpperDisagreementJump" if upper else "renalLowerDisagreementJump")
+                jump_to_review.clicked.connect(lambda _, k=focus: slider.setValue(k))
+                review_buttons.addWidget(jump_to_review)
+            if terminal_review is not None:
+                outline_here = QPushButton(
+                    "Leave preview and outline here" if self.is_english else "退出预览并在此层圈画"
+                )
+                outline_here.setObjectName("renalOutlineReviewSlice")
+
+                def outline_after_preview():
+                    terminal_review.manual_slice = slider.value()
+                    dialog.reject()
+
+                outline_here.clicked.connect(outline_after_preview)
+                review_buttons.addWidget(outline_here)
+            lay.addLayout(review_buttons)
         if included is not None:
-            candidates = included.copy()
-            individual = candidates.copy()
-            first, last = 0, len(mask) - 1
+            selection = _PropagationSlices(included, optional_slices)
+            selection.update(included)
+            if alternate is not None:
+                choices = [selection, _PropagationSlices(alternate.available, alternate.optional_slices)]
+                masks = [mask, alternate.mask]
+                notes = [note, alternate.note]
+                table_cache = {0: rows}
+
+                def select_candidate(index):
+                    nonlocal mask, rows, selection
+                    alternate.selected = bool(index)
+                    mask, selection = masks[index], choices[index]
+                    if index not in table_cache:
+                        table_cache[index] = slice_statistics(source, mask)
+                    rows = table_cache[index]
+                    intro.setText(notes[index])
+                    selection.update(included)
+                    render(slider.value())
+
+                choice.currentIndexChanged.connect(select_candidate)
             keep = QCheckBox("Apply this proposed slice" if self.is_english else "采纳本候选层")
+            keep.setObjectName("propagationKeepSlice")
             lay.addWidget(keep)
             bounds = QHBoxLayout()
             for label, mode in (
                 ("Start here" if self.is_english else "从此层开始", "start"),
                 ("End here" if self.is_english else "到此层结束", "end"),
-                ("Include all" if self.is_english else "恢复全部候选层", "reset"),
+                (("Reset slice selection" if self.is_english else "恢复默认选层") if has_optional else
+                 ("Include all" if self.is_english else "恢复全部候选层"), "reset"),
             ):
                 button = QPushButton(label)
+                if mode == "reset":
+                    button.setObjectName("propagationResetSlices")
                 button.clicked.connect(lambda _, m=mode: set_bound(m))
                 bounds.addWidget(button)
             lay.addLayout(bounds)
 
             def set_bound(mode):
-                nonlocal first, last
                 if mode == "start":
-                    first, last = slider.value(), max(slider.value(), last)
+                    selection.first, selection.last = slider.value(), max(slider.value(), selection.last)
                 elif mode == "end":
-                    first, last = min(first, slider.value()), slider.value()
+                    selection.first, selection.last = min(selection.first, slider.value()), slider.value()
                 else:
-                    first, last = 0, len(mask) - 1
-                    individual[:] = candidates
-                included[:] = False
-                included[first:last + 1] = individual[first:last + 1]
+                    selection.first, selection.last = 0, len(mask) - 1
+                    selection.checked[:] = selection.defaults
+                selection.update(included)
                 render(slider.value())
 
             def set_included(on):
-                individual[slider.value()] = included[slider.value()] = on
+                selection.checked[slider.value()] = included[slider.value()] = on
                 render(slider.value())
 
             keep.clicked.connect(set_included)
@@ -1038,17 +1291,39 @@ class ObjectToolsMixin:
             )
             gray = np.clip((plane - low) * (255 / max(high - low, 1e-5)), 0, 255).astype(np.uint8)
             rgb = np.repeat(gray[:, :, None], 3, axis=2)
-            fg = mask[index] != 0
+            model_selected = alternate is None or not alternate.selected
+            shown = optional_overlays.get(index, mask[index]) if model_selected else mask[index]
+            fg = shown != 0
             color = (50, 220, 200) if existing_slices is not None and existing_slices[index] else (255, 160, 35)
             if included is not None:
                 buttons.button(QDialogButtonBox.Ok).setEnabled(bool(included.any()))
-                keep.setEnabled(bool(candidates[index] and first <= index <= last))
+                keep.setEnabled(bool(selection.available[index] and selection.first <= index <= selection.last))
                 keep.setChecked(bool(included[index]))
-                if candidates[index] and not included[index]:
-                    fg = np.zeros_like(fg)
-            if local_comparison is not None and show_local_only.isChecked():
-                local_only = (local_comparison[index] != 0) & (mask[index] == 0)
-                rgb[local_only] = rgb[local_only] * 0.5 + np.array([184, 115, 255]) * 0.5
+                if has_optional:
+                    pending = np.flatnonzero(selection.optional)
+                    jump_optional.setEnabled(bool(pending.size))
+                    optional_note.setVisible(bool(pending.size))
+                    ranges = _source_slice_labels(_source_slice_runs(pending))
+                    optional_note.setText(
+                        f"Optional source slices {ranges}. Review the yellow outlines and select each slice to include."
+                        if self.is_english else
+                        f"来源层 {ranges} 是待核末层，默认不采纳。请核对黄色轮廓，逐层勾选需要保留的候选。"
+                    )
+                    keep.setText(
+                        ("Include this optional slice" if self.is_english else "采纳本待核末层")
+                        if selection.optional[index] else
+                        ("Apply this proposed slice" if self.is_english else "采纳本候选层")
+                    )
+                if selection.available[index] and not included[index]:
+                    if selection.optional[index]:
+                        color = (245, 220, 60)
+                    else:
+                        fg = np.zeros_like(fg)
+            if alternate is not None and show_difference.isChecked():
+                other_plane = (masks[1][index] if model_selected else
+                               optional_overlays.get(index, masks[0][index]))
+                other_only = (other_plane != 0) & (shown == 0)
+                rgb[other_only] = rgb[other_only] * 0.5 + np.array([184, 115, 255]) * 0.5
             rgb[fg] = rgb[fg] * 0.5 + np.asarray(color) * 0.5
             h, w = plane.shape
             frame = QImage(rgb.data, w, h, w * 3, QImage.Format_RGB888)
@@ -1064,7 +1339,7 @@ class ObjectToolsMixin:
             )
             total = sum(r[3] for i, r in enumerate(rows)
                         if included is None or existing_slices[i] or included[i])
-            excluded = included is not None and candidates[index] and not included[index]
+            excluded = included is not None and selection.available[index] and not included[index]
             row = (index + 1, 0, 0., 0., None, 0) if excluded else rows[index]
             mean = "—" if row[4] is None else f"{row[4]:.1f}"
             stats.setText(

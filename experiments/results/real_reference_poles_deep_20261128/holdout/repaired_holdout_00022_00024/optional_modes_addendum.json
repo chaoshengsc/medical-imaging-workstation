@@ -1,0 +1,16 @@
+{
+  "registered_utc": "2026-11-28T07:28:47.763864+00:00",
+  "main": "new_assisted is the untouched returned default .mask. No additional plane may be selected using the manual truth. All automatic full-volume and superior-pole metrics remain based on this default.",
+  "sensitivity": "Independently record new_all_optional: accept every offered plane in optional_cap_planes without examining the ground truth to choose any. Every proposed plane must correspond to its distinct int native z index, be a uint8 original-grid object mask, conflict with neither manual nor default nor previously applied options. After acceptance report new TP/FP, source planes, true intersections, fully outside manual layer range, and any within range without overlap.",
+  "comparators": [
+    "Plain local",
+    "Native same-side kidney and cyst",
+    "Native kidney alone",
+    "f79c47f assisted default",
+    "Previously disclosed f37fe91c cap default",
+    "New repair default",
+    "All offered from new repair"
+  ],
+  "scoring_script_sha256": "02112a9ffcde191965d8af01bcc6372895ce9054eb0cd2da4418e69b7f823798",
+  "parent_preregistration_sha256": "7a4ab3d97ed4e3486ad88fc3cb29917a624e682486c56b21d9539e02378ad60c"
+}

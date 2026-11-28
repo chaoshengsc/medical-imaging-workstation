@@ -1,0 +1,48 @@
+{
+  "locked_utc": "2026-11-28T07:19:50.952240+00:00",
+  "population": [
+    "case_00019",
+    "case_00020",
+    "case_00021"
+  ],
+  "reason": "Independent prospective replication after observing first 3 patients: initial upper-pole gain concentrated in one patient. Algorithm, thresholds and data sources unchanged.",
+  "first_group": "00016\u201318 already evaluated; preserved separately and may be pooled descriptively only after separately publishing this group.",
+  "old_cases": "All development IDs 00000\u201300015 and first holdout 00016\u201318 previously seen. No case19\u201321 source files or scores in project cache/eval reports or recorded local protocol paths before lock. No performance-based selection.",
+  "case_rule": "Consecutive three, all reference-sided kidneys and same 50%,25%,75% occupied-layer seeds; no removal for difficult anatomy. Report any missing or uncheckable side explicitly.",
+  "baseline_commit": "f79c47f6ed2cf416b8c4b81b62675dd14d057672",
+  "frozen_renal_sha256": "f37fe91cdee0ed3614c62780fad213f3f7a812938836c3a3435614f71df555f7",
+  "parent_preregistration_sha256": "912c2a26b36eb925cff868eab3ee7b9d6823ff2af349b92943e8baa074d1edb7",
+  "parent_addendum_sha256": "5eed67bdccec377d9a9ac487c56d1e963092e08c1611e86cbf78fdacde6a0459",
+  "scoring_scripts_sha256": {
+    "score_renal_poles.py": "fe4887c7266ee89da0b9b0338558993c8f6995b15bc2aab76df8ad7b5745a37a",
+    "score_c3_deep.py": "09b2ae28cd1b75851a3af82627f9469fe414cc0e90322b59651e6d43f7fb21ef",
+    "summarize_paired.py": "a7756eb719f46314515f2ef8cc95a6846ab48c8e9f5b8c44293ed9ba3cc2bf62",
+    "restore_full_volume.py": "2d3802a791bbc30baa0ab4709cb084c21b7d825edf278034c0de989461b21b90"
+  },
+  "reference_sources": {
+    "cases": [
+      "case_00016",
+      "case_00017",
+      "case_00018"
+    ],
+    "ordered_kits_no_filter": true,
+    "reference": "labels 1,2,3 whole sided kidney; all present official instances and three annotators each. All available reference sides, do not replace hard anatomy.",
+    "source_image": "neheller/KiTS-Challenge-Imaging@65f1f295873a326230153c7e1de0c7dba10f0b29",
+    "reference_source": "neheller/kits23@c1088353084c17b8882a11db71429e7c022b7785",
+    "seeds_occupied_slice_percent": [
+      50,
+      25,
+      75
+    ],
+    "primary": "50%",
+    "previously_seen": "00000 through 00015",
+    "comparators": [
+      "local seed only",
+      "native frozen multi-organ labels 2,3 without a manual seed",
+      "previous local seed + organ model from baseline commit",
+      "new frozen candidate"
+    ],
+    "metrics": "Complete seed plane excluded for voxel Dice, recall, FP, FN. For upper-pole endpoint, compare full-source occupied and overlap-supported upper endpoints in millimeters; report paired fewer/more/tied superior missed mm and extra mm separately as well as absolute error vs each local and old-assisted baseline. Include largest gain and deterioration, full baselines, all zero/negative cases, and contralateral voxels. Patient is the independent unit; repeats are correlated."
+  },
+  "authorized": "Keep these new cases blinded from development; no further tuning; calculate previously verified image-only CPU prior once unless matching existing output is present, then run frozen comparisons."
+}

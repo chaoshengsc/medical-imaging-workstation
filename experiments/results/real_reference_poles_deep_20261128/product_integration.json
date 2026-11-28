@@ -1,0 +1,52 @@
+{
+  "date_local": "2026-11-28",
+  "baseline": "f79c47f",
+  "files_sha256": {
+    "workstation_ui/renal_tracking.py": "6fe9cc210db587513a02e45d542f8ef3b6957cd4635dbde8e2e3ddca15ec6b9c",
+    "workstation_ui/renal_refinement.py": "3b3baecb4cb7246931cd70498aca3b2a05347fb4f555c3a7dbaca1a0c5ce7486",
+    "workstation_ui/object_masks.py": "f6171dcd784384214a115eb890bc9051f7d4e986e01d1b24482dbf344e0991d4",
+    "workstation_ui/object_tools.py": "d0471982dbeec837adb571be6c0125bc6b869896952008a051e94dc7353b06bf",
+    "tests/test_renal_ct_poles.py": "dd6b296ba1c850300fd417ada37c9f6abc9c095492d70b999ca005fe70d01c75",
+    "tests/test_renal_tracking.py": "7bb4e20a9d4cfa667804fbb22621e6e604b51a3c5bb05a0bb7ded2aad21d91ca",
+    "tests/test_object_workflows.py": "74e7715702dd2a8aeffb3cd4d9cd4ad3a310ccc5bd8a772788a62efcb60504db",
+    "tests/repository_contracts.py": "873b97b3b12ec1aedf5d9c150801e3aa859178f23b5ae1535ae51738e7800b5f"
+  },
+  "renal": {
+    "frozen_source_sha256": "f37fe91cdee0ed3614c62780fad213f3f7a812938836c3a3435614f71df555f7",
+    "ast_definition_inventory_sha256": "69ec809910333d32e9c7e439b0e7b01761330dfe7ac90fe271fb406a220b2254",
+    "ast_assertion": "Exact equality by definition name of ast.dump(include_attributes=False); the public wrappers delegate to the extracted implementations.",
+    "product_array_entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+    "review_case": {
+      "case": "00012",
+      "source_and_model_digests_verified": true,
+      "no_model_rerun": true,
+      "left_seed_1based": 62,
+      "last_assisted_1based": 71,
+      "outline_jump_1based": 72,
+      "preview_notice": "上端局部与模型辅助轮廓分歧。候选至第 71 层。局部跟踪至第 82 层。请核对来源层 70–73。",
+      "outline_exit_preserved_seed": true,
+      "one_undo_restored_seed": true
+    },
+    "candidate_switch_case": "00010 left, seed 19. Qt applied model-assisted through source slice 42 and local through 50; one Undo restored each.",
+    "independent_scores": "holdout/renal_five_summary.json"
+  },
+  "fat": {
+    "frozen_source_sha256": "d3686ec99049b9b60d77f1bc02a4537339c62100dcfcc36f9ff91128f722a59f",
+    "algorithm_prefix_sha256": "ccb53093952353ebf544eac39406e2b9f578eff3041ebf102f9d8c5b42314add",
+    "product_changes_beyond_frozen_algorithm": "CSV measurement scope and method added to per-slice and total rows.",
+    "measurement_scopes": [
+      "all_fat_candidates",
+      "soft_tissue_excluding_supported_marrow"
+    ],
+    "independent_scores": "holdout/fat_five_summary.json"
+  },
+  "regression": {
+    "targeted": "83/83",
+    "data_independent_gui": "1693/1693"
+  },
+  "isolated_offline_wheel": {
+    "sha256": "d6d5e0e45c84d8918e4eb69e71f7a7b3f59be5173c9624d40e67b2c8790a7b94",
+    "member": "workstation_ui/renal_refinement.py",
+    "member_sha256": "3b3baecb4cb7246931cd70498aca3b2a05347fb4f555c3a7dbaca1a0c5ce7486"
+  }
+}

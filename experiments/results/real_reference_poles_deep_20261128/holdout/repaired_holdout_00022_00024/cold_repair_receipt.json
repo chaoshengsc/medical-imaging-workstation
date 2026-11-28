@@ -1,0 +1,241 @@
+{
+  "n_patients": 3,
+  "n_sides": 6,
+  "n_seed_runs": 18,
+  "distinct_methods": [
+    "local",
+    "native_model",
+    "native_parenchyma",
+    "old_assisted",
+    "previous_cap",
+    "new_assisted",
+    "new_all_optional"
+  ],
+  "per_patient": {
+    "case_00022": {
+      "local": {
+        "macro_nonseed_dice": 0.9154928669347475,
+        "max_missed_superior_mm": 9.5,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 2.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "native_model": {
+        "macro_nonseed_dice": 0.9226175677512762,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.5,
+        "max_extra_inferior_mm": 0.0
+      },
+      "native_parenchyma": {
+        "macro_nonseed_dice": 0.9226175677512762,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.5,
+        "max_extra_inferior_mm": 0.0
+      },
+      "old_assisted": {
+        "macro_nonseed_dice": 0.9451359116673141,
+        "max_missed_superior_mm": 1.5,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.5,
+        "max_extra_inferior_mm": 0.0
+      },
+      "previous_cap": {
+        "macro_nonseed_dice": 0.9451885479512399,
+        "max_missed_superior_mm": 0.5,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.5
+      },
+      "new_assisted": {
+        "macro_nonseed_dice": 0.9451622832716438,
+        "max_missed_superior_mm": 0.5,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.5,
+        "max_extra_inferior_mm": 0.0
+      },
+      "new_all_optional": {
+        "macro_nonseed_dice": 0.9451885479512399,
+        "max_missed_superior_mm": 0.5,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.5
+      }
+    },
+    "case_00023": {
+      "local": {
+        "macro_nonseed_dice": 0.9403916832962602,
+        "max_missed_superior_mm": 3.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 3.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "native_model": {
+        "macro_nonseed_dice": 0.9384126987482712,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "native_parenchyma": {
+        "macro_nonseed_dice": 0.9384126987482712,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "old_assisted": {
+        "macro_nonseed_dice": 0.9576174020933335,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "previous_cap": {
+        "macro_nonseed_dice": 0.9576174020933335,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "new_assisted": {
+        "macro_nonseed_dice": 0.9576174020933335,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "new_all_optional": {
+        "macro_nonseed_dice": 0.9576174020933335,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.0
+      }
+    },
+    "case_00024": {
+      "local": {
+        "macro_nonseed_dice": 0.858069524576224,
+        "max_missed_superior_mm": 5.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 20.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "native_model": {
+        "macro_nonseed_dice": 0.8686453938337938,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 5.0,
+        "max_missed_inferior_mm": 0.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "native_parenchyma": {
+        "macro_nonseed_dice": 0.8677732855113095,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 5.0,
+        "max_missed_inferior_mm": 5.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "old_assisted": {
+        "macro_nonseed_dice": 0.9146778079662803,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 5.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "previous_cap": {
+        "macro_nonseed_dice": 0.9216903861089742,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 5.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "new_assisted": {
+        "macro_nonseed_dice": 0.9216903861089742,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 5.0,
+        "max_extra_inferior_mm": 0.0
+      },
+      "new_all_optional": {
+        "macro_nonseed_dice": 0.9216903861089742,
+        "max_missed_superior_mm": 0.0,
+        "max_extra_superior_mm": 0.0,
+        "max_missed_inferior_mm": 5.0,
+        "max_extra_inferior_mm": 0.0
+      }
+    }
+  },
+  "all_volume_macro_dice": {
+    "local": 0.9082944797182728,
+    "native_model": 0.9099370738007874,
+    "native_parenchyma": 0.9096629158870778,
+    "old_assisted": 0.9414158036731745,
+    "previous_cap": 0.9436125253084343,
+    "new_assisted": 0.9436038386121438,
+    "new_all_optional": 0.9436125253084343
+  },
+  "optional_sum_over_seed_runs": {
+    "options": 6,
+    "options_with_true_intersection": 3,
+    "options_outside_all_reference_layers": 3,
+    "options_inside_reference_extent_without_overlap": 0,
+    "added_tp": 213,
+    "added_fp": 78
+  },
+  "distinct_optional_source_planes": [
+    {
+      "case": "case_00022",
+      "side": "right",
+      "source_plane_1based": 179,
+      "occurrences": 3,
+      "seeds": [
+        "0.5",
+        "0.25",
+        "0.75"
+      ],
+      "manual_plane_pixels": "0",
+      "per_seed_new_tp": [
+        0,
+        0,
+        0
+      ],
+      "per_seed_new_fp": [
+        21,
+        21,
+        21
+      ]
+    },
+    {
+      "case": "case_00022",
+      "side": "left",
+      "source_plane_1based": 216,
+      "occurrences": 3,
+      "seeds": [
+        "0.5",
+        "0.25",
+        "0.75"
+      ],
+      "manual_plane_pixels": "81",
+      "per_seed_new_tp": [
+        71,
+        71,
+        71
+      ],
+      "per_seed_new_fp": [
+        5,
+        5,
+        5
+      ]
+    }
+  ],
+  "traced_unique_subjects_with_options": 1,
+  "validated_per_seed_paired_deltas": true,
+  "artifact_sha256": {
+    "renal_five_paired.csv": "222ac62e9cff9a7a75a5d521ed9759a62fb503875be0b38136c4f33fe2c6da20",
+    "renal_full_volume.csv": "68f002a2fb31acb79e597db638bf739e4048696c2458632bdaea9edd50ff9a8a",
+    "renal_seven_summary.json": "29cac9220c9f98e9a83e139bcf1d9468d20c3796452b4c87bf2dc95f63309298",
+    "optional_layer_evidence.csv": "966130bdd5e83879217dde60d7bed828d1869333f6bb7efdcca9a6093a3c7c69",
+    "optional_per_seed.csv": "4e29b1113be178f327053f3f6e243de6d1ef64edca889bf30a2426ee9672b23c"
+  }
+}

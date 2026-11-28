@@ -1,0 +1,37 @@
+{
+  "inference_input": "Only CT plus verified signed ONNX and weights; no manual reference or scoring.",
+  "weights": {
+    "models/organs.onnx": "360b7b97765d1582ce0a83e1381e00228a63833647553149bbbd5a9ffb61809e",
+    "models/organs.onnx.data": "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce"
+  },
+  "engine_sha256": "a5eb2c12ddf8c8719d035f90dfc5b9b1d36d9846754849569f78f4cf8049e1d4",
+  "cases": [
+    {
+      "case": "case_00016",
+      "source_sha256": "9f741f28473b79ed7e53c5dcc5bc7d8872a6d0449dbb829a903eb05ae4f8e820",
+      "npz_sha256": "5ed9b17ce21bb64765d63f9a26e2d30c494ddf0f0799f650e299995313f493f8",
+      "axes": "LPS",
+      "affine_and_shape_match": true,
+      "used_fallback": false,
+      "elapsed_ms": 48179.48245900015
+    },
+    {
+      "case": "case_00017",
+      "source_sha256": "fb7c9074168a4a7a258f8a300b4704af42e23a63e55027834fe1e44e55b473f4",
+      "npz_sha256": "24ee309f0068e74b7fd652b62f18f9a5358486767a918bc5c3241a464fb57cfb",
+      "axes": "LPS",
+      "affine_and_shape_match": true,
+      "used_fallback": false,
+      "elapsed_ms": 99009.88237500042
+    },
+    {
+      "case": "case_00018",
+      "source_sha256": "4a55b9904bb5e3bb4738721324f49b0bb4bf4e813fee7a635cd124db5f9c40d1",
+      "npz_sha256": "3c001b6a2f92e2e0441bcc41349c4c54e94c85733318bb64ef5dea008dcf20f6",
+      "axes": "LPS",
+      "affine_and_shape_match": true,
+      "used_fallback": false,
+      "elapsed_ms": 78513.15499999965
+    }
+  ]
+}

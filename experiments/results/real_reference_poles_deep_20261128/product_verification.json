@@ -1,0 +1,50 @@
+{
+  "product": {
+    "workstation_ui/renal_tracking.py": "6fe9cc210db587513a02e45d542f8ef3b6957cd4635dbde8e2e3ddca15ec6b9c",
+    "workstation_ui/renal_refinement.py": "3b3baecb4cb7246931cd70498aca3b2a05347fb4f555c3a7dbaca1a0c5ce7486",
+    "workstation_ui/object_masks.py": "f6171dcd784384214a115eb890bc9051f7d4e986e01d1b24482dbf344e0991d4",
+    "workstation_ui/object_tools.py": "d0471982dbeec837adb571be6c0125bc6b869896952008a051e94dc7353b06bf"
+  },
+  "frozen_analyzers": {
+    "fat_v7.py": "d3686ec99049b9b60d77f1bc02a4537339c62100dcfcc36f9ff91128f722a59f",
+    "renal_final.py": "f37fe91cdee0ed3614c62780fad213f3f7a812938836c3a3435614f71df555f7"
+  },
+  "kidney_product_cases": [
+    "case_00005",
+    "case_00012",
+    "case_00013"
+  ],
+  "renal_product_identical_nonhash_fields_for_starts": 15,
+  "fat_function_AST_differences": [
+    "export_object"
+  ],
+  "fat_mask_and_all_helpers_identical": true,
+  "tests_passed": {
+    "offscreen_unified": 1693,
+    "focused_kidney_fat_geometry_identity_reconstruction": 100,
+    "repository_contracts": 171
+  },
+  "initial_full_gui_failure_and_resolution": "The wheel/docs inventory omitted renal_refinement.py; documented, verified in the wheel and reran the complete GUI suite.",
+  "product_GUI": {
+    "case_00012_left_middle": {
+      "model_end_1based": 71,
+      "local_end_1based": 82,
+      "review_source_range_1based": [
+        70,
+        73
+      ],
+      "focus_source_slice_1based": 72,
+      "preview_to_edit_preserves_masks": true
+    },
+    "fat_export_fields": [
+      "measurement_scope",
+      "method_version"
+    ],
+    "bundles": [
+      "measurements.csv",
+      "slices per native plane",
+      "mask.nrrd",
+      "manifest.json"
+    ]
+  }
+}

@@ -187,6 +187,19 @@ def _exclude_air_transitions(fat, plane, valid, spacing_yx):
     if min(plane.shape) < 7 or min(spacing_yx) > 1:
         return fat
     air = valid & (plane < -650)
+    # Extend the core only inside a fully observed gas pocket. External air,
+    # cropped pockets, and pockets communicating with padding keep the original
+    # interface rule to avoid eroding peripheral subcutaneous fat.
+    mixed = valid & (plane < -450)
+    pockets, count = ndimage.label(mixed | ~valid, structure=np.ones((3, 3), bool))
+    enclosed = np.ones(count + 1, dtype=bool)
+    enclosed[0] = False
+    enclosed[pockets[~valid]] = False
+    for border in (pockets[0], pockets[-1], pockets[:, 0], pockets[:, -1]):
+        enclosed[border] = False
+    if enclosed.any():
+        expanded = ndimage.binary_dilation(air, iterations=2, mask=mixed)
+        air |= expanded & enclosed[pockets]
     gas_core = ndimage.binary_erosion(air)
     if not gas_core.any():
         return fat
@@ -221,7 +234,34 @@ def _exclude_air_transitions(fat, plane, valid, spacing_yx):
     return result
 
 
-def fat_mask(source, lower=-190, upper=-30, *, progress=None):
+def _exclude_supported_marrow(fat, plane, valid, spacing_yx):
+    """Soft-tissue measurement only: exclude narrow marrow spaces with closed mineralized walls."""
+    if not fat.any():
+        return fat
+    mineral = valid & (plane >= 250)
+    # Eight-connected escape paths keep diagonal breaks and cropped/open cortex open.
+    enclosed = ndimage.binary_fill_holes(mineral, structure=np.ones((3, 3), bool)) & ~mineral
+    if not (enclosed & fat).any():
+        return fat
+    labels, count = ndimage.label(enclosed)
+    exclude = np.zeros(count + 1, dtype=bool)
+    boxes = ndimage.find_objects(labels)
+    pixel_area = np.prod(spacing_yx)
+    for index in np.unique(labels[enclosed & fat]):
+        box = boxes[index - 1]
+        cavity = labels[box] == index
+        interior = ndimage.binary_fill_holes(cavity)
+        if not valid[box][interior].all():
+            continue
+        depth = ndimage.distance_transform_edt(np.pad(interior, 1), sampling=spacing_yx)[1:-1, 1:-1]
+        # A mineralized perimeter alone can surround a neural canal or contrast-filled vessel.
+        # Require trabecular-density tissue away from the wall and spare wide cavities.
+        if depth.max() <= 5 and np.count_nonzero(interior & (depth >= 1) & (plane[box] >= 130)) * pixel_area >= 1:
+            exclude[index] = True
+    return fat & ~exclude[labels]
+
+
+def fat_mask(source, lower=-190, upper=-30, *, progress=None, soft_tissue_only=False):
     if (
         source.modality != "CT"
         or source.intensity_unit != "HU"
@@ -261,7 +301,10 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None):
             body = ndimage.binary_fill_holes(ndimage.binary_dilation(support[labels]) & tissue)
             fat = body & valid & (plane >= lower) & (plane <= upper)
             fat = _remove_external_pads(fat, body, body & valid & (plane > upper))
-            mask[z] = _exclude_air_transitions(fat, plane, valid, spacing_yx)
+            fat = _exclude_air_transitions(fat, plane, valid, spacing_yx)
+            if soft_tissue_only:
+                fat = _exclude_supported_marrow(fat, plane, valid, spacing_yx)
+            mask[z] = fat
     if progress is not None:
         progress(len(mask))
     return mask
@@ -383,6 +426,8 @@ def export_object(parent, source, mask, name, *, details):
                 for plane in mask:
                     stream.write(np.ascontiguousarray(plane))
         rows = slice_statistics(source, mask)
+        trace_columns = ("method_version", "measurement_scope") if "measurement_scope" in details else ()
+        trace_values = tuple(details.get(key, "") for key in trace_columns)
         with (directory / "measurements.csv").open("x", encoding="utf-8-sig", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(
@@ -396,11 +441,12 @@ def export_object(parent, source, mask, name, *, details):
                     "origin_p_mm",
                     "origin_s_mm",
                     "valid_hu_voxels",
+                    *trace_columns,
                 ]
             )
             for row in rows:
                 position = affine[:3, 3] + (row[0] - 1) * affine[:3, 2]
-                writer.writerow((*row[:5], *position, row[5]))
+                writer.writerow((*row[:5], *position, row[5], *trace_values))
             n = sum(row[1] for row in rows)
             valid_count = sum(row[5] for row in rows)
             mean = (
@@ -408,7 +454,7 @@ def export_object(parent, source, mask, name, *, details):
                 if valid_count
                 else ""
             )
-            writer.writerow(["TOTAL", n, "", sum(row[3] for row in rows), mean, "", "", "", valid_count])
+            writer.writerow(["TOTAL", n, "", sum(row[3] for row in rows), mean, "", "", "", valid_count, *trace_values])
         for i, plane in enumerate(mask, 1):
             pixels = np.ascontiguousarray((plane != 0).astype(np.uint8) * 255)
             image = QImage(pixels.data, x, y, x, QImage.Format_Grayscale8)

@@ -284,7 +284,89 @@ class ObjectWorkflowTests(unittest.TestCase):
                 elif setting != "same_side":
                     self.assertGreater(np.count_nonzero(result[z] & small_edges[z]), .8 * small_edges[z].sum())
 
-    def test_v6_excluded_air_transition_can_be_restored_in_preview(self):
+    def test_soft_tissue_scope_and_restoration(self):
+        from workstation_ui.object_tools import FatReviewImage
+
+        folder = self.root / "marrow"
+        folder.mkdir()
+        yy, xx = np.ogrid[:64, :80]
+        plane = np.full((64, 80), 38, np.int16)
+        for x in (0, 18, 41, 65):
+            radius = (yy - 28)**2 + (xx - x)**2
+            plane[radius <= 36] = 680
+            plane[radius <= 16] = -105
+            if x != 41:
+                plane[27:29, max(0, x-1):x+1] = 175  # internal mineral support
+        plane[28, 65:72] = -105  # open cortical wall
+        plane[42, 14:70] = -105  # normal thin extraosseous fat
+        series = generate_uid()
+        for z in range(3):
+            _write_min_dcm(
+                str(folder / f"{z}.dcm"), plane.shape, series, z + 1, z + 1,
+                pixels=plane, intercept=0, rescale_type="HU", pixel_spacing=(1, 1),
+            )
+        self.v.load_data(str(folder))
+        self.v.slider_slice.setValue(1)
+        src = self.v._active_source
+        broad = fat_mask(src)
+        soft = fat_mask(src, soft_tissue_only=True)
+        self.assertTrue(broad[:, 29, 18].all())
+        self.assertFalse(soft[:, 29, 18].any())
+        for x in (1, 41, 65):
+            self.assertTrue(soft[:, 29, x].all())  # cropped, uniform canal, open wall
+        self.assertTrue(soft[:, 42, 14:70].all())
+        self.assertFalse(self.v.fat_soft_tissue.isChecked())
+        self.v.fat_soft_tissue.click()
+        def restore():
+            dialog = QApplication.activeModalWidget()
+            mode = dialog.findChild(QComboBox)
+            mode.setCurrentIndex(2)
+            image = dialog.findChild(FatReviewImage)
+            image.region_selected.emit(29, 30, 18, 19)
+            next(q for q in dialog.findChildren(QPushButton) if "导出" in q.text() or "Export" in q.text()).click()
+            dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Close).click()
+        QTimer.singleShot(0, restore)
+        with patch("workstation_ui.object_tools.QFileDialog.getExistingDirectory", return_value=str(self.root)), patch.object(QMessageBox, "information"):
+            self.v.btn_fat.click()
+        (bundle,) = self.root.glob("fat-*")
+        saved = sitk.GetArrayFromImage(sitk.ReadImage(str(bundle / "mask.nrrd")))
+        soft[1, 29, 18] = 1
+        np.testing.assert_array_equal(soft, saved)
+        manifest = json.loads((bundle / "manifest.json").read_text())
+        self.assertEqual(manifest["measurement_scope"], "soft_tissue_excluding_supported_marrow")
+        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v7")
+        self.assertEqual(manifest["review_edits"][0]["action"], "restore_hu")
+        with (bundle / "measurements.csv").open(encoding="utf-8-sig") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual({row["method_version"] for row in rows}, {"mui-ct-fat-body-threshold-v7"})
+        self.assertEqual({row["measurement_scope"] for row in rows}, {"soft_tissue_excluding_supported_marrow"})
+        self.assertEqual(int(rows[1]["voxels"]), np.count_nonzero(saved[1]))
+        with Image.open(bundle / "slices" / "00002.png") as png:
+            np.testing.assert_array_equal(np.asarray(png) != 0, saved[1] != 0)
+
+    def test_intermediate_gas_requires_enclosed_observed_pocket(self):
+        from workstation_ui.object_masks import _exclude_air_transitions
+
+        # Observe this profile across an internal pocket. Its near-side gas is
+        # mixed, while a pure-air core still exists behind it.
+        plane = np.full((48, 74), 40.0, np.float32)
+        plane[6:-6, 10:28] = -950
+        plane[6:-6, 28:33] = [-530, -510, -345, -102, 12]
+        raw = (plane >= -190) & (plane <= -30)
+        valid = np.ones_like(raw)
+        self.assertFalse(_exclude_air_transitions(raw, plane, valid, (0.5, 0.5))[16, 31])
+        for mode in ("outside", "padding", "no_core"):
+            image, observed = plane.copy(), valid.copy()
+            if mode == "outside":
+                image[16, :12] = -950
+            elif mode == "padding":
+                observed[16, 20] = False
+            else:
+                image[image < -650] = -530
+            with self.subTest(mode=mode):
+                self.assertTrue(_exclude_air_transitions(raw, image, observed, (0.5, 0.5))[16, 31])
+
+    def test_excluded_air_transition_can_be_restored_in_preview(self):
         from workstation_ui.object_tools import FatReviewImage
 
         folder = self.root / "cavity"
@@ -337,8 +419,10 @@ class ObjectWorkflowTests(unittest.TestCase):
         self.assertEqual(int(rows["3"]["voxels"]), np.count_nonzero(mask[2]))
         self.assertEqual(int(rows["TOTAL"]["voxels"]), np.count_nonzero(mask))
         self.assertAlmostEqual(float(rows["3"]["area_mm2"]), .25 * np.count_nonzero(mask[2]))
+        self.assertEqual({row["measurement_scope"] for row in rows.values()}, {"all_fat_candidates"})
+        self.assertEqual({row["method_version"] for row in rows.values()}, {"mui-ct-fat-body-threshold-v7"})
         manifest = json.loads((exported / "manifest.json").read_text())
-        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v6")
+        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v7")
         self.assertEqual(manifest["review_edits"], [{
             "slice_1_based": 3, "action": "restore_hu", "rectangle_yx_half_open": [25, 26, 34, 35],
         }])
@@ -420,7 +504,8 @@ class ObjectWorkflowTests(unittest.TestCase):
             preview.call_args.kwargs["save"]()
         directory, = self.root.glob("fat-*")
         metadata = json.loads((directory / "manifest.json").read_text())
-        self.assertEqual(metadata["method_version"], "mui-ct-fat-body-threshold-v6")
+        self.assertEqual(metadata["method_version"], "mui-ct-fat-body-threshold-v7")
+        self.assertEqual(metadata["measurement_scope"], "all_fat_candidates")
 
     def test_cancel_fat_measurement_does_not_show_incomplete_result(self):
         from PySide6.QtWidgets import QProgressDialog

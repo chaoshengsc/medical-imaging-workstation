@@ -1,0 +1,43 @@
+{
+  "locked_utc": "2026-11-28T06:54:56.795441+00:00",
+  "baseline_commit": "f79c47f6ed2cf416b8c4b81b62675dd14d057672",
+  "baseline_sha256": {
+    "workstation_ui/renal_tracking.py": "6ab7a83425cea7d0007ffbd8bb02bfaf90ea5ee17856026529c00f4ed8b0c1e7",
+    "workstation_ui/object_masks.py": "b77449bc4793d98af0fe66c6808945dbf02209c0f35a01b0b224824aa4b66e93"
+  },
+  "kits": {
+    "cases": [
+      "case_00016",
+      "case_00017",
+      "case_00018"
+    ],
+    "ordered_kits_no_filter": true,
+    "reference": "labels 1,2,3 whole sided kidney; all present official instances and three annotators each. All available reference sides, do not replace hard anatomy.",
+    "source_image": "neheller/KiTS-Challenge-Imaging@65f1f295873a326230153c7e1de0c7dba10f0b29",
+    "reference_source": "neheller/kits23@c1088353084c17b8882a11db71429e7c022b7785",
+    "seeds_occupied_slice_percent": [
+      50,
+      25,
+      75
+    ],
+    "primary": "50%",
+    "previously_seen": "00000 through 00015",
+    "comparators": [
+      "local seed only",
+      "native frozen multi-organ labels 2,3 without a manual seed",
+      "previous local seed + organ model from baseline commit",
+      "new frozen candidate"
+    ],
+    "metrics": "Complete seed plane excluded for voxel Dice, recall, FP, FN. For upper-pole endpoint, compare full-source occupied and overlap-supported upper endpoints in millimeters; report paired fewer/more/tied superior missed mm and extra mm separately as well as absolute error vs each local and old-assisted baseline. Include largest gain and deterioration, full baselines, all zero/negative cases, and contralateral voxels. Patient is the independent unit; repeats are correlated."
+  },
+  "c3": {
+    "start_public_id": 246,
+    "previously_seen": "through 245 including excluded 226",
+    "count": 5,
+    "source": "Wahid, Figshare v1 DOI 10.6084/m9.figshare.18480917.v1; archive 33255563; published numeric DICOM ascending",
+    "criteria": "require distinct DICOM patient, study, SOP identity across prior 26 and current group; stored-pixel rescale equals HU, native TAG fat code 5 equals authors NIfTI on all pixels and spatial corners within prior tolerances (<0.001mm NIfTI, native TAG <0.06mm). Keep all attempts with reason.",
+    "deep_definition": "Acquired image air HU < -600, outside-air connected to image boundary by 4-connectivity, or enclosed internal air. Remaining deep proxy requires physical distance >1.5 mm from both. Count TP, FP, FN of whole and deep regions, true pixels lost and rescued, FP removed and added; macro Dice and area bias secondary. Original reference = native TAG fat class 5 exactly concordant with released NIfTI.",
+    "scope": "New five C3 patients with single annotated planes"
+  },
+  "release": "No variant outputs or new-patient scores reported or computed before the parent explicitly confirms the completed old-case retest and release. Permitted preparatory exception is one serial raw-CT-only existing fixed CPU model cache per locked patient. No patient images, model weights or raw metadata in git."
+}

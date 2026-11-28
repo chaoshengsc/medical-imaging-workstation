@@ -1,0 +1,21 @@
+{
+  "locked_utc": "2026-11-28T07:25:48.920853+00:00",
+  "cases": [
+    "case_00022",
+    "case_00023",
+    "case_00024"
+  ],
+  "seeds": [
+    0.5,
+    0.25,
+    0.75
+  ],
+  "sides": "All independently referenced kidneys, keep all without performance exclusions. If an entire group had already been used then prespecify the next full consecutive unused group.",
+  "previously_disclosed": "00000\u201300021, explicitly including both independent groups 00016\u201318 and 00019\u201321 as disclosed retest data.",
+  "source": "Fixed official image/label revisions from the first preregistration",
+  "first_preregistration_sha256": "912c2a26b36eb925cff868eab3ee7b9d6823ff2af349b92943e8baa074d1edb7",
+  "last_candidate_sha256": "f37fe91cdee0ed3614c62780fad213f3f7a812938836c3a3435614f71df555f7",
+  "baseline_commit": "f79c47f6ed2cf416b8c4b81b62675dd14d057672",
+  "release": "No predictive scoring before old 16-case and both disclosed cohorts pass retest and explicit parent release. CT-only single frozen organ model cache is allowed for preparation. Report all upper endpoints and full-volume outcomes as before, preserving every earlier group.",
+  "local_use_check": "No case22\u201324 geometry, score or dedicated model-cache files in project data, prior reports/experiments or tracked handoffs before this preregistration."
+}

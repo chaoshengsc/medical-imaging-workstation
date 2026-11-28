@@ -1,0 +1,170 @@
+{
+  "preregistered_subjects": [
+    "case_00019",
+    "case_00020",
+    "case_00021"
+  ],
+  "excluded": [],
+  "sources": [
+    {
+      "case": "case_00019",
+      "shape_zyx": [
+        129,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.9375,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.9375,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          3.75,
+          -480.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "split": 252,
+      "sides": [
+        "right",
+        "left"
+      ],
+      "annotator_count_by_instance": {
+        "instance-1": 3,
+        "instance-2": 3
+      },
+      "source_sha256": {
+        "imaging.nii.gz": "0b2cd96ac11bebc5f07e071398e273d418e13476d43e1229927c4c33fa5e03be",
+        "segmentation.nii.gz": "0fcbaaf6c96ac0c99ddcf8d57c1b871c0bb3697e315c786d00b81b21ebb6a430",
+        "kidney_instance-1_annotation-1.nii.gz": "31ad73da6ce798b7022bfe2915c42e2d083e934aeedc59e169baf3e8bd21d56d",
+        "kidney_instance-1_annotation-2.nii.gz": "6bc46a385eb1462e26bb59771ef124519e52a2e0845e845c7b626212c0f9bf8b",
+        "kidney_instance-1_annotation-3.nii.gz": "d76a1e8a1be3fb6204fb5bc77a4b2f7010988c340a5624bda29801d5b3f861f8",
+        "kidney_instance-2_annotation-1.nii.gz": "da7b02a55aff06a44cf14b1000b57e040ca31da4a45714c6b1afcee8cec374c2",
+        "kidney_instance-2_annotation-2.nii.gz": "e757d77db7910d543fdb798460c9c51944900da16572692b954e71a9e8abf732",
+        "kidney_instance-2_annotation-3.nii.gz": "ca38f34b7fb5771b8dd141aff7f6123ccf7d9602ff3b7806ae57d88c1d98cace"
+      }
+    },
+    {
+      "case": "case_00020",
+      "shape_zyx": [
+        96,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.83984375,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.83984375,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          5.0,
+          -475.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "split": 251,
+      "sides": [
+        "right",
+        "left"
+      ],
+      "annotator_count_by_instance": {
+        "instance-1": 3,
+        "instance-2": 3
+      },
+      "source_sha256": {
+        "imaging.nii.gz": "0a9f9f55949dd5fcd59ca49c27662d9956d0bb87cbdab50c7f5ed347bd9e732c",
+        "segmentation.nii.gz": "6f8c99e7682ceab76133513424867bfc642b2264bda34768ad997f3613f4d79a",
+        "kidney_instance-1_annotation-1.nii.gz": "17220b8194ac7ce3099951ae0c4a064ca5769e1857362a312157002ec998e1c1",
+        "kidney_instance-1_annotation-2.nii.gz": "fab075a7dde64f1a2b96606ad8728a35719ce507c57efa5a7176a2b7f9253ddc",
+        "kidney_instance-1_annotation-3.nii.gz": "9336afddfc5f1190791959e7f9601ba8d3ee2bf97c1aaef47d549aa3cd23f8f5",
+        "kidney_instance-2_annotation-1.nii.gz": "a786dd5027ea47c9c75abe09d4b7d8827f4a10730690d2dbb7b6d56c163f9421",
+        "kidney_instance-2_annotation-2.nii.gz": "a057795bc3d2529b6e0d728254fb50bd6f3414de20f3d007ded1db4cff5179f8",
+        "kidney_instance-2_annotation-3.nii.gz": "e3889491359def891097b744a3bb25e90c724fff55ce948813e9fee5aeb124b4"
+      }
+    },
+    {
+      "case": "case_00021",
+      "shape_zyx": [
+        38,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.822265625,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.822265625,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          5.0,
+          -185.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "split": 264,
+      "sides": [
+        "right",
+        "left"
+      ],
+      "annotator_count_by_instance": {
+        "instance-1": 3,
+        "instance-2": 3
+      },
+      "source_sha256": {
+        "imaging.nii.gz": "97562e5d35abe55192fbbaacd04f05171343ab440c5ff592c0fad729d001a9f7",
+        "segmentation.nii.gz": "0292f2683b376043f478788624a8fdd924ce736c98626378fb897d4723991b50",
+        "kidney_instance-1_annotation-1.nii.gz": "4ea214c2272c2c9bc409d85a5dfc39089de5e59da13c52e78010d011b4d02ccf",
+        "kidney_instance-1_annotation-2.nii.gz": "d1b1fa01309e3f0b35edb244ae1316b9f7b5bef4706cc07b7cb4c6c05407c0ca",
+        "kidney_instance-1_annotation-3.nii.gz": "362e514fb3f702a111ee73b1acd613aef62d858c0128e34172945ce781f4a42f",
+        "kidney_instance-2_annotation-1.nii.gz": "911c4e42a1abf773bf96db4f3217273c25a59e096c604f3e9833d6d87971396d",
+        "kidney_instance-2_annotation-2.nii.gz": "3a880e9b97f3275bd1b8d23741f40220ac8ded400ff5362a5022cb895fbed89d",
+        "kidney_instance-2_annotation-3.nii.gz": "1390c2b8a3bea8d9cdb488c2c1e10f1ce5e63969945b6b5b20d4df85f49b3941"
+      }
+    }
+  ],
+  "preregistration_sha256": "2203b0ee81de40e818a0efba4ecf9fc909133bb79ad58c36a78b87c74ca4ef80"
+}

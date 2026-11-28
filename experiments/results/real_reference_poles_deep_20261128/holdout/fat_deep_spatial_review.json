@@ -1,0 +1,83 @@
+{
+  "remaining": [
+    {
+      "public_subject": 246,
+      "soft_deep_fp": 328,
+      "residual_le1mm_true_fat": 179,
+      "residual_1_to_3mm_true_fat": 31,
+      "residual_over3mm_true_fat": 118,
+      "residual_within_250HU_closed_wall": 0,
+      "residual_le1mm_mineral": 2,
+      "residual_on_manual_muscle": 0
+    },
+    {
+      "public_subject": 247,
+      "soft_deep_fp": 508,
+      "residual_le1mm_true_fat": 61,
+      "residual_1_to_3mm_true_fat": 128,
+      "residual_over3mm_true_fat": 319,
+      "residual_within_250HU_closed_wall": 0,
+      "residual_le1mm_mineral": 12,
+      "residual_on_manual_muscle": 0
+    },
+    {
+      "public_subject": 248,
+      "soft_deep_fp": 40,
+      "residual_le1mm_true_fat": 11,
+      "residual_1_to_3mm_true_fat": 5,
+      "residual_over3mm_true_fat": 24,
+      "residual_within_250HU_closed_wall": 0,
+      "residual_le1mm_mineral": 0,
+      "residual_on_manual_muscle": 0
+    },
+    {
+      "public_subject": 249,
+      "soft_deep_fp": 271,
+      "residual_le1mm_true_fat": 43,
+      "residual_1_to_3mm_true_fat": 16,
+      "residual_over3mm_true_fat": 212,
+      "residual_within_250HU_closed_wall": 0,
+      "residual_le1mm_mineral": 3,
+      "residual_on_manual_muscle": 0
+    },
+    {
+      "public_subject": 250,
+      "soft_deep_fp": 203,
+      "residual_le1mm_true_fat": 30,
+      "residual_1_to_3mm_true_fat": 24,
+      "residual_over3mm_true_fat": 149,
+      "residual_within_250HU_closed_wall": 15,
+      "residual_le1mm_mineral": 3,
+      "residual_on_manual_muscle": 0
+    }
+  ],
+  "new_reference_losses": [
+    {
+      "public_subject": 249,
+      "source_pixel_y": 99,
+      "source_pixel_x": 254,
+      "hu": -48.0,
+      "distance_to_air_mm": 20.74476065430992,
+      "distance_to_mineral_mm": 0.976562,
+      "tag_value": 5,
+      "connected_reference_fat_voxels": 2,
+      "closed_mineral_cavity_px": 282,
+      "lost_reference_in_same_cavity": 2,
+      "removed_nonreference_in_same_cavity": 27
+    },
+    {
+      "public_subject": 249,
+      "source_pixel_y": 99,
+      "source_pixel_x": 255,
+      "hu": -50.0,
+      "distance_to_air_mm": 20.96767535202899,
+      "distance_to_mineral_mm": 0.6905336124490973,
+      "tag_value": 5,
+      "connected_reference_fat_voxels": 2,
+      "closed_mineral_cavity_px": 282,
+      "lost_reference_in_same_cavity": 2,
+      "removed_nonreference_in_same_cavity": 27
+    }
+  ],
+  "interpretation": "Closed HU>=250 cortical geometry and distance to manual fat are image proxies. Dataset provides fat and muscle labels, not an independent marrow label. Errors use released manual LABEL 5."
+}

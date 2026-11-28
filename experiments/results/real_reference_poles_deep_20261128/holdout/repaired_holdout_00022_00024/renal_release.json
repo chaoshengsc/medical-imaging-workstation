@@ -1,0 +1,13 @@
+{
+  "modality": "renal",
+  "old_case_retest_complete": true,
+  "historical_subjects": 16,
+  "historical_seed_runs": 88,
+  "disclosed_subjects": 6,
+  "disclosed_seed_runs": 36,
+  "recorded_utc": "2026-11-28T07:31:04.448265+00:00",
+  "candidate_sha256": "aa7a71259e944bf53b9d284e3e5e6c7c9c8970d283e73594d482f65817a10b59",
+  "default_mode": "mask",
+  "optional_mode": "every offered entry from optional_cap_planes, no oracle or selection",
+  "population": "00022\u201324"
+}

@@ -1,0 +1,8 @@
+{
+  "plan": {
+    "case_00022": "first_compute",
+    "case_00023": "first_compute",
+    "case_00024": "first_compute"
+  },
+  "previous_bound_npz_checked": 21
+}

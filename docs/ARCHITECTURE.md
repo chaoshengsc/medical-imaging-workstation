@@ -4,7 +4,7 @@ Technical reference for the module layout, the segmentation-model reverse-engine
 
 ## Module layout
 
-The main window is a `MedicalViewer` with five UI mixins and composed services in `workstation_ui`. The 43 top-level modules declared by `pyproject.toml` remain in the packaging inventory, alongside six modules in the UI package. There are 33 Qt-free compute modules among the top-level inventory; `constants.py` is a Qt-free data table. `help_center.py` provides a non-modal Qt help reader with nine bilingual topics, section search, reading history and isolated teaching diagrams; it does not modify image or project state. `help_topics.py` holds shared content and the pure section-search function.
+The main window is a `MedicalViewer` with five UI mixins and composed services in `workstation_ui`. The 43 top-level modules declared by `pyproject.toml` remain in the packaging inventory, alongside nine modules in the UI package. There are 33 Qt-free compute modules among the top-level inventory; `constants.py` is a Qt-free data table. `help_center.py` provides a non-modal Qt help reader with nine bilingual topics, section search, reading history and isolated teaching diagrams; it does not modify image or project state. `help_topics.py` holds shared content and the pure section-search function.
 
 ```
 main.py            MedicalViewer + entry point (--data load, clinical render, W/L, tools, layout, AI scheduling, i18n, keyboard nav)
@@ -20,6 +20,7 @@ workstation_ui/candidate_task.py  source-bound candidate background worker
 workstation_ui/object_bundle.py   source-bound current and legacy annotation folder validation
 workstation_ui/object_masks.py    source-grid fat candidates, bidirectional propagation and per-slice export
 workstation_ui/renal_tracking.py  source-grid CT kidney contour tracking for reviewed annotation
+workstation_ui/renal_refinement.py  CT-supported renal boundary and endpoint refinement, endpoint review
 workstation_ui/object_tools.py    object selection, contour editing and slice review dialogs
 workstation_ui/mesh_preview.py    mesh preview dialog, drag rendering and original-mesh export callback
 ai_engine.py       AutoAIEngineThread  background AI inference (sliding window + signal callbacks)

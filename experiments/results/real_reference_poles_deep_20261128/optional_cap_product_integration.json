@@ -1,0 +1,51 @@
+{
+  "date_local": "2026-11-28",
+  "files_sha256": {
+    "workstation_ui/renal_tracking.py": "4fb8f38a8da979540bd9698999cafa793848559e970ad94b471c33c424e8e9d9",
+    "workstation_ui/renal_refinement.py": "f1e4e85704a131bdc81e3d058d037743d173e7013bbe6860774a59d36027761d",
+    "workstation_ui/object_tools.py": "40624a72316ffa9ff7e0ab82ecd4e06ab05e1e0365156510c5a3022f31457c73",
+    "tests/test_renal_optional_caps.py": "813c19beed0177b13f31734e4834ccd0e97fb285d4ef7202598b8155362f5ebb",
+    "tests/test_renal_tracking.py": "3e755011db7b578cc0691d2220ec20d65709733b61c70b0306fbb514e63d26ee",
+    "tests/test_renal_ct_poles.py": "eae40facfe2fef81fc8f6cdd03d4423f7cf144b0bdea79fec35ca99074528cd3"
+  },
+  "frozen_source_sha256": "aa7a71259e944bf53b9d284e3e5e6c7c9c8970d283e73594d482f65817a10b59",
+  "definition_inventory_ast_sha256": "d2c121e5c13a94eecc1caeb4c46506ed078124d449b432e8d87a09dc602d879e",
+  "algorithm_equivalence": "All named functions and classes match the frozen reference AST. The production wrapper delegates to the extracted implementation.",
+  "runtime": "Default proposal preserved. Optional planes are sparse, displayed individually, and written as selected native voxel indices in one history operation.",
+  "real_qt": {
+    "case": "00020",
+    "seed_1based": 68,
+    "optional_source_1based": 75,
+    "verified_cached_model": true,
+    "native_affine_and_hu_equal": true,
+    "outline_is_preview_only_until_opt_in": true,
+    "undo_restored_original_seed": true,
+    "actions": {
+      "default": {
+        "accepted": true,
+        "jump_1based": 75,
+        "optional_notice": "来源层 75 是待核末层，默认不采纳。请核对黄色轮廓，逐层勾选需要保留的候选。",
+        "source_75_voxels": 0,
+        "history": "Propagate kidney using model-assisted"
+      },
+      "cancel": {
+        "accepted": false,
+        "jump_1based": 75,
+        "optional_notice": "来源层 75 是待核末层，默认不采纳。请核对黄色轮廓，逐层勾选需要保留的候选。"
+      },
+      "explicit": {
+        "accepted": true,
+        "jump_1based": 75,
+        "optional_notice": "来源层 75 是待核末层，默认不采纳。请核对黄色轮廓，逐层勾选需要保留的候选。",
+        "source_75_voxels": 76,
+        "history": "Propagate kidney using model-assisted · Confirmed terminal source slices 75"
+      }
+    }
+  },
+  "regression": {
+    "targeted": "87/87",
+    "offscreen_gui": "1693/1693",
+    "repository": "171/171"
+  },
+  "independent_repair": "holdout/repaired_holdout_00022_00024/cold_repair_receipt.json"
+}

@@ -1,0 +1,57 @@
+{
+  "product_sha256": {
+    "workstation_ui/renal_tracking.py": "4fb8f38a8da979540bd9698999cafa793848559e970ad94b471c33c424e8e9d9",
+    "workstation_ui/renal_refinement.py": "f1e4e85704a131bdc81e3d058d037743d173e7013bbe6860774a59d36027761d",
+    "workstation_ui/object_masks.py": "f6171dcd784384214a115eb890bc9051f7d4e986e01d1b24482dbf344e0991d4",
+    "workstation_ui/object_tools.py": "40624a72316ffa9ff7e0ab82ecd4e06ab05e1e0365156510c5a3022f31457c73"
+  },
+  "frozen_sha256": {
+    "renal_default_review.py": "aa7a71259e944bf53b9d284e3e5e6c7c9c8970d283e73594d482f65817a10b59",
+    "fat_v7.py": "d3686ec99049b9b60d77f1bc02a4537339c62100dcfcc36f9ff91128f722a59f"
+  },
+  "product_cases": [
+    "00005",
+    "00012",
+    "00013",
+    "00018",
+    "00019",
+    "00020"
+  ],
+  "paired_seed_starts": 33,
+  "automatic_and_opt_in_rows_matched": 66,
+  "differences_between_fat_research_and_product_functions": [
+    "export_object"
+  ],
+  "final_tests": {
+    "full_offscreen_gui": 1693,
+    "focused": 104,
+    "repo_contracts": 171
+  },
+  "real_qt": {
+    "case_00012_left": {
+      "source_review_range_1based": [
+        70,
+        73
+      ],
+      "jump_to_1based": 72
+    },
+    "case_00020_right": {
+      "default_ends_1based": 74,
+      "optional_1based": 75,
+      "explicitly_accepted_voxels_in_gui_run": 76,
+      "cancel_does_not_write": true,
+      "undo_restores_seed": true
+    }
+  },
+  "sparse_preview": {
+    "optional_plane_storage": "native 2D per offered source slice",
+    "avoids_extra_full_volume_copy": true,
+    "independent_copy_guard_grid": [
+      500,
+      512,
+      512
+    ],
+    "measured_extra_tracemalloc_mib": 0.504
+  },
+  "fat_export": "Default and explicit soft-tissue scope recorded in measurements.csv and manifest.json; same reviewed mask in slices and mask.nrrd."
+}

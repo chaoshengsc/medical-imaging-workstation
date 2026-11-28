@@ -713,6 +713,8 @@ class RenalModelProposal:
     trimmed_slices: tuple[int, ...] = ()
     used_model: bool = False
     local_mask: np.ndarray | None = None
+    terminal_review: tuple[dict, ...] = ()
+    optional_cap_planes: tuple[tuple[int, np.ndarray], ...] = ()
 
 
 def renal_model_spacing(affine):
@@ -792,7 +794,7 @@ def _unsupported_prior_lobe(prior, local, z, sx, sy):
     return tuple(limits)
 
 
-def fuse_renal_arrays(working, local, z, organ_mask, affine, *, volume=None, progress=None):
+def _base_fuse_renal_arrays(working, local, z, organ_mask, affine, *, volume=None, progress=None):
     """Pure evaluator. Return (uint8 source-ZYX proposal, evidence dictionary).
 
     Caller has already established source/patient/geometry/model identity. For
@@ -888,7 +890,7 @@ def fuse_renal_arrays(working, local, z, organ_mask, affine, *, volume=None, pro
         tumor_width = float(np.percentile(dist0[protrusion], 95)) + 3.0
         tumor_depth = max(15.0, 3 * np.sqrt(protrusion.sum() * sx * sy / np.pi))
     opposite = _RENAL_MODEL_SIDES[other]
-    out = loc.copy()
+    out = w.copy()
     direction_limits = []
     for direction in (-1, 1):
         stop = z
@@ -957,6 +959,26 @@ def fuse_renal_arrays(working, local, z, organ_mask, affine, *, volume=None, pro
     }
 
 
+
+def renal_terminal_reviews(working, local, fused, seed_index, affine):
+    """Report source slices to inspect when a kidney proposal stops."""
+    from workstation_ui.renal_refinement import renal_terminal_reviews as reviews
+
+    return reviews(working, local, fused, seed_index, affine)
+
+
+def fuse_renal_arrays(
+    working, local, z, organ_mask, affine, *, volume=None, progress=None, optional_cap_planes=None
+):
+    """Fuse one source-grid seed and return the default candidate."""
+    from workstation_ui.renal_refinement import fuse_renal_arrays as refine
+
+    return refine(
+        working, local, z, organ_mask, affine, volume=volume, progress=progress,
+        optional_cap_planes=optional_cap_planes,
+    )
+
+
 def propose_renal_with_reference(volume, working, z, *, affine, organ_labels, progress=None):
     """Track from one seed, then reconcile the candidate with a verified organ label volume."""
     local = track_renal_seed(volume, working, z, affine=affine, progress=progress)
@@ -967,8 +989,16 @@ def propose_renal_with_reference(volume, working, z, *, affine, organ_labels, pr
         or renal_model_spacing(affine) is None
     ):
         return RenalModelProposal(local)
+    optional = []
     fused, evidence = fuse_renal_arrays(
-        working, local, z, organ_labels, affine, volume=volume, progress=progress
+        working,
+        local,
+        z,
+        organ_labels,
+        affine,
+        volume=volume,
+        progress=progress,
+        optional_cap_planes=optional,
     )
     if not evidence["used_prior"]:
         return RenalModelProposal(local)
@@ -980,4 +1010,6 @@ def propose_renal_with_reference(volume, working, z, *, affine, organ_labels, pr
         tuple(np.flatnonzero(original & ~updated).tolist()),
         True,
         local,
+        evidence.get("terminal_review", ()),
+        tuple(optional),
     )

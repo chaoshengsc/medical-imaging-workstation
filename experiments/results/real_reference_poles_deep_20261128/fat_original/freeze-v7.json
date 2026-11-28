@@ -1,0 +1,60 @@
+{
+  "base_commit": "f79c47f",
+  "baseline_sha256": "b77449bc4793d98af0fe66c6808945dbf02209c0f35a01b0b224824aa4b66e93",
+  "module_sha256": "d3686ec99049b9b60d77f1bc02a4537339c62100dcfcc36f9ff91128f722a59f",
+  "patch_sha256": "218ba16cbc418000848cf8c6871c21ec89c8599b80d3283a1b0de6a7c5c41794",
+  "mode_api": "fat_mask(source) for general, fat_mask(source, soft_tissue_only=True) for soft tissue. Default does not exclude marrow.",
+  "scope": "C3 formal evidence original 20 only; prospective group untouched. SAROS original three abdominal cases, all 45 paired planes, compartment proxy only.",
+  "scores": {
+    "general": {
+      "ref": 352475,
+      "old_tp": 352413,
+      "new_tp": 352413,
+      "old_fp": 13004,
+      "new_fp": 12837,
+      "old_deep": 9524,
+      "new_deep": 9499,
+      "ref_lost": 0,
+      "fp_removed": 167,
+      "deep_removed_le1mm": 0,
+      "deep_removed_gt3mm": 25,
+      "dice_worsened": 0,
+      "dice_improved": 20,
+      "mean_removed_deep_distance_mm": 18.10797878764086,
+      "SAROS_planes": 45,
+      "SAROS_prior_shallow_success": 165864,
+      "SAROS_new_shallow_success": 165718,
+      "SAROS_threshold_eligible_shallow": 177428,
+      "SAROS_shallow_loss": 146,
+      "SAROS_deep_subcut_loss": 0
+    },
+    "soft_tissue": {
+      "ref": 352475,
+      "old_tp": 352413,
+      "new_tp": 352397,
+      "old_fp": 13004,
+      "new_fp": 12121,
+      "old_deep": 9524,
+      "new_deep": 8783,
+      "ref_lost": 16,
+      "fp_removed": 883,
+      "deep_removed_le1mm": 25,
+      "deep_removed_gt3mm": 658,
+      "dice_worsened": 0,
+      "dice_improved": 20,
+      "mean_removed_deep_distance_mm": 7.767237882855659,
+      "SAROS_planes": 45,
+      "SAROS_prior_shallow_success": 165864,
+      "SAROS_new_shallow_success": 165718,
+      "SAROS_threshold_eligible_shallow": 177428,
+      "SAROS_shallow_loss": 146,
+      "SAROS_deep_subcut_loss": 0
+    }
+  },
+  "tests": "24 Qt object workflows and both new contrasts, Ruff and git apply --check passed",
+  "artifacts": [
+    "both_modes20.csv",
+    "saros45_general.csv",
+    "saros45_soft_tissue.csv"
+  ]
+}

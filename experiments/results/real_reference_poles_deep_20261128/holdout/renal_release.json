@@ -1,0 +1,10 @@
+{
+  "modality": "renal",
+  "old_case_retest_complete": true,
+  "old_case_count": 16,
+  "old_seed_count": 88,
+  "candidate_sha256": "f37fe91cdee0ed3614c62780fad213f3f7a812938836c3a3435614f71df555f7",
+  "api": "propose_renal_with_reference",
+  "population": "case_00016..case_00018",
+  "recorded_utc": "2026-11-28T07:17:28.357419+00:00"
+}

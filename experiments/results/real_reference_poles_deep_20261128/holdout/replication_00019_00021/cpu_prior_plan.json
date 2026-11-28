@@ -1,0 +1,8 @@
+{
+  "plan": {
+    "case_00019": "first_fixed_model_compute",
+    "case_00020": "first_fixed_model_compute",
+    "case_00021": "first_fixed_model_compute"
+  },
+  "prior_archives_with_source_hash_checked": 18
+}

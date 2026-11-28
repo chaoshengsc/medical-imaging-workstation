@@ -1,0 +1,309 @@
+{
+  "preregistration_sha256": "912c2a26b36eb925cff868eab3ee7b9d6823ff2af349b92943e8baa074d1edb7",
+  "kits23": [
+    {
+      "case": "case_00016",
+      "shape_zyx": [
+        178,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.650390625,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.650390625,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          2.5,
+          -442.5
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sagittal_split_voxel": 269,
+      "evaluable_sides": [
+        "right",
+        "left"
+      ],
+      "reference_annotators_by_kidney": {
+        "instance-1": 3,
+        "instance-2": 3
+      },
+      "source_file_sha256": {
+        "imaging.nii.gz": "9f741f28473b79ed7e53c5dcc5bc7d8872a6d0449dbb829a903eb05ae4f8e820",
+        "segmentation.nii.gz": "a4aa2ffee821e2e6c9c61f93d4a8f0ea55f7c81b1d2b61fff62e01f26721932c",
+        "kidney_instance-1_annotation-1.nii.gz": "89f9715bc2e00a815d7864c5e3a755cecd6a564229befc76f8846a9d70dcdda2",
+        "kidney_instance-1_annotation-2.nii.gz": "62724dd37e711905bb5eec26ff4ba036393acd381d7172e402f03f8421aa889c",
+        "kidney_instance-1_annotation-3.nii.gz": "e85ad8fba88b60044edbab2372dd119749210959a0a68d3214a8bdde0716e4b2",
+        "kidney_instance-2_annotation-1.nii.gz": "9d28b4261680f083f8bcc36bc7c1400363958f8e734cbd4e96ed345bcde88c47",
+        "kidney_instance-2_annotation-2.nii.gz": "bef4cec4f135db0a2a9bb891d7339531a7367055bf75170581c6b4e045ca21a1",
+        "kidney_instance-2_annotation-3.nii.gz": "6f4ee265c9d0dc6d610f676734ec4667a8aab5cb29a54ae7ba3b283d7007ea15"
+      }
+    },
+    {
+      "case": "case_00017",
+      "shape_zyx": [
+        97,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.6640625,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.6640625,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          5.0,
+          -480.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sagittal_split_voxel": 243,
+      "evaluable_sides": [
+        "right",
+        "left"
+      ],
+      "reference_annotators_by_kidney": {
+        "instance-1": 3,
+        "instance-2": 3
+      },
+      "source_file_sha256": {
+        "imaging.nii.gz": "fb7c9074168a4a7a258f8a300b4704af42e23a63e55027834fe1e44e55b473f4",
+        "segmentation.nii.gz": "18ca85dfca7d4c47b5e1b7c63ad21ef997a25ff9760a9e58953564784ebe9866",
+        "kidney_instance-1_annotation-1.nii.gz": "cd878cee94043c03488cf07bcbc188c1e0e428386584747da588bcf69d6c03d1",
+        "kidney_instance-1_annotation-2.nii.gz": "e782ae14d7c3cf4259a1342fd65ba8a053b9ac68ec0ff818017a216f310969e9",
+        "kidney_instance-1_annotation-3.nii.gz": "90bee8f63bcea4da268b3daaa7567762ab97670654c32d62df40c2b89ca8fb0a",
+        "kidney_instance-2_annotation-1.nii.gz": "2432015a9a659bb11f0fd4440e6c9fd1c6b31cc799cf4f785b1c4bcdbf997d61",
+        "kidney_instance-2_annotation-2.nii.gz": "a2eec82c8b86658673d445212e55f350580980cdf71d2d1c6531b69e2bcad825",
+        "kidney_instance-2_annotation-3.nii.gz": "661db6cff67ee311c94c93e98845952650925d3ae72e75c05f5fb6a0ec0a2211"
+      }
+    },
+    {
+      "case": "case_00018",
+      "shape_zyx": [
+        121,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.8613280057907104,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.8613280057907104,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          2.5,
+          -300.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sagittal_split_voxel": 251,
+      "evaluable_sides": [
+        "right",
+        "left"
+      ],
+      "reference_annotators_by_kidney": {
+        "instance-1": 3,
+        "instance-2": 3
+      },
+      "source_file_sha256": {
+        "imaging.nii.gz": "4a55b9904bb5e3bb4738721324f49b0bb4bf4e813fee7a635cd124db5f9c40d1",
+        "segmentation.nii.gz": "7c0e48177cae58f207b6c3dae17b033cb38bf13e49c6a641cca6f3dea5d62954",
+        "kidney_instance-1_annotation-1.nii.gz": "e95b8c5209e843b81ba9ae3da9b2e13ef56060a8cb5db7b61c4e6b5834f8c4dc",
+        "kidney_instance-1_annotation-2.nii.gz": "803b8d60e7cae71c8390c70f6a84b513ac7505fff2ddab6d756e42400059d8bf",
+        "kidney_instance-1_annotation-3.nii.gz": "073ae673b2bf537ce2c15f7e960a6a30ecf58334c44227f412aa74f816bff6a2",
+        "kidney_instance-2_annotation-1.nii.gz": "47b47ceceaa5ed27e8f7483c720650ff27d1caf9af25c6ebd91489683243a631",
+        "kidney_instance-2_annotation-2.nii.gz": "187c3a01a4ddf753ecd84f3f23fadebeb7302770beb1b766e9372664e059c2bf",
+        "kidney_instance-2_annotation-3.nii.gz": "7912d3c2aa3b6b21bd70a62816d631e8af4d048a9d849ab2b9c442e108e90ff3"
+      }
+    }
+  ],
+  "c3": [
+    {
+      "public_subject": 246,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "tag_corner_error_mm": 0.013728480542255094,
+      "nifti_corner_error_mm": 8.407597906631631e-06,
+      "tag_and_nifti_equal": true,
+      "source_file_sha256": {
+        "image.dcm": "be078aa1948a80df60ea0612e704105fba385dbb14c17ec10d9d2de437e1d583",
+        "ref.nii.gz": "3fbb68ec7edb7560d71f54dd44362896352cafca343e861d4b9290b02c1419d6",
+        "ref.tag": "7c525c98578cf8a9ddd047af2b02b225fa261d6a8e55b76313eb4a0c4bfc4ca3"
+      }
+    },
+    {
+      "public_subject": 247,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "tag_corner_error_mm": 0.013734843100659689,
+      "nifti_corner_error_mm": 1.1515853357263133e-05,
+      "tag_and_nifti_equal": true,
+      "source_file_sha256": {
+        "image.dcm": "5fd0201f6e3d2e2189b8fcf3fb30462c2d3fb2151b7235a02fb5e72c17d99f6b",
+        "ref.nii.gz": "64ff0987b57c7df84f2bf910f1bd8cfd4792ac7e0291950c043f5e74a8372464",
+        "ref.tag": "1521c229c7d66425df7d393f8ee8d6b2519008607e1bb9916eceacc505de4bc8"
+      }
+    },
+    {
+      "public_subject": 248,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "tag_corner_error_mm": 0.013730599477061492,
+      "nifti_corner_error_mm": 8.369465866628874e-06,
+      "tag_and_nifti_equal": true,
+      "source_file_sha256": {
+        "image.dcm": "0d0a029dbd2279ad17b81267f2448b3ecc733cde61cf37d3b4130f02a17d9c4d",
+        "ref.nii.gz": "128fc1a59ea26ae1771615e2b304f35209a4b4f226e5d56e0a8cbf5df273bf6d",
+        "ref.tag": "5eaaf86b0ce4a10388e93aae4e54b88a41780e18e2d85b75b942749d5d71514e"
+      }
+    },
+    {
+      "public_subject": 249,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "tag_corner_error_mm": 0.013728478466298748,
+      "nifti_corner_error_mm": 1.1676053257072527e-05,
+      "tag_and_nifti_equal": true,
+      "source_file_sha256": {
+        "image.dcm": "20cb0d340cc71faa96013bcdf20277c6ca7bc2cded5bcdde9032822560993300",
+        "ref.nii.gz": "645bf4e914ac2dc34b0fc0dffaf22f69b19fd435cfdda70bbd63d6cbdc9733c9",
+        "ref.tag": "da0a8baca622164f751d0755cacd93dfc3a33e31eedbd546c5db55da8defa58e"
+      }
+    },
+    {
+      "public_subject": 250,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "tag_corner_error_mm": 0.013739085340734909,
+      "nifti_corner_error_mm": 8.230011805524051e-06,
+      "tag_and_nifti_equal": true,
+      "source_file_sha256": {
+        "image.dcm": "20db31b8f240326abadd2dc3b9eab502066ebed7357e33a2e184d16a9549ebea",
+        "ref.nii.gz": "a6ac51185684f36941fa5bdbc6f74c1760ebe3037c1181f2ab7eb5c2e1bd4f56",
+        "ref.tag": "1cf725b037a4c2d3ce9548ee34cd1f59596250c1742a8c0e7cff3d0b0c9a0c41"
+      }
+    }
+  ],
+  "c3_attempts": [
+    {
+      "case": "case27",
+      "public_subject": 246,
+      "nifti_corner_error_mm": 8.407597906631631e-06,
+      "tag_corner_error_mm": 0.013728480542255094,
+      "accepted": true
+    },
+    {
+      "case": "case28",
+      "public_subject": 247,
+      "nifti_corner_error_mm": 1.1515853357263133e-05,
+      "tag_corner_error_mm": 0.013734843100659689,
+      "accepted": true
+    },
+    {
+      "case": "case29",
+      "public_subject": 248,
+      "nifti_corner_error_mm": 8.369465866628874e-06,
+      "tag_corner_error_mm": 0.013730599477061492,
+      "accepted": true
+    },
+    {
+      "case": "case30",
+      "public_subject": 249,
+      "nifti_corner_error_mm": 1.1676053257072527e-05,
+      "tag_corner_error_mm": 0.013728478466298748,
+      "accepted": true
+    },
+    {
+      "case": "case31",
+      "public_subject": 250,
+      "nifti_corner_error_mm": 8.230011805524051e-06,
+      "tag_corner_error_mm": 0.013739085340734909,
+      "accepted": true
+    }
+  ],
+  "crosscheck_previous_unique_patient_study_sop": 26
+}

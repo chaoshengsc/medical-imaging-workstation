@@ -1,0 +1,28 @@
+{
+  "case": "case_00012",
+  "side": "left",
+  "drawing": "central",
+  "seed_layer_1based": 62,
+  "reference_superior_1based": 73,
+  "algorithm_sha": "f37fe91cdee0ed3614c62780fad213f3f7a812938836c3a3435614f71df555f7",
+  "review": {
+    "first_source_1based": 70,
+    "last_source_1based": 73,
+    "focus_source_1based": 72,
+    "reason": "local_model_divergence"
+  },
+  "one_seed": {
+    "upper_two_tp": 0,
+    "upper_two_fp": 0,
+    "upper_two_fn": 1124,
+    "last_predicted_source_slice": 71
+  },
+  "second_manual_outline_and_repropagation": {
+    "upper_two_tp": 704,
+    "upper_two_fp": 0,
+    "upper_two_fn": 420,
+    "last_predicted_source_slice": 72
+  },
+  "preserved_all_existing_occupied_slices": true,
+  "second_outline_from_public_reference": true
+}

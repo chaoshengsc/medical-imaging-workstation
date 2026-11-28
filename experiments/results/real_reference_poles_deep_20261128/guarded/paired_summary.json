@@ -1,0 +1,361 @@
+{
+  "field_order": [
+    "improved",
+    "worsened",
+    "tied"
+  ],
+  "original_16": {
+    "patients": 16,
+    "sides": 30,
+    "starts": 88,
+    "local": {
+      "dice": 0.9102731983796513,
+      "recall": 0.8947615286482465,
+      "upper_two_dice": 0.36161856800666803,
+      "missed_superior_mm": 3.465909090909091,
+      "extra_superior_mm": 1.5,
+      "joint_superior_error_mm": 4.965909090909091,
+      "max_missed_superior_mm": 51.0,
+      "max_extra_superior_mm": 50.0,
+      "opposite_kidney_voxels": 0
+    },
+    "original": {
+      "dice": 0.9429348872164971,
+      "recall": 0.9172660281836892,
+      "upper_two_dice": 0.5440184793953743,
+      "missed_superior_mm": 1.7045454545454546,
+      "extra_superior_mm": 0.30113636363636365,
+      "joint_superior_error_mm": 2.0056818181818183,
+      "max_missed_superior_mm": 10.0,
+      "max_extra_superior_mm": 4.0,
+      "opposite_kidney_voxels": 0
+    },
+    "first_repair": {
+      "dice": 0.94393797904166,
+      "recall": 0.9192393716583412,
+      "upper_two_dice": 0.6016614736530987,
+      "uppermost_dice": 0.37143301163500925,
+      "missed_superior_mm": 1.2045454545454546,
+      "extra_superior_mm": 0.3977272727272727,
+      "joint_superior_error_mm": 1.6022727272727273,
+      "max_missed_superior_mm": 10.0,
+      "max_extra_superior_mm": 4.0,
+      "opposite_kidney_voxels": 0
+    },
+    "automatic": {
+      "dice": 0.9439540127429702,
+      "recall": 0.9192135171699439,
+      "upper_two_dice": 0.5883572412511449,
+      "uppermost_dice": 0.3196833888572554,
+      "missed_superior_mm": 1.4090909090909092,
+      "extra_superior_mm": 0.30113636363636365,
+      "joint_superior_error_mm": 1.7102272727272727,
+      "max_missed_superior_mm": 10.0,
+      "max_extra_superior_mm": 4.0,
+      "opposite_kidney_voxels": 0
+    },
+    "all_optional": {
+      "dice": 0.94393797904166,
+      "recall": 0.9192393716583412,
+      "upper_two_dice": 0.6016614736530987,
+      "uppermost_dice": 0.37143301163500925,
+      "missed_superior_mm": 1.2045454545454546,
+      "extra_superior_mm": 0.3977272727272727,
+      "joint_superior_error_mm": 1.6022727272727273,
+      "max_missed_superior_mm": 10.0,
+      "max_extra_superior_mm": 4.0,
+      "opposite_kidney_voxels": 0
+    },
+    "automatic_vs_original": {
+      "dice": [
+        9,
+        11,
+        68
+      ],
+      "recall": [
+        20,
+        0,
+        68
+      ],
+      "upper_two_dice": [
+        12,
+        0,
+        76
+      ],
+      "missed_superior_mm": [
+        12,
+        0,
+        76
+      ],
+      "extra_superior_mm": [
+        0,
+        0,
+        88
+      ],
+      "joint_superior_error_mm": [
+        12,
+        0,
+        76
+      ]
+    },
+    "automatic_vs_first_repair": {
+      "dice": [
+        25,
+        7,
+        56
+      ],
+      "recall": [
+        0,
+        19,
+        69
+      ],
+      "upper_two_dice": [
+        3,
+        8,
+        77
+      ],
+      "uppermost_dice": [
+        0,
+        9,
+        79
+      ],
+      "missed_superior_mm": [
+        0,
+        11,
+        77
+      ],
+      "extra_superior_mm": [
+        8,
+        0,
+        80
+      ],
+      "joint_superior_error_mm": [
+        8,
+        11,
+        69
+      ]
+    },
+    "automatic_vs_local": {
+      "dice": [
+        79,
+        8,
+        1
+      ],
+      "recall": [
+        67,
+        20,
+        1
+      ],
+      "upper_two_dice": [
+        63,
+        10,
+        15
+      ],
+      "missed_superior_mm": [
+        52,
+        3,
+        33
+      ],
+      "extra_superior_mm": [
+        3,
+        7,
+        78
+      ],
+      "joint_superior_error_mm": [
+        53,
+        3,
+        32
+      ]
+    },
+    "optional_proposals": {
+      "optional_layers": 41,
+      "optional_layers_with_overlap": 23,
+      "optional_added_tp": 441,
+      "optional_added_fp": 878,
+      "starts_with_offers": 32
+    }
+  },
+  "disclosed_6": {
+    "patients": 6,
+    "sides": 12,
+    "starts": 36,
+    "local": {
+      "dice": 0.9026822443442699,
+      "recall": 0.8971703967402866,
+      "upper_two_dice": 0.576292223440688,
+      "uppermost_dice": 0.19653049259772792,
+      "missed_superior_mm": 3.263888888888889,
+      "extra_superior_mm": 0.6944444444444444,
+      "joint_superior_error_mm": 3.9583333333333335,
+      "max_missed_superior_mm": 15.0,
+      "max_extra_superior_mm": 25.0,
+      "opposite_kidney_voxels": 0
+    },
+    "original": {
+      "dice": 0.9439331486434874,
+      "recall": 0.9138708564568273,
+      "upper_two_dice": 0.7377544329199953,
+      "uppermost_dice": 0.458057272572138,
+      "missed_superior_mm": 1.1458333333333333,
+      "extra_superior_mm": 0.0,
+      "joint_superior_error_mm": 1.1458333333333333,
+      "max_missed_superior_mm": 5.0,
+      "max_extra_superior_mm": 0.0,
+      "opposite_kidney_voxels": 0
+    },
+    "first_repair": {
+      "dice": 0.9436545156607037,
+      "recall": 0.9146322770444555,
+      "upper_two_dice": 0.7415923594194491,
+      "uppermost_dice": 0.5594120586632674,
+      "missed_superior_mm": 0.625,
+      "extra_superior_mm": 0.7986111111111112,
+      "joint_superior_error_mm": 1.4236111111111112,
+      "max_missed_superior_mm": 5.0,
+      "max_extra_superior_mm": 5.0,
+      "opposite_kidney_voxels": 0
+    },
+    "automatic": {
+      "dice": 0.9437175460558734,
+      "recall": 0.9145250473556101,
+      "upper_two_dice": 0.7408096034616011,
+      "uppermost_dice": 0.5059625073077882,
+      "missed_superior_mm": 0.8333333333333334,
+      "extra_superior_mm": 0.0,
+      "joint_superior_error_mm": 0.8333333333333334,
+      "max_missed_superior_mm": 5.0,
+      "max_extra_superior_mm": 0.0,
+      "opposite_kidney_voxels": 0
+    },
+    "all_optional": {
+      "dice": 0.9436545156607037,
+      "recall": 0.9146322770444555,
+      "upper_two_dice": 0.7415923594194491,
+      "uppermost_dice": 0.5594120586632674,
+      "missed_superior_mm": 0.625,
+      "extra_superior_mm": 0.7986111111111112,
+      "joint_superior_error_mm": 1.4236111111111112,
+      "max_missed_superior_mm": 5.0,
+      "max_extra_superior_mm": 5.0,
+      "opposite_kidney_voxels": 0
+    },
+    "automatic_vs_original": {
+      "dice": [
+        4,
+        2,
+        30
+      ],
+      "recall": [
+        6,
+        0,
+        30
+      ],
+      "upper_two_dice": [
+        2,
+        1,
+        33
+      ],
+      "uppermost_dice": [
+        3,
+        0,
+        33
+      ],
+      "missed_superior_mm": [
+        3,
+        0,
+        33
+      ],
+      "extra_superior_mm": [
+        0,
+        0,
+        36
+      ],
+      "joint_superior_error_mm": [
+        3,
+        0,
+        33
+      ]
+    },
+    "automatic_vs_first_repair": {
+      "dice": [
+        8,
+        5,
+        23
+      ],
+      "recall": [
+        0,
+        6,
+        30
+      ],
+      "upper_two_dice": [
+        0,
+        3,
+        33
+      ],
+      "uppermost_dice": [
+        0,
+        3,
+        33
+      ],
+      "missed_superior_mm": [
+        0,
+        3,
+        33
+      ],
+      "extra_superior_mm": [
+        7,
+        0,
+        29
+      ],
+      "joint_superior_error_mm": [
+        7,
+        3,
+        26
+      ]
+    },
+    "automatic_vs_local": {
+      "dice": [
+        36,
+        0,
+        0
+      ],
+      "recall": [
+        24,
+        12,
+        0
+      ],
+      "upper_two_dice": [
+        32,
+        4,
+        0
+      ],
+      "uppermost_dice": [
+        24,
+        4,
+        8
+      ],
+      "missed_superior_mm": [
+        20,
+        1,
+        15
+      ],
+      "extra_superior_mm": [
+        1,
+        0,
+        35
+      ],
+      "joint_superior_error_mm": [
+        21,
+        1,
+        14
+      ]
+    },
+    "optional_proposals": {
+      "optional_layers": 16,
+      "optional_layers_with_overlap": 6,
+      "optional_added_tp": 591,
+      "optional_added_fp": 815,
+      "starts_with_offers": 13
+    }
+  }
+}

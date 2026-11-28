@@ -13,6 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
     QDialogButtonBox,
     QLabel,
     QProgressDialog,
@@ -25,11 +26,12 @@ from main import MedicalViewer
 from workstation_ui.object_tools import (
     _BoundRenalReference,
     _renal_model_grid_fits,
+    _renal_optional_preview,
     _renal_search_window_contact_runs,
     _source_slice_labels,
     _verified_renal_model,
 )
-from workstation_ui.renal_tracking import fuse_renal_arrays, track_renal_seed
+from workstation_ui.renal_tracking import RenalModelProposal, fuse_renal_arrays, track_renal_seed
 
 
 def _phantom():
@@ -40,6 +42,18 @@ def _phantom():
     seed = np.zeros_like(volume, dtype=np.uint8)
     seed[11, left[11]] = 255
     return volume, left, right, seed
+
+
+class _NoVolumeCopy(np.ndarray):
+    def __getitem__(self, key):
+        if self.ndim == 3 and isinstance(key, np.ndarray):
+            raise AssertionError("terminal review must not gather a dense set of slice planes")
+        return super().__getitem__(key)
+
+    def copy(self, *args, **kwargs):
+        if self.ndim == 3:
+            raise AssertionError("optional terminal rendering must not copy the volume")
+        return super().copy(*args, **kwargs)
 
 
 class RenalTrackingTests(unittest.TestCase):
@@ -518,8 +532,8 @@ class RenalTrackingTests(unittest.TestCase):
                 def start(self):
                     self.running = True
                     started.append(self)
-                    dialogs = [item for item in viewer.findChildren(QProgressDialog) if item.isVisible()]
-                    QTimer.singleShot(0, dialogs[-1].cancel)
+                    dialog = viewer.findChildren(QProgressDialog)[-1]
+                    QTimer.singleShot(0, dialog.cancel)
 
                 def isRunning(self):
                     return self.running
@@ -541,5 +555,222 @@ class RenalTrackingTests(unittest.TestCase):
             self.assertTrue(started[0].cancelled)
             self.assertIsNone(viewer._renal_reference)
             np.testing.assert_array_equal(layer.mask, before)
+            self._check_model_candidate_selection(viewer, doc, record, layer, before)
+            self._check_optional_terminal_selection(viewer, doc, record, layer, before)
             viewer.close()
             app.processEvents()
+
+
+    def test_optional_terminal_preview_preserves_existing_and_committed_slices(self):
+        _, _, _, working = _phantom()
+        proposed = working.copy()
+        proposed[12] = working[11]
+        occupied = working.any(axis=(1, 2))
+        occupied[14] = True  # existing manual slice, regardless of the candidate volume
+        optional_plane = np.zeros(working.shape[1:], dtype=np.uint8)
+        optional_plane[24:36, 20:32] = 255
+        overlays, optional = _renal_optional_preview(
+            proposed.view(_NoVolumeCopy), occupied, ((11, optional_plane), (12, optional_plane),
+                                                    (13, optional_plane), (14, optional_plane)),
+            label=255,
+        )
+        np.testing.assert_array_equal(np.flatnonzero(optional), [13])
+        self.assertEqual(set(overlays), {13})
+        self.assertIs(overlays[13], optional_plane)
+        np.testing.assert_array_equal(proposed[12], working[11])
+        self.assertFalse(proposed[13:].any())
+
+    def _check_optional_terminal_selection(self, viewer, doc, record, layer, before):
+        model = before.copy()
+        model[12] = before[11]
+        optional_plane = np.zeros_like(before[11])
+        optional_plane[26:35, 21:30] = 255
+        local = model.copy()
+        local[13, 26:35, 21:34] = 255
+        prediction = RenalModelProposal(
+            model.view(_NoVolumeCopy), (), (), True, local,
+            optional_cap_planes=((11, optional_plane), (13, optional_plane)),
+        )
+        reference = _BoundRenalReference.from_worker(record.source, np.zeros_like(before))
+        preview = viewer._preview_volume
+
+        def review(*args, action, **kwargs):
+            def interact():
+                dialog = QApplication.activeModalWidget()
+                notice = dialog.findChild(QLabel, "renalOptionalSlices")
+                jump = dialog.findChild(QPushButton, "renalOptionalJump")
+                keep = dialog.findChild(QCheckBox, "propagationKeepSlice")
+                reset = dialog.findChild(QPushButton, "propagationResetSlices")
+                mode = dialog.findChild(QComboBox, "renalCandidateChoice")
+                slider = dialog.findChild(QSlider)
+                buttons = dialog.findChild(QDialogButtonBox)
+                if not all((notice, jump, keep, reset)) or (mode is None and action != "only_optional"):
+                    dialog.reject()
+                    return
+                jump.click()
+                seen.append((notice.text(), slider.value(), keep.isChecked(), keep.isEnabled()))
+                if action == "only_optional":
+                    ok = buttons.button(QDialogButtonBox.Ok)
+                    was_disabled = not ok.isEnabled()
+                    keep.click()
+                    seen.append(was_disabled and ok.isEnabled())
+                    ok.click()
+                    return
+                image = next(label for label in dialog.findChildren(QLabel) if not label.pixmap().isNull())
+                def green_at_optional_contour():
+                    frame = image.pixmap().toImage()
+                    return frame.pixelColor(int(25.5 / 96 * frame.width()), int(30.5 / 64 * frame.height())).green()
+                if action != "default":
+                    pending_green = green_at_optional_contour()
+                    keep.click()
+                    seen.append(pending_green > green_at_optional_contour())
+                    mode.setCurrentIndex(1)
+                    seen.append(not keep.isChecked())
+                    keep.click()
+                    mode.setCurrentIndex(0)
+                    seen.append(keep.isChecked())
+                    reset.click()
+                    seen.append(not keep.isChecked())
+                    mode.setCurrentIndex(1)
+                    seen.append(keep.isChecked())
+                    if action == "model":
+                        mode.setCurrentIndex(0)
+                        keep.click()
+                    elif action == "outline":
+                        dialog.findChild(QPushButton, "renalOutlineReviewSlice").click()
+                        return
+                buttons.button(QDialogButtonBox.Ok).click()
+            QTimer.singleShot(0, interact)
+            return preview(*args, **kwargs)
+
+        for action in ("default", "model", "local", "outline", "only_optional"):
+            with self.subTest(action=action):
+                seen = []
+                revision = doc.revision
+                proposal = (RenalModelProposal(
+                    before.view(_NoVolumeCopy), used_model=True, optional_cap_planes=((13, optional_plane),)
+                ) if action == "only_optional" else prediction)
+                with (
+                    patch.object(viewer, "_renal_reference_for_source", return_value=(reference, "")),
+                    patch("workstation_ui.object_tools.propose_renal_with_reference", return_value=proposal) as plan,
+                    patch.object(viewer, "_preview_volume", side_effect=lambda *a, action=action, **kw: review(*a, action=action, **kw)),
+                ):
+                    viewer.btn_track_renal_with_model.click()
+                plan.assert_called_once()
+                self.assertTrue(seen)
+                self.assertIn("14", seen[0][0])
+                self.assertEqual(seen[0][1:], (13, False, True))
+                if action == "only_optional":
+                    self.assertEqual(seen[1:], [True])
+                elif action != "default":
+                    self.assertEqual(seen[1:], [True] * 5)
+                if action == "outline":
+                    self.assertEqual(viewer.slider_slice.value(), 13)
+                    self.assertEqual(doc.revision, revision)
+                    np.testing.assert_array_equal(layer.mask, before)
+                    continue
+                self.assertEqual(doc.revision, revision + 1)
+                expected = model.copy()
+                if action == "model":
+                    expected[13] = optional_plane
+                elif action == "local":
+                    expected = local
+                elif action == "only_optional":
+                    expected = before.copy()
+                    expected[13] = optional_plane
+                np.testing.assert_array_equal(layer.mask, expected)
+                self.assertFalse(model[13].any())
+                description = doc.history.commands[-1].description
+                self.assertEqual("terminal source slices 14" in description, action != "default")
+                viewer.btn_undo.click()
+                np.testing.assert_array_equal(layer.mask, before)
+
+    def _check_model_candidate_selection(self, viewer, doc, record, layer, before):
+        source = record.source
+        local, assisted = before.copy(), before.copy()
+        local[10, 25:37, 17:32] = 255
+        local[12, 25:37, 17:32] = 255
+        assisted[12, 25:37, 21:30] = 255
+        assisted[13, 26:36, 22:29] = 255
+        reference = _BoundRenalReference.from_worker(source, np.zeros_like(before))
+        observations = []
+        revision = doc.revision
+        preview = viewer._preview_volume
+
+        def review(*args, commit, **kwargs):
+            def interact():
+                dialog = QApplication.activeModalWidget()
+                choice = dialog.findChild(QComboBox, "renalCandidateChoice")
+                keep = dialog.findChild(QCheckBox, "propagationKeepSlice")
+                slider = dialog.findChild(QSlider)
+                buttons = dialog.findChild(QDialogButtonBox)
+                if choice is not None:
+                    slider.setValue(12)
+                    keep.click()  # set a model-only review choice
+                    choice.setCurrentIndex(1)
+                    observations.append(keep.isChecked())
+                    keep.click()  # deliberately omit a common slice in local mode
+                    choice.setCurrentIndex(0)
+                    observations.append(not keep.isChecked())
+                    choice.setCurrentIndex(1)
+                    observations.append(not keep.isChecked())
+                    dialog.findChild(QCheckBox, "renalLocalComparison").click()
+                    dialog.findChild(QPushButton, "renalReviewLast").click()
+                    observations.append(slider.value())
+                buttons.button(QDialogButtonBox.Ok if commit else QDialogButtonBox.Cancel).click()
+            QTimer.singleShot(0, interact)
+            return preview(*args, **kwargs)
+
+        for commit in (False, True):
+            with (
+                patch.object(viewer, "_renal_reference_for_source", return_value=(reference, "")) as load,
+                patch("workstation_ui.object_tools.propose_renal_with_reference",
+                      return_value=RenalModelProposal(assisted, (13,), (10,), True, local)) as plan,
+                patch.object(viewer, "_preview_volume", side_effect=lambda *a, commit=commit, **kw: review(*a, commit=commit, **kw)),
+            ):
+                viewer.btn_track_renal_with_model.click()
+            load.assert_called_once()
+            plan.assert_called_once()
+            if not commit:
+                self.assertEqual(doc.revision, revision)
+                np.testing.assert_array_equal(layer.mask, before)
+        self.assertEqual(observations, [True, True, True, 10] * 2)
+        self.assertEqual(doc.revision, revision + 1)
+        expected = before.copy()
+        expected[10] = local[10]
+        np.testing.assert_array_equal(layer.mask, expected)
+        viewer.btn_undo.click()
+        np.testing.assert_array_equal(layer.mask, before)
+
+        before_handoff = doc.revision
+        navigation = []
+
+        def review_for_outline(*args, **kwargs):
+            def interact():
+                dialog = QApplication.activeModalWidget()
+                note = dialog.findChild(QLabel, "renalUpperDisagreement")
+                jump = dialog.findChild(QPushButton, "renalUpperDisagreementJump")
+                outline = dialog.findChild(QPushButton, "renalOutlineReviewSlice")
+                if note is None or jump is None or outline is None:
+                    dialog.reject()
+                    return
+                jump.click()
+                navigation.extend([note.text(), dialog.findChild(QSlider).value()])
+                outline.click()
+            QTimer.singleShot(0, interact)
+            return preview(*args, **kwargs)
+
+        with (
+            patch.object(viewer, "_renal_reference_for_source", return_value=(reference, "")),
+            patch("workstation_ui.object_tools.propose_renal_with_reference",
+                  return_value=RenalModelProposal(assisted, (13,), (10,), True, local)),
+            patch.object(viewer, "_preview_volume", side_effect=review_for_outline),
+        ):
+            viewer.btn_track_renal_with_model.click()
+        self.assertEqual(len(navigation), 2)
+        self.assertIn("13–14", navigation[0])
+        self.assertEqual(navigation[1], 12)
+        self.assertEqual(viewer.slider_slice.value(), 12)
+        self.assertTrue(viewer.btn_outline_object.isChecked())
+        self.assertEqual(doc.revision, before_handoff)
+        np.testing.assert_array_equal(layer.mask, before)

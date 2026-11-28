@@ -1,0 +1,7 @@
+{
+  "recorded_utc": "2026-11-28T07:06:47.101047+00:00",
+  "kidney_model": "Primary native_model is full same-side model kidney and cyst (R 2+24, L 3+23). Additional native_parenchyma (R 2 only, L 3 only) bridges prior reports. Native model has no separate kidney tumor class. Both compared to all KiTS renal tissue and lesions 1/2/3. Count all resulting model FP including disconnected and identity/opposite leakage.",
+  "upper_layers": "Highest and penultimate occupied manual planes separately and joined: TP, FP, FN, manual area, Dice and recall; frozen prior reference not used by segmentation.",
+  "fat_modes": "Compare default + explicit evidence-supported nonmarrow soft-tissue output to the former default and also directly to each other. Report deep FP and GT losses including within-patient offsets.",
+  "preregistration_sha256": "912c2a26b36eb925cff868eab3ee7b9d6823ff2af349b92943e8baa074d1edb7"
+}

@@ -1,0 +1,20 @@
+{
+  "modality": "fat",
+  "candidate_sha256": "d3686ec99049b9b60d77f1bc02a4537339c62100dcfcc36f9ff91128f722a59f",
+  "old_case_retest_complete": true,
+  "approved_scope": "Wahid C3 246\u2013250 only",
+  "modes": {
+    "default": {
+      "function": "fat_mask",
+      "kwargs": {}
+    },
+    "soft": {
+      "function": "fat_mask",
+      "kwargs": {
+        "soft_tissue_only": true
+      }
+    }
+  },
+  "recorded_utc": "2026-11-28T07:07:56.990435+00:00",
+  "baseline_commit": "f79c47f6ed2cf416b8c4b81b62675dd14d057672"
+}

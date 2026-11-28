@@ -1,0 +1,120 @@
+{
+  "patients": 16,
+  "renal_sides": 30,
+  "starts": 88,
+  "old_assisted": {
+    "dice": 0.9429348872164971,
+    "recall": 0.9172660281836892,
+    "upper_two_dice": 0.5440184793953743,
+    "missed_superior_mm": 1.7045454545454546,
+    "extra_superior_mm": 0.30113636363636365,
+    "joint_superior_error_mm": 2.0056818181818183,
+    "max_missed_superior_mm": 10.0,
+    "max_extra_superior_mm": 4.0,
+    "opposite_kidney_overlap_voxels": 0
+  },
+  "local": {
+    "dice": 0.9102731983796513,
+    "recall": 0.8947615286482465,
+    "upper_two_dice": 0.36161856800666803,
+    "missed_superior_mm": 3.465909090909091,
+    "extra_superior_mm": 1.5,
+    "joint_superior_error_mm": 4.965909090909091,
+    "max_missed_superior_mm": 51.0,
+    "max_extra_superior_mm": 50.0,
+    "opposite_kidney_overlap_voxels": 0
+  },
+  "frozen_candidate": {
+    "dice": 0.94393797904166,
+    "recall": 0.9192393716583412,
+    "upper_two_dice": 0.6016614736530987,
+    "missed_superior_mm": 1.2045454545454546,
+    "extra_superior_mm": 0.3977272727272727,
+    "joint_superior_error_mm": 1.6022727272727273,
+    "max_missed_superior_mm": 10.0,
+    "max_extra_superior_mm": 4.0,
+    "opposite_kidney_overlap_voxels": 0
+  },
+  "vs_old": {
+    "dice": {
+      "improved": 13,
+      "worsened": 25,
+      "unchanged": 50,
+      "mean_improvement": 0.001003091825162821
+    },
+    "recall": {
+      "improved": 31,
+      "worsened": 0,
+      "unchanged": 57,
+      "mean_improvement": 0.0019733434746520184
+    },
+    "upper_two_dice": {
+      "improved": 15,
+      "worsened": 3,
+      "unchanged": 70,
+      "mean_improvement": 0.05764299425772444
+    },
+    "missed_superior_mm": {
+      "improved": 18,
+      "worsened": 0,
+      "unchanged": 70,
+      "mean_improvement": 0.5
+    },
+    "extra_superior_mm": {
+      "improved": 0,
+      "worsened": 8,
+      "unchanged": 80,
+      "mean_improvement": -0.09659090909090909
+    },
+    "joint_superior_error_mm": {
+      "improved": 13,
+      "worsened": 5,
+      "unchanged": 70,
+      "mean_improvement": 0.4034090909090909
+    }
+  },
+  "vs_local": {
+    "dice": {
+      "improved": 79,
+      "worsened": 8,
+      "unchanged": 1,
+      "mean_improvement": 0.03366478066200866
+    },
+    "recall": {
+      "improved": 67,
+      "worsened": 20,
+      "unchanged": 1,
+      "mean_improvement": 0.02447784301009467
+    },
+    "upper_two_dice": {
+      "improved": 66,
+      "worsened": 10,
+      "unchanged": 12,
+      "mean_improvement": 0.2400429056464307
+    },
+    "missed_superior_mm": {
+      "improved": 58,
+      "worsened": 3,
+      "unchanged": 27,
+      "mean_improvement": 2.2613636363636362
+    },
+    "extra_superior_mm": {
+      "improved": 3,
+      "worsened": 15,
+      "unchanged": 70,
+      "mean_improvement": 1.1022727272727273
+    },
+    "joint_superior_error_mm": {
+      "improved": 52,
+      "worsened": 3,
+      "unchanged": 33,
+      "mean_improvement": 3.3636363636363638
+    }
+  },
+  "below_local_transitions": {
+    "still_worse": 8,
+    "rescued": 2,
+    "newly_worse": 0,
+    "still_at_least_local": 78
+  }
+}

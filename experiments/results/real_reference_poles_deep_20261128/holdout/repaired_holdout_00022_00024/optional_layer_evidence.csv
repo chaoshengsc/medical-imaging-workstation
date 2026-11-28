@@ -1,0 +1,7 @@
+case,side,seed_fraction,seed_1based,option_1based,reference_first,reference_last,reference_pixels_on_source_plane,added_pixels,added_tp,added_fp,source_seed_conflicts,other_option_or_default_conflicts,beyond_superior_mm,below_inferior_mm,contralateral_gt_added
+case_00022,right,0.5,263,179,180,346,0,21,0,21,0,0,0.0,0.5,0
+case_00022,right,0.25,222,179,180,346,0,21,0,21,0,0,0.0,0.5,0
+case_00022,right,0.75,304,179,180,346,0,21,0,21,0,0,0.0,0.5,0
+case_00022,left,0.5,304,216,216,391,81,76,71,5,0,0,0.0,0.0,0
+case_00022,left,0.25,260,216,216,391,81,76,71,5,0,0,0.0,0.0,0
+case_00022,left,0.75,347,216,216,391,81,76,71,5,0,0,0.0,0.0,0
