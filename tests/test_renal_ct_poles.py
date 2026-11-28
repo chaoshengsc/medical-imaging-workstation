@@ -5,6 +5,10 @@ import unittest
 import numpy as np
 from scipy import ndimage as ndi
 
+from workstation_ui.renal_terminal_branch import (
+    _proximal_tissue_margin,
+    discover_renal_branch_planes,
+)
 from workstation_ui.renal_tracking import fuse_renal_arrays, renal_terminal_reviews
 
 
@@ -162,6 +166,89 @@ def _reversed_pole(uniform=False):
 
 
 class RenalFusionPoleTests(unittest.TestCase):
+    def test_displaced_terminal_branch_requires_localized_ending_evidence(self):
+        y, x = np.ogrid[:96, :96]
+        main = (y - 44)**2 + (x - 44)**2 <= 20**2
+        shifted = (y - 44)**2 + (x - 66)**2 <= 5**2
+        target = (y - 44)**2 + (x - 44)**2 <= 10**2
+        labels = np.zeros((24, *main.shape), np.uint8)
+        labels[4:13, main] = 2
+        labels[13:15, shifted] = 2
+        fused = (labels != 0).astype(np.uint8) * 7
+        working = np.zeros_like(fused)
+        working[8] = fused[8]
+        volume = np.full(labels.shape, 65, dtype=np.float32)
+        volume[16, target] = 93
+        volume[17, target] = 125
+        affine = np.diag([1., 1., 5., 1.])
+        reviews = ({"direction": 1, "last_accepted_z0": 14},)
+
+        for case in ("ends", "vessel", "global_change", "other_side", "manual", "already_offered"):
+            with self.subTest(case=case):
+                hu, manual, organs = volume.copy(), working.copy(), labels.copy()
+                reserved = ()
+                if case == "vessel":
+                    hu[18, target] = 150
+                elif case == "global_change":
+                    hu[16], hu[17] = 93, 125
+                elif case == "other_side":
+                    organs[15:18, target] = 3
+                elif case == "manual":
+                    manual[15, target] = 11
+                elif case == "already_offered":
+                    reserved = (16,)
+                before = manual.copy()
+                default, optional, _ = discover_renal_branch_planes(
+                    hu, manual, fused, organs, 8, affine, 2, reviews, occupied_optional=reserved,
+                )
+                np.testing.assert_array_equal(manual, before)
+                self.assertFalse(fused[15:].any())
+                self.assertEqual([z for z, _ in default], [15, 16] if case == "ends" else [])
+                self.assertEqual([z for z, _ in optional], [15, 16] if case == "vessel" else [])
+                for _, plane in (*default, *optional):
+                    self.assertEqual(np.unique(plane).tolist(), [0, 7])
+                    self.assertGreater(np.count_nonzero((plane != 0) & target), 0.85 * target.sum())
+
+        def canceled(value):
+            self.assertEqual(value, len(working) - 1)
+            raise InterruptedError
+
+        with self.assertRaises(InterruptedError):
+            discover_renal_branch_planes(volume, working, fused, labels, 8, affine, 2, reviews, progress=canceled)
+        self.assertFalse(fused[15:].any())
+
+    def test_proximal_margin_follows_branch_motion_and_respects_other_tissue(self):
+        y, x = np.ogrid[:64, :64]
+        radius_sq = (y - 32)**2 + (x - 37)**2
+        first, second, truth = radius_sq <= 9**2, radius_sq <= 6**2, radius_sq <= 11**2
+        spacing = np.array([1., 1.])
+        for case in ("same_tissue", "other_kidney", "other_organ", "incompatible_hu", "stationary", "uniform"):
+            with self.subTest(case=case):
+                bounded_tissue = np.where(truth, 100, 52)
+                hu = np.repeat(bounded_tissue[None].astype(np.float32), 8, axis=0)
+                if case == "uniform":
+                    hu[:] = 65
+                labels = np.zeros(hu.shape, np.uint8)
+                anchor_x = 37 if case == "stationary" else 29
+                if case in ("other_kidney", "other_organ"):
+                    labels[4, :, 38:] = 3 if case == "other_kidney" else 5
+                elif case == "incompatible_hu":
+                    hu[3:5, :, 46:] = -120
+                grown, details = _proximal_tissue_margin(
+                    hu, labels, 4, 1, np.array([32., anchor_x]), 20, spacing, first, second, 2,
+                )
+                if case == "same_tissue":
+                    added = grown & ~first
+                    self.assertGreater(added.sum(), 0)
+                    self.assertLessEqual(added.sum(), 0.30 * first.sum())
+                    self.assertTrue((np.nonzero(added)[1] > 37).all())
+                    self.assertEqual(details["motion_mm"], 8)
+                    self.assertTrue(grown[first].all())
+                    self.assertFalse((grown & ~truth).any())
+                else:
+                    np.testing.assert_array_equal(grown, first)
+                    self.assertEqual(details, {})
+
     def test_visible_poles_and_neighbor_boundaries(self):
         for name, hits in (
             ("model_short_local_true", 50),

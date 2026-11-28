@@ -1,0 +1,172 @@
+{
+  "data": "deterministic synthetic CT; no patient images, reference files or model weights",
+  "rng": "numpy.default_rng",
+  "rng_seed": 73,
+  "numpy_version": "2.2.6",
+  "scipy_version": "1.15.3",
+  "shape_zyx": [
+    26,
+    150,
+    180
+  ],
+  "native_spacing_xyz_mm": [
+    0.7,
+    0.7,
+    4.0
+  ],
+  "manual_seed_z0": 7,
+  "native_endpoint_z0": [
+    17,
+    18
+  ],
+  "script_sha256": "729b36493a7bb34e25e5e2c78368334e3a92a29b3b99f69577a8ef766848cd11",
+  "production_file_sha256": {
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+    "workstation_ui/renal_terminal_branch.py": "c2d6f52564ce2e778ea77838f579b6d0fcaf1355abc42e022bfb5e2a09985966"
+  },
+  "cases": {
+    "uniform_leading_margin": {
+      "variants": {
+        "branch_only": {
+          "first": {
+            "voxels": 310,
+            "tp": 249,
+            "fp": 61,
+            "fn": 0
+          },
+          "second": {
+            "voxels": 187,
+            "tp": 187,
+            "fp": 0,
+            "fn": 6
+          },
+          "optional_z0": [],
+          "default_branch_z0": [
+            17,
+            18
+          ]
+        },
+        "unguarded_margin": {
+          "first": {
+            "voxels": 383,
+            "tp": 249,
+            "fp": 134,
+            "fn": 0
+          },
+          "second": {
+            "voxels": 187,
+            "tp": 187,
+            "fp": 0,
+            "fn": 6
+          },
+          "optional_z0": [],
+          "default_branch_z0": [
+            17,
+            18
+          ]
+        },
+        "production": {
+          "first": {
+            "voxels": 310,
+            "tp": 249,
+            "fp": 61,
+            "fn": 0
+          },
+          "second": {
+            "voxels": 187,
+            "tp": 187,
+            "fp": 0,
+            "fn": 6
+          },
+          "optional_z0": [],
+          "default_branch_z0": [
+            17,
+            18
+          ]
+        }
+      },
+      "first_margin_changes_vs_branch_only": {
+        "unguarded_margin": {
+          "added_tp": 0,
+          "added_fp": 73
+        },
+        "production": {
+          "added_tp": 0,
+          "added_fp": 0
+        }
+      }
+    },
+    "visible_leading_margin": {
+      "variants": {
+        "branch_only": {
+          "first": {
+            "voxels": 304,
+            "tp": 277,
+            "fp": 27,
+            "fn": 102
+          },
+          "second": {
+            "voxels": 187,
+            "tp": 187,
+            "fp": 0,
+            "fn": 6
+          },
+          "optional_z0": [],
+          "default_branch_z0": [
+            17,
+            18
+          ]
+        },
+        "unguarded_margin": {
+          "first": {
+            "voxels": 341,
+            "tp": 314,
+            "fp": 27,
+            "fn": 65
+          },
+          "second": {
+            "voxels": 187,
+            "tp": 187,
+            "fp": 0,
+            "fn": 6
+          },
+          "optional_z0": [],
+          "default_branch_z0": [
+            17,
+            18
+          ]
+        },
+        "production": {
+          "first": {
+            "voxels": 341,
+            "tp": 314,
+            "fp": 27,
+            "fn": 65
+          },
+          "second": {
+            "voxels": 187,
+            "tp": 187,
+            "fp": 0,
+            "fn": 6
+          },
+          "optional_z0": [],
+          "default_branch_z0": [
+            17,
+            18
+          ]
+        }
+      },
+      "first_margin_changes_vs_branch_only": {
+        "unguarded_margin": {
+          "added_tp": 37,
+          "added_fp": 0
+        },
+        "production": {
+          "added_tp": 37,
+          "added_fp": 0
+        }
+      }
+    }
+  }
+}

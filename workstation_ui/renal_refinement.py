@@ -3,6 +3,7 @@
 import numpy as np
 from scipy import ndimage as ndi
 
+from workstation_ui.renal_terminal_branch import discover_renal_branch_planes
 from workstation_ui.renal_tracking import (
     _base_fuse_renal_arrays,
     _ct_spacing,
@@ -797,6 +798,16 @@ def fuse_renal_arrays(
     extended, optional = _supported_terminal_proposals(
         out, working, z, organ_mask, kidney, extended, spacing
     )
+    reviews = renal_terminal_reviews(working, local, out, z, affine)
+    branch_defaults, branch_optional, branch_diagnostics = discover_renal_branch_planes(
+        volume, working, out, organ_mask, z, affine, kidney, reviews,
+        occupied_optional=(k for k, _ in optional), progress=progress,
+    )
+    for k, plane in branch_defaults:
+        out[k] = plane
+    if branch_defaults:
+        reviews = renal_terminal_reviews(working, local, out, z, affine)
+    optional = tuple(sorted((*optional, *branch_optional), key=lambda pair: pair[0]))
     extent = np.flatnonzero(out.any(axis=(1, 2)) & ~working.any(axis=(1, 2)))
     lo = min(z, int(extent[0])) if len(extent) else z
     hi = max(z, int(extent[-1])) if len(extent) else z
@@ -807,7 +818,10 @@ def fuse_renal_arrays(
         ct_extended_caps_z0=tuple(sorted(extended)),
         ct_optional_caps_z0=tuple(k for k, _ in optional),
         ct_preferred_local_directions=preferred,
-        terminal_review=renal_terminal_reviews(working, local, out, z, affine),
+        ct_branch_default_z0=tuple(k for k, _ in branch_defaults),
+        ct_branch_optional_z0=tuple(k for k, _ in branch_optional),
+        ct_branch_diagnostics=branch_diagnostics,
+        terminal_review=reviews,
     )
     if optional_cap_planes is not None:
         optional_cap_planes[:] = optional

@@ -1,0 +1,15 @@
+{
+  "files_sha256": {
+    "workstation_ui/renal_terminal_branch.py": "c2d6f52564ce2e778ea77838f579b6d0fcaf1355abc42e022bfb5e2a09985966",
+    "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee"
+  },
+  "renal_rim_evidence_patch_sha256": "2a8d61aab056859ec777ad161efcb87b0fd49eafe23a377cceb2c80b1f0d3fee",
+  "fat_scopes": {
+    "all_fat_candidates": "mui-ct-fat-body-threshold-v7",
+    "soft_tissue_excluding_supported_marrow": "mui-ct-fat-body-threshold-v9"
+  },
+  "kidney_entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+  "fat_entry": "workstation_ui.object_masks.fat_mask"
+}

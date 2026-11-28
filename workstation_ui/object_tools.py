@@ -351,8 +351,8 @@ class ObjectToolsMixin:
         self.fat_soft_tissue.setText("Soft tissue only (exclude identifiable marrow)" if e else "仅量测软组织脂肪（排除可辨骨髓）")
         self.fat_soft_tissue.setEnabled(self.btn_fat.isEnabled())
         self.fat_soft_tissue.setToolTip(
-            "Exclude identified narrow closed bone cavities with internal mineral evidence."
-            if e else "排除可辨认的闭合窄骨腔，要求腔内也有矿化证据。"
+            "Exclude identifiable marrow and some gas and body-surface partial-volume rims."
+            if e else "排除可辨骨髓及部分含气腔和体表的界面混合候选。"
         )
         self.btn_fat.setToolTip(
             "Requires calibrated CT and a verified source grid."
@@ -883,8 +883,28 @@ class ObjectToolsMixin:
 
         review = _TerminalReviewNavigation([])
         if model_proposal is not None:
+            for direction in (-1, 1):
+                branch = np.array(sorted(
+                    k for k in model_proposal.default_branch_slices if (k - z) * direction > 0
+                ), dtype=int)
+                if not branch.size:
+                    continue
+                upper = direction * source.affine[2, 2] > 0
+                end = ("Upper end" if upper else "Lower end") if self.is_english else ("上端" if upper else "下端")
+                ranges = _source_slice_labels(_source_slice_runs(branch))
+                branch_note = (
+                    f"{end}. Model-assisted source slices {ranges} include a CT-supported branch. "
+                    "Check the proposed outlines against CT and deselect any slice you want to redraw."
+                    if self.is_english else
+                    f"{end}来源层 {ranges} 的模型辅助候选包含由 CT 支持的续接轮廓。请对照原片核对，"
+                    "若需重画对应层，可先取消勾选。"
+                )
+                focus = int(branch[0] if direction > 0 else branch[-1])
+                review.entries.append((upper, focus, branch_note))
             for terminal in model_proposal.terminal_review:
-                review.entries.append(self._format_terminal_review(terminal, source.affine, z, local_slices))
+                entry = self._format_terminal_review(terminal, source.affine, z, local_slices)
+                if not any(end == entry[0] for end, _, _ in review.entries):
+                    review.entries.append(entry)
         if alternate is not None and not any(upper for upper, _, _ in review.entries):
             (model_end, local_end), disputed = _upper_renal_disagreement(result, alternate.mask, z, occupied, source.affine)
             if disputed:
@@ -1041,8 +1061,13 @@ class ObjectToolsMixin:
         if not valid():
             return
         details = {
-            "method": "CT body contour HU threshold with air–soft tissue partial-volume suppression, research candidate",
-            "method_version": "mui-ct-fat-body-threshold-v7",
+            "method": (
+                "CT body contour HU threshold with partial-volume suppression at air–soft tissue interfaces"
+                " including enclosed gas rims and broad surface ramps, excluding identifiable marrow (research candidate)"
+                if soft_tissue else
+                "CT body contour HU threshold with air–soft tissue partial-volume suppression, research candidate"
+            ),
+            "method_version": "mui-ct-fat-body-threshold-v9" if soft_tissue else "mui-ct-fat-body-threshold-v7",
             "measurement_scope": "soft_tissue_excluding_supported_marrow" if soft_tissue else "all_fat_candidates",
             "lower_hu": -190, "upper_hu": -30, "compartment": "unclassified",
             "review_edits": [],
@@ -1056,9 +1081,12 @@ class ObjectToolsMixin:
         if soft_tissue:
             msg += (
                 "\nSoft-tissue scope. Identifiable marrow is excluded where a narrow closed bone cavity "
-                "has internal mineral evidence. Manual restoration is recorded on export."
+                "has internal mineral evidence. Some partial-volume rims inside enclosed gas pockets and at broad "
+                "body-surface transitions are also excluded. Review thin fat and restore candidates as needed. "
+                "Manual restoration is recorded on export."
                 if self.is_english else
-                "\n软组织口径。自动排除有内部矿化证据的闭合窄骨腔内候选，框选恢复会记录在导出清单。"
+                "\n软组织口径。排除有内部矿化证据的闭合窄骨腔内候选，以及部分封闭含气腔和体表宽缓过渡的界面混合候选。"
+                "请核对薄脂肪。框选恢复会记录在导出清单。"
             )
         else:
             msg += ("\nAll fat candidates. Identifiable marrow remains in scope."

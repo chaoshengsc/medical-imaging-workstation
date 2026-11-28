@@ -1,0 +1,94 @@
+{
+  "utc": "2026-11-28T08:29:48.137204+00:00",
+  "summary": {
+    "all": {
+      "old_fp": 2177,
+      "new_fp": 2046,
+      "old_fn": 3,
+      "new_fn": 3,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "fp_removed": 131,
+      "fp_added": 0
+    },
+    "deep": {
+      "old_fp": 1184,
+      "new_fp": 1086,
+      "old_fn": 0,
+      "new_fn": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "fp_removed": 98,
+      "fp_added": 0
+    },
+    "skin_air": {
+      "old_fp": 988,
+      "new_fp": 955,
+      "old_fn": 3,
+      "new_fn": 3,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "fp_removed": 33,
+      "fp_added": 0
+    },
+    "cavity_air": {
+      "old_fp": 5,
+      "new_fp": 5,
+      "old_fn": 0,
+      "new_fn": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "fp_removed": 0,
+      "fp_added": 0
+    },
+    "per_subject_deep": [
+      {
+        "public_subject": "251",
+        "old_fp": "669",
+        "new_fp": "614",
+        "old_fn": "0",
+        "new_fn": "0",
+        "gt_lost": "0",
+        "gt_recovered": "0"
+      },
+      {
+        "public_subject": "252",
+        "old_fp": "184",
+        "new_fp": "149",
+        "old_fn": "0",
+        "new_fn": "0",
+        "gt_lost": "0",
+        "gt_recovered": "0"
+      },
+      {
+        "public_subject": "253",
+        "old_fp": "79",
+        "new_fp": "79",
+        "old_fn": "0",
+        "new_fn": "0",
+        "gt_lost": "0",
+        "gt_recovered": "0"
+      },
+      {
+        "public_subject": "254",
+        "old_fp": "198",
+        "new_fp": "198",
+        "old_fn": "0",
+        "new_fn": "0",
+        "gt_lost": "0",
+        "gt_recovered": "0"
+      },
+      {
+        "public_subject": "255",
+        "old_fp": "54",
+        "new_fp": "46",
+        "old_fn": "0",
+        "new_fn": "0",
+        "gt_lost": "0",
+        "gt_recovered": "0"
+      }
+    ]
+  },
+  "passed_for_independent_release": true,
+  "paired_csv_sha256": "272bce5ee22205d020bdca7ee9653cb23ce036c702e17f3a78463c87f0a5fb49"
+}

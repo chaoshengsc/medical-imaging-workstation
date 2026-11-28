@@ -234,6 +234,122 @@ def _exclude_air_transitions(fat, plane, valid, spacing_yx):
     return result
 
 
+def _exclude_internal_gas_rims(fat, plane, valid, spacing_yx):
+    """Remove unresolved fat-range transitions inside bounded, gas-rich soft-tissue cavities."""
+    if min(plane.shape) < 7 or max(spacing_yx) > 1 or not fat.any():
+        return fat
+    tissue_or_gas = valid & (plane <= -30)
+    # Eight-connected escape paths protect cavities opening to the FOV or padding.
+    neighbors = np.ones((3, 3), bool)
+    labels, count = ndimage.label(tissue_or_gas | ~valid, structure=neighbors)
+    gas = valid & (plane < -400)
+    gas_count = np.bincount(labels[gas], minlength=count + 1)
+    size = np.bincount(labels.ravel(), minlength=count + 1)
+    eligible = (gas_count * np.prod(spacing_yx) >= 1) & (gas_count * 4 >= size)
+    eligible[0] = False
+    eligible[labels[~valid]] = False
+    for border in (labels[0], labels[-1], labels[:, 0], labels[:, -1]):
+        eligible[border] = False
+    if not eligible.any():
+        return fat
+    pocket = eligible[labels]
+    # Require an acquired intermediate band between gas and the fat-range rim.
+    # Nearby gas across a soft-tissue septum does not qualify.
+    low = pocket & (plane < -190)
+    gas &= pocket
+    transition = ndimage.binary_dilation(gas, structure=neighbors, iterations=2, mask=low) & low & ~gas
+    if not transition.any():
+        return fat
+    fat_hu = valid & (plane >= -190) & (plane <= -30)
+    rim = ndimage.binary_dilation(
+        transition, iterations=3, mask=pocket & (transition | fat_hu)
+    ) & fat & fat_hu
+    if not rim.any():
+        return fat
+    # Distance is in patient space. A locally resolved fat plateau survives even
+    # in a cavity containing gas; a pure sharp air/fat edge lacks the intermediate band.
+    near_band = ndimage.distance_transform_edt(~transition, sampling=spacing_yx) <= 1.5
+    near_gas = ndimage.distance_transform_edt(~gas, sampling=spacing_yx) <= 2.5
+    fat_neighbors = ndimage.convolve(fat_hu.astype(np.uint8), neighbors.astype(np.uint8), mode="constant")
+    return fat & ~(rim & near_band & near_gas & (fat_neighbors < 7))
+
+
+def _exterior_ramp_mask(fat, plane, valid, spacing_yx):
+    """Exclude coherent native-HU ramps joining acquired exterior air to nonfat soft tissue."""
+    sy, sx = spacing_yx
+    if (min(plane.shape) < 15 or not fat.any()
+            or min(spacing_yx) < 0.25 or max(spacing_yx) > 1.05):
+        return fat
+    air = valid & (plane < -650)
+    exterior = air | ~valid
+    seed = np.zeros_like(exterior)
+    seed[[0, -1], :] = exterior[[0, -1], :]
+    seed[:, [0, -1]] = exterior[:, [0, -1]]
+    outside = ndimage.binary_propagation(seed, mask=exterior) & air
+    if not outside.any():
+        return fat
+    target = valid & (plane >= -190) & (plane <= -30)
+    distance = ndimage.distance_transform_edt(~outside, sampling=spacing_yx)
+    y, x = np.where(fat & target & (distance < 6))
+    if not len(y):
+        return fat
+    plateau = ndimage.binary_erosion(target, structure=np.ones((3, 3), bool))
+    if plateau.any():
+        safe = ndimage.distance_transform_edt(~plateau, sampling=spacing_yx)[y, x] > 1
+        y, x = y[safe], x[safe]
+    rim = np.zeros_like(fat)
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        step = np.hypot(dy * sy, dx * sx)
+        length = int(np.ceil(5.2 / step))
+        safe = ((y >= length * abs(dy)) & (y < plane.shape[0] - length * abs(dy))
+                & (x >= length * abs(dx)) & (x < plane.shape[1] - length * abs(dx)))
+        yy, xx = y[safe], x[safe]
+        if not len(yy) or length < 3:
+            continue
+        # Bound native-ray buffers on high-resolution or heterogeneous slices.
+        for start in range(0, len(yy), 4096):
+            ray_y, ray_x = yy[start:start + 4096], xx[start:start + 4096]
+            index = np.arange(length + 1)[:, None]
+            oy, ox = ray_y - index * dy, ray_x - index * dx
+            iy, ix = ray_y + index * dy, ray_x + index * dx
+            outward, inward = plane[oy, ox].astype(np.float32), plane[iy, ix].astype(np.float32)
+            air_hit = outside[oy, ox] & (outward < -700)
+            backing = (inward > 6) & valid[iy, ix]
+            support = backing[:-2] & backing[1:-1] & backing[2:]
+            oi, ii = air_hit.argmax(axis=0), support.argmax(axis=0)
+            outer_part, inner_part = index[1:] <= oi, index[1:] <= ii
+            visible = (air_hit.any(axis=0) & support.any(axis=0) & (oi >= 2)
+                       & ((oi + ii) * step < 6.6))
+            visible &= (~outer_part | (valid[oy[1:], ox[1:]] & (-np.diff(outward, axis=0) > 6 * step))).all(axis=0)
+            visible &= (~inner_part | (valid[iy[1:], ix[1:]] & (np.diff(inward, axis=0) > 5 * step))).all(axis=0)
+            visible &= ((outward[1:] < -190) & (outward[1:] > -600) & outer_part).any(axis=0)
+            visible &= inward[ii + 1, np.arange(len(ray_y))] >= 8
+            rim[ray_y[visible], ray_x[visible]] = True
+    if not rim.any():
+        return fat
+    # A repeatedly observed ramp along the same surface is stronger evidence than a single ray.
+    labels, _ = ndimage.label(rim, structure=np.ones((3, 3), bool))
+    coherent = rim & (np.bincount(labels.ravel())[labels] * sy * sx >= 1.2)
+    # Preserve the dermal edge of a broad subcutaneous adipose depot. Inspect surrounding
+    # acquired tissue outside the 5.2-mm profile, using a 6–14 mm patient-space annulus.
+    ry, rx = int(np.ceil(14 / sy)), int(np.ceil(14 / sx))
+    yy, xx = np.ogrid[-ry:ry+1, -rx:rx+1]
+    radius_sq = (yy * sy)**2 + (xx * sx)**2
+    ring = (radius_sq >= 6**2) & (radius_sq <= 14**2)
+    min_tissue = 0.15 * np.count_nonzero(ring)
+    tissue = valid & (plane >= -190)
+    for y0, x0 in np.argwhere(coherent):
+        if y0 < ry or y0 + ry >= plane.shape[0] or x0 < rx or x0 + rx >= plane.shape[1]:
+            coherent[y0, x0] = False
+            continue
+        crop = np.s_[y0-ry:y0+ry+1, x0-rx:x0+rx+1]
+        backing = ring & tissue[crop]
+        count = np.count_nonzero(backing)
+        if count < min_tissue or np.count_nonzero(target[crop] & backing) * 2 >= count:
+            coherent[y0, x0] = False
+    return fat & ~coherent
+
+
 def _exclude_supported_marrow(fat, plane, valid, spacing_yx):
     """Soft-tissue measurement only: exclude narrow marrow spaces with closed mineralized walls."""
     if not fat.any():
@@ -304,6 +420,8 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None, soft_tissue_only=F
             fat = _exclude_air_transitions(fat, plane, valid, spacing_yx)
             if soft_tissue_only:
                 fat = _exclude_supported_marrow(fat, plane, valid, spacing_yx)
+                fat = _exclude_internal_gas_rims(fat, plane, valid, spacing_yx)
+                fat = _exterior_ramp_mask(fat, plane, valid, spacing_yx)
             mask[z] = fat
     if progress is not None:
         progress(len(mask))

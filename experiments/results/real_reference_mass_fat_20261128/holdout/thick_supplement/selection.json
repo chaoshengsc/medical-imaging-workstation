@@ -1,0 +1,59 @@
+{
+  "cases": [
+    "case_00028",
+    "case_00029"
+  ],
+  "attempts": [
+    {
+      "case": "case_00028",
+      "raw_CT_sha256": "b41fdc5b7a7bb0a53a3ac25bbb875a8fe437a96622f6839201f8909af66612ce",
+      "source_nifti_header_sha256": "17f97d7c8950964fc7a37c1f72a1c092a786f9642791e87857ff9ab0bf60ea84",
+      "compressed_range_bytes": 4096,
+      "uncompressed_bytes_used": 348,
+      "axcodes": [
+        "I",
+        "P",
+        "L"
+      ],
+      "slice_pitch_mm": 5.0,
+      "header_spatial_unit": "unknown",
+      "units_evidence": "published KiTS evaluator consumes SimpleITK spacing directly in mm",
+      "native_shape": [
+        98,
+        512,
+        512
+      ],
+      "source_header_dtype": "float64",
+      "public_semantic_file_count": 1,
+      "public_manual_kidney_instance_files": 6,
+      "accepted": true,
+      "reason": "First eligible pitch with official semantic and manual instance references present"
+    },
+    {
+      "case": "case_00029",
+      "raw_CT_sha256": "657fdb4c2ef5a66e4580e64bdacbaf9a0e9034cb3fd390b28337081cd3142e45",
+      "source_nifti_header_sha256": "cca5c00399d54ea3780418638ad7c44ab8f4e5127a5db257ea316bd405debdde",
+      "compressed_range_bytes": 4096,
+      "uncompressed_bytes_used": 348,
+      "axcodes": [
+        "I",
+        "P",
+        "L"
+      ],
+      "slice_pitch_mm": 5.0,
+      "header_spatial_unit": "unknown",
+      "units_evidence": "published KiTS evaluator consumes SimpleITK spacing directly in mm",
+      "native_shape": [
+        131,
+        512,
+        512
+      ],
+      "source_header_dtype": "float64",
+      "public_semantic_file_count": 1,
+      "public_manual_kidney_instance_files": 6,
+      "accepted": true,
+      "reason": "First eligible pitch with official semantic and manual instance references present"
+    }
+  ],
+  "no_voxel_data_used": true
+}

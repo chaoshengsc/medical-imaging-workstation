@@ -1,0 +1,91 @@
+{
+  "data": "synthetic native CT reloaded through DICOM; preset local trajectory and verified in-memory same-source organ map",
+  "script_sha256": "98255496b689a4a705ce1217f7742f7d354d33ceea4ee268458444f95b7053d4",
+  "production_view_sha256": "7654a61c6048e5fcfca168bd38a3f4375306b01ee1a3c036be0c860d6deb078b",
+  "checks": [
+    {
+      "signal": "ended",
+      "action": "cancel",
+      "review": [
+        {
+          "z0": 17,
+          "checked_at_open": true
+        },
+        {
+          "z0": 18,
+          "checked_at_open": true
+        }
+      ]
+    },
+    {
+      "signal": "ended",
+      "action": "default",
+      "review": [
+        {
+          "z0": 17,
+          "checked_at_open": true
+        },
+        {
+          "z0": 18,
+          "checked_at_open": true
+        }
+      ]
+    },
+    {
+      "signal": "ended",
+      "action": "exclude_second",
+      "review": [
+        {
+          "z0": 17,
+          "checked_at_open": true
+        },
+        {
+          "z0": 18,
+          "checked_at_open": true
+        }
+      ]
+    },
+    {
+      "signal": "continuing",
+      "action": "default",
+      "review": [
+        {
+          "z0": 17,
+          "checked_at_open": false
+        },
+        {
+          "z0": 18,
+          "checked_at_open": false
+        }
+      ]
+    },
+    {
+      "signal": "continuing",
+      "action": "select_first",
+      "review": [
+        {
+          "z0": 17,
+          "checked_at_open": false
+        },
+        {
+          "z0": 18,
+          "checked_at_open": false
+        }
+      ]
+    },
+    {
+      "signal": "continuing",
+      "action": "select_second",
+      "review": [
+        {
+          "z0": 17,
+          "checked_at_open": false
+        },
+        {
+          "z0": 18,
+          "checked_at_open": false
+        }
+      ]
+    }
+  ]
+}

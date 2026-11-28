@@ -334,11 +334,11 @@ class ObjectWorkflowTests(unittest.TestCase):
         np.testing.assert_array_equal(soft, saved)
         manifest = json.loads((bundle / "manifest.json").read_text())
         self.assertEqual(manifest["measurement_scope"], "soft_tissue_excluding_supported_marrow")
-        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v7")
+        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v9")
         self.assertEqual(manifest["review_edits"][0]["action"], "restore_hu")
         with (bundle / "measurements.csv").open(encoding="utf-8-sig") as stream:
             rows = list(csv.DictReader(stream))
-        self.assertEqual({row["method_version"] for row in rows}, {"mui-ct-fat-body-threshold-v7"})
+        self.assertEqual({row["method_version"] for row in rows}, {"mui-ct-fat-body-threshold-v9"})
         self.assertEqual({row["measurement_scope"] for row in rows}, {"soft_tissue_excluding_supported_marrow"})
         self.assertEqual(int(rows[1]["voxels"]), np.count_nonzero(saved[1]))
         with Image.open(bundle / "slices" / "00002.png") as png:
@@ -365,6 +365,113 @@ class ObjectWorkflowTests(unittest.TestCase):
                 image[image < -650] = -530
             with self.subTest(mode=mode):
                 self.assertTrue(_exclude_air_transitions(raw, image, observed, (0.5, 0.5))[16, 31])
+
+    def test_soft_tissue_internal_gas_rim_preserves_default_and_resolved_fat(self):
+        from workstation_ui.object_masks import _exclude_internal_gas_rims
+
+        folder = self.root / "internal_gas"
+        folder.mkdir()
+        plane = np.full((52, 60), 45, np.int16)
+        plane[23:27, 22:40] = -500
+        plane[27, 22:40] = -240
+        plane[28, 22:40] = -105
+        plane[13:18, 24:40] = -100
+        series = generate_uid()
+        for z in range(3):
+            _write_min_dcm(
+                str(folder / f"{z}.dcm"), plane.shape, series, z + 1, z + 1,
+                pixels=plane, intercept=0, rescale_type="HU", pixel_spacing=(0.5, 0.5),
+            )
+        self.v.load_data(str(folder))
+        source = self.v._active_source
+        whole = fat_mask(source)
+        soft = fat_mask(source, soft_tissue_only=True)
+        self.assertTrue(whole[:, 28, 22:40].all())
+        self.assertFalse(soft[:, 28, 22:40].any())
+        self.assertTrue(soft[:, 13:18, 24:40].all())
+        self.assertEqual(np.count_nonzero(whole ^ soft), 3 * 18)
+
+        raw = (plane >= -190) & (plane <= -30)
+        valid = np.ones(raw.shape, dtype=bool)
+        for name, spacing in (("open", (.5, .5)), ("padding", (.5, .5)),
+                              ("sharp_edge", (.5, .5)), ("coarse", (1.1, .5))):
+            with self.subTest(name=name):
+                hu = plane.copy()
+                acquired = valid.copy()
+                if name == "open":
+                    hu[24, :22] = -500
+                elif name == "padding":
+                    acquired[24, 24] = False
+                elif name == "sharp_edge":
+                    hu[27, 22:40] = -500
+                filtered = _exclude_internal_gas_rims(raw, hu, acquired, spacing)
+                np.testing.assert_array_equal(filtered, raw)
+
+    def test_surface_ramp_filter_preserves_thin_and_broad_fat_without_acquired_ramp(self):
+        from workstation_ui.object_masks import _exclude_air_transitions, _exterior_ramp_mask
+
+        plane = np.full((110, 120), 45, np.float32)
+        plane[:, :45] = -1000
+        plane[:, 45:56] = [-720, -613, -510, -415, -320, -220, -150, -70, 0, 22, 40]
+        for case in ("ramp", "thin_fat", "wide_depot", "padding", "coarse"):
+            with self.subTest(case=case):
+                hu, valid = plane.copy(), np.ones(plane.shape, dtype=bool)
+                spacing = (1.1, .5) if case == "coarse" else (.5, .5)
+                if case == "thin_fat":
+                    hu[:, 45:51] = -1000
+                elif case == "wide_depot":
+                    hu[:, 55:88] = -98
+                elif case == "padding":
+                    valid[:, 49] = False
+                raw = valid & (hu >= -190) & (hu <= -30)
+                old = _exclude_air_transitions(raw, hu, valid, spacing)
+                self.assertTrue(old[55, 51:53].all())
+                updated = _exterior_ramp_mask(old, hu, valid, spacing)
+                if case == "ramp":
+                    self.assertFalse(updated[55, 51:53].any())
+                    self.assertGreater(np.count_nonzero(old & ~updated), 100)
+                else:
+                    np.testing.assert_array_equal(updated, old)
+
+    def test_broad_exterior_ramp_and_subcutaneous_guards(self):
+        from workstation_ui.object_masks import _exterior_ramp_mask
+
+        plane = np.full((128, 128), 40, np.int16)
+        plane[:44] = -900
+        plane[44:54] = np.array([-760, -590, -420, -280, -210, -105, -45, 0, 18, 32])[:, None]
+        valid = np.ones(plane.shape, bool)
+        y, x = 49, 64
+
+        def measured(image, acquired, spacing=(.6, .6)):
+            raw = acquired & (image >= -190) & (image <= -30)
+            return _exterior_ramp_mask(raw, image, acquired, spacing)
+
+        # A planar exterior-air slope is still removable at unequal spacings.
+        self.assertFalse(measured(plane, valid, (.6, .8))[y, x])
+        for condition in ("sharp", "thin_depot", "fat_backing", "interrupted", "padding",
+                          "invalid_third_sample", "field_edge", "coarse"):
+            image, acquired = plane.copy(), valid.copy()
+            point, spacing = (y, x), (.6, .6)
+            if condition == "sharp":
+                image[:49] = -900
+                image[49:] = 40
+                image[49] = -95
+            elif condition == "thin_depot":
+                image[47:51] = -100
+            elif condition == "fat_backing":
+                image[56:] = -100
+            elif condition == "interrupted":
+                image[47] = -15
+            elif condition == "padding":
+                acquired[46] = False
+            elif condition == "invalid_third_sample":
+                acquired[54] = False
+            elif condition == "field_edge":
+                point = y, 2
+            else:
+                spacing = (1.2, .6)
+            with self.subTest(condition=condition):
+                self.assertTrue(measured(image, acquired, spacing)[point])
 
     def test_excluded_air_transition_can_be_restored_in_preview(self):
         from workstation_ui.object_tools import FatReviewImage

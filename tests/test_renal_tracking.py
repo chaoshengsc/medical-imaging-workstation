@@ -585,6 +585,8 @@ class RenalTrackingTests(unittest.TestCase):
         model[12] = before[11]
         optional_plane = np.zeros_like(before[11])
         optional_plane[26:35, 21:30] = 255
+        second_plane = np.zeros_like(optional_plane)
+        second_plane[27:33, 23:29] = 255
         local = model.copy()
         local[13, 26:35, 21:34] = 255
         prediction = RenalModelProposal(
@@ -609,6 +611,16 @@ class RenalTrackingTests(unittest.TestCase):
                     return
                 jump.click()
                 seen.append((notice.text(), slider.value(), keep.isChecked(), keep.isEnabled()))
+                if action == "second_terminal":
+                    jump.click()
+                    seen.append((slider.value(), keep.isChecked(), keep.isEnabled()))
+                    keep.click()
+                    slider.setValue(15)
+                    seen.append(not keep.isEnabled())
+                    jump.click()
+                    seen.append((slider.value(), keep.isChecked(), keep.isEnabled()))
+                    buttons.button(QDialogButtonBox.Ok).click()
+                    return
                 if action == "only_optional":
                     ok = buttons.button(QDialogButtonBox.Ok)
                     was_disabled = not ok.isEnabled()
@@ -643,13 +655,18 @@ class RenalTrackingTests(unittest.TestCase):
             QTimer.singleShot(0, interact)
             return preview(*args, **kwargs)
 
-        for action in ("default", "model", "local", "outline", "only_optional"):
+        for action in ("default", "model", "local", "outline", "only_optional", "second_terminal"):
             with self.subTest(action=action):
                 seen = []
                 revision = doc.revision
                 proposal = (RenalModelProposal(
                     before.view(_NoVolumeCopy), used_model=True, optional_cap_planes=((13, optional_plane),)
                 ) if action == "only_optional" else prediction)
+                if action == "second_terminal":
+                    proposal = RenalModelProposal(
+                        model.view(_NoVolumeCopy), used_model=True, local_mask=local,
+                        optional_cap_planes=((13, optional_plane), (14, second_plane)),
+                    )
                 with (
                     patch.object(viewer, "_renal_reference_for_source", return_value=(reference, "")),
                     patch("workstation_ui.object_tools.propose_renal_with_reference", return_value=proposal) as plan,
@@ -662,6 +679,9 @@ class RenalTrackingTests(unittest.TestCase):
                 self.assertEqual(seen[0][1:], (13, False, True))
                 if action == "only_optional":
                     self.assertEqual(seen[1:], [True])
+                elif action == "second_terminal":
+                    self.assertIn("14–15", seen[0][0])
+                    self.assertEqual(seen[1:], [(14, False, True), True, (13, False, True)])
                 elif action != "default":
                     self.assertEqual(seen[1:], [True] * 5)
                 if action == "outline":
@@ -678,10 +698,14 @@ class RenalTrackingTests(unittest.TestCase):
                 elif action == "only_optional":
                     expected = before.copy()
                     expected[13] = optional_plane
+                elif action == "second_terminal":
+                    expected[14] = second_plane
                 np.testing.assert_array_equal(layer.mask, expected)
-                self.assertFalse(model[13].any())
+                self.assertFalse(model[13:15].any())
                 description = doc.history.commands[-1].description
-                self.assertEqual("terminal source slices 14" in description, action != "default")
+                self.assertEqual("terminal source slices 14" in description,
+                                 action not in ("default", "second_terminal"))
+                self.assertEqual("terminal source slices 15" in description, action == "second_terminal")
                 viewer.btn_undo.click()
                 np.testing.assert_array_equal(layer.mask, before)
 

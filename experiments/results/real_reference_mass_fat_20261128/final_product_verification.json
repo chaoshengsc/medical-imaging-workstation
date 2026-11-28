@@ -1,0 +1,102 @@
+{
+  "product_source_release": "final_product_source_release.json",
+  "validated_files_sha256": {
+    "workstation_ui/renal_terminal_branch.py": "c2d6f52564ce2e778ea77838f579b6d0fcaf1355abc42e022bfb5e2a09985966",
+    "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+    "workstation_ui/object_tools.py": "7654a61c6048e5fcfca168bd38a3f4375306b01ee1a3c036be0c860d6deb078b",
+    "tests/test_renal_tracking.py": "7834d207219914501a328068b8edfc5b8c584b91a7c1946d2cc0ead4209db1fd",
+    "tests/test_renal_ct_poles.py": "95c0dee4cc69fee7a7210c900e66ef5ce19625afb1f236943602aa773f4a0929",
+    "tests/test_object_workflows.py": "98e8f06557dab424e0317c4db4df5b7977da4e056b6423fe7773920538e4656f",
+    "tests/repository_contracts.py": "d7c5c10d6e3b4f1b7a806b2e5580cff034627cc3f55f65d5deea35aad39d5079",
+    "docs/ARCHITECTURE.md": "ea5bb1a5f520f222f9f31d68a4950fd4e049593da274bf16d8b74b8dcfadb899",
+    "docs/manual_en.md": "9ef70d294d2f4516e43ed58865bab68a02eca683bbe14401fccea1e0908b0e60",
+    "docs/manual_zh.md": "80231fd5a9780a46c16d8e7eff9c2e0f6241916ac8fba1922904b0b0d5b3e747"
+  },
+  "kidney_real_qt": {
+    "case": "00012-left",
+    "seed_source_1based": 62,
+    "native_hu_grid_and_same_source_cached_model_verified": true,
+    "reference_derived_qt_drawn_seed_iou": 0.9928651059085841,
+    "jump_1based": 72,
+    "source_72": {
+      "voxels": 614,
+      "reference": 704,
+      "overlap": 511
+    },
+    "source_73": {
+      "voxels": 469,
+      "reference": 420,
+      "overlap": 371
+    },
+    "sources_74_through_last": 0,
+    "final_source_1based": 89,
+    "upper_two": {
+      "tp": 882,
+      "fp": 201,
+      "fn": 242
+    },
+    "source_72_explicitly_deselected_preserves_73": true,
+    "one_undo_restores_seed": true,
+    "manual_outline_handoff_and_single_point_leave_seed_unchanged": true
+  },
+  "fat_real_qt": {
+    "case": 20,
+    "scored_plane_1_based": 2,
+    "manual_alignment_max_mm": 4.414062459545676e-06,
+    "tag_alignment_max_mm": 0.018066589329484593,
+    "verified_source_hu": true,
+    "method_version": "mui-ct-fat-body-threshold-v9",
+    "measurement_scope": "soft_tissue_excluding_supported_marrow",
+    "restored": 1,
+    "undo_exact": true,
+    "manual_edits": [
+      {
+        "slice_1_based": 2,
+        "action": "restore_hu",
+        "rectangle_yx_half_open": [
+          282,
+          287,
+          71,
+          76
+        ]
+      }
+    ],
+    "export_matches_preview": true,
+    "new_pick_count": 23015,
+    "original_area_only": true,
+    "removed_reference_outside": 156,
+    "removed_reference_inside": 0
+  },
+  "fat_known_c3_product_replay": {
+    "known_cases": 20,
+    "all_candidate_masks_exactly_equal_to_v8": true,
+    "soft_removed_vs_v8": 272,
+    "soft_removed_reference_inside": 0
+  },
+  "fat_independent_five_c3": {
+    "evidence": "holdout/fat_v9_256_260/v7_to_v9_paired.csv",
+    "old_fp": 1695,
+    "new_fp": 1457,
+    "reference": 73676,
+    "gt_lost": 0
+  },
+  "fat_abdominal_subcutaneous_retention": {
+    "slices": 45,
+    "lost_inside_subcutaneous_reference": 0,
+    "lost_deeper_than_2mm_inside_reference": 0
+  },
+  "regressions": {
+    "scoped": "95/95",
+    "offscreen_gui": "1693/1693",
+    "repository": "171/171"
+  },
+  "wheel": {
+    "name": "medical_imaging_workstation-1.1.0-py3-none-any.whl",
+    "members": 112,
+    "sha256": "fd376e54ef2df38ff46e2ebdfd4d135f8da14d882d4c389f9c6368febbb3fe3c",
+    "five_changed_runtime_files_match_exactly": true
+  },
+  "measurement_boundary": "C3 checks cover observed slice area; abdominal retention uses a sampled subcutaneous reference. Native fat scope does not classify visceral and subcutaneous compartments."
+}

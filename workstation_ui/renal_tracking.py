@@ -715,6 +715,7 @@ class RenalModelProposal:
     local_mask: np.ndarray | None = None
     terminal_review: tuple[dict, ...] = ()
     optional_cap_planes: tuple[tuple[int, np.ndarray], ...] = ()
+    default_branch_slices: tuple[int, ...] = ()
 
 
 def renal_model_spacing(affine):
@@ -1012,4 +1013,5 @@ def propose_renal_with_reference(volume, working, z, *, affine, organ_labels, pr
         local,
         evidence.get("terminal_review", ()),
         tuple(optional),
+        evidence.get("ct_branch_default_z0", ()),
     )

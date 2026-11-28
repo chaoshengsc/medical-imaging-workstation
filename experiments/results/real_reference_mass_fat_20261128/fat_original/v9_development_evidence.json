@@ -1,0 +1,124 @@
+{
+  "design": "Same previously seen development set. 20 distinct C3 patients, one paired plane each. SAROS is a compartment control, 3 abdominal patients, 45 planes. No clinical or 3D accuracy inference.",
+  "reference": [
+    "https://doi.org/10.6084/m9.figshare.18480917.v1",
+    "https://www.cancerimagingarchive.net/analysis-result/saros/"
+  ],
+  "modes": "Generic HU unchanged. All version comparisons below refer to the optional soft-tissue scope.",
+  "scripts": {
+    "entry": "fat_mask(source,soft_tissue_only=True)",
+    "v8_module_sha256": "2e0c00dc4265d6718a6ee4ffa24a1974d5993dd5af974986415b84802a2872df",
+    "v9_module_sha256": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1",
+    "v8_to_v9_patch_sha256": "abc6c90de2975cac1c05311fce8a7183a18fd9f55d438195c8259902c48b8a52"
+  },
+  "definitions": {
+    "deep": "On each native axial plane, >1.5 mm from the nearest acquired pixel below -600 HU, internal or external. A wide transition at the skin can satisfy this definition.",
+    "fp": "Prediction outside the published C3 manual mask. A difference alone does not establish nonadipose histology.",
+    "location": "The >3mm reference-distance subgroup and its air/mineral columns can overlap. Source positions and HU do not uniquely identify structures such as vessels.",
+    "saros": "SAROS class 1 (subcutaneous tissue including skin) paired to native HU. Inside this region, preserve v8 pixels in [-190, -30]. Unlabelled abdominal voxels are not FP.",
+    "thin": "Distance to outside of SAROS class 1 <=2 mm, evaluated only within its HU-eligible region."
+  },
+  "c3": {
+    "v7": {
+      "tp": 352397,
+      "fp": 12121,
+      "fn": 78,
+      "deep_fp": 8783,
+      "patient_mean_dice": 0.9826416369999998
+    },
+    "v8": {
+      "tp": 352397,
+      "fp": 11792,
+      "fn": 78,
+      "deep_fp": 8552,
+      "patient_mean_dice": 0.9831367024999997
+    },
+    "v9": {
+      "tp": 352397,
+      "fp": 11520,
+      "fn": 78,
+      "deep_fp": 8481,
+      "patient_mean_dice": 0.9835121779999996
+    },
+    "v7_to_v8": {
+      "improved": 19,
+      "equal": 1,
+      "worse": 0,
+      "patients_with_new_reference_loss": 0
+    },
+    "v8_to_v9": {
+      "improved": 6,
+      "equal": 14,
+      "worse": 0,
+      "patients_with_new_reference_loss": 0
+    },
+    "v9_fewer_deep_gt3mm": 64
+  },
+  "saros": {
+    "counts": {
+      "eligible_subcut": 2359084,
+      "eligible_subcut_interior_gt2mm": 2181656,
+      "v7_selected": 3648291,
+      "v7_selected_subcut": 2347374,
+      "v7_selected_deeper_subcut": 2181656,
+      "v8_selected": 3646015,
+      "v8_selected_subcut": 2347374,
+      "v8_selected_deeper_subcut": 2181656,
+      "v9_selected": 3646011,
+      "v9_selected_subcut": 2347374,
+      "v9_selected_deeper_subcut": 2181656,
+      "v8_removed_total": 2276,
+      "v8_removed_in_subcut": 0,
+      "v8_removed_in_deeper_subcut": 0,
+      "v8_removed_in_abdominal_cavity": 1042,
+      "v9_removed_total": 4,
+      "v9_removed_in_subcut": 0,
+      "v9_removed_in_deeper_subcut": 0,
+      "v9_removed_in_abdominal_cavity": 0
+    }
+  },
+  "other_proposals": {
+    "unguarded_exterior_ramp": {
+      "c3": {
+        "all_pixels_removed": 864,
+        "reference_or_subcut_pixels_lost": 19,
+        "planes_with_loss": 1
+      },
+      "saros": {
+        "all_pixels_removed": 1054,
+        "reference_or_subcut_pixels_lost": 858,
+        "planes_with_loss": 25
+      }
+    },
+    "only_nearby_resolved_plateau": {
+      "c3": {
+        "all_pixels_removed": 798,
+        "reference_or_subcut_pixels_lost": 0,
+        "planes_with_loss": 0
+      },
+      "saros": {
+        "all_pixels_removed": 1038,
+        "reference_or_subcut_pixels_lost": 848,
+        "planes_with_loss": 25
+      }
+    }
+  },
+  "case04": {
+    "unprotected_reference_loss": 19,
+    "v9_reference_loss": 0,
+    "v8_tp": 12592,
+    "v9_tp": 12592,
+    "v8_fp": 1716,
+    "v9_fp": 1716,
+    "counting": "Same patient; 19 reference pixels lay within 0.5 mm of a resolved 3x3 native fat plateau."
+  },
+  "synthetic_controls": [
+    "monotonic exterior-air-to-tissue ramp on anisotropic pixels",
+    "sharp thin fat touching air",
+    "resolved narrow fat plateau",
+    "subcutaneous depot beneath intact skin",
+    "interrupted HU ramp",
+    "external padding or invalid third inward tissue sample",
+    "cropped neighborhood or coarse resolution"
+  ]
+}
