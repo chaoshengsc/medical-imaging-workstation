@@ -1,0 +1,63 @@
+{
+  "date_local": "2026-11-28",
+  "source_sha256": {
+    "workstation_ui/renal_tracking.py": "6ab7a83425cea7d0007ffbd8bb02bfaf90ea5ee17856026529c00f4ed8b0c1e7",
+    "workstation_ui/object_tools.py": "ebfbf7afa1203acc17ec620edec1e91b73c079c22bc447a1575a8a262a677ec5",
+    "workstation_ui/object_masks.py": "b77449bc4793d98af0fe66c6808945dbf02209c0f35a01b0b224824aa4b66e93",
+    "tests/test_renal_tracking.py": "e160bd764ad236518abef14a633f05fd3ebb86d9c05e59df143245ea45ac263c",
+    "tests/test_object_workflows.py": "f0a272e20b85b5fb9aabcca54ea9462d530596216805676cdb462462d5dbf551"
+  },
+  "renal": {
+    "entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+    "local_preference": "MedicalImagingWorkstation/AnnotationProjects: renal/localOrganModelPath",
+    "availability": "An approved file pair is selected once or already installed in models; CPU execution is explicit.",
+    "cache": "In-memory only, exact loaded source, patient/issuer, native pixel/series digest and complete patient geometry.",
+    "settings_profile_verified": true,
+    "actual_gui": {
+      "case": "00010",
+      "actual_local_onnx_cpu": true,
+      "bind_on_original_geometry": true,
+      "seed_layer": 19,
+      "native_preview_last_layer": 42,
+      "nonseed_dice": 0.9432191556840537,
+      "one_undo_restored_seed": true,
+      "reused_bound_model": true,
+      "cancel_retained_seed": true
+    },
+    "disclosed_absolute_endpoints": {
+      "00008_right_seed_72": {
+        "reference_target_layers": 55,
+        "local_hit": 38,
+        "assisted_hit": 55,
+        "local_nonseed_dice": 0.7047527519,
+        "assisted_nonseed_dice": 0.8708269047,
+        "assisted_extra_superior_mm": 3
+      },
+      "00010_left_seed_19": {
+        "local_extra_superior_mm": 27,
+        "assisted_extra_superior_mm": 3
+      }
+    },
+    "prospective": "holdout/renal_result_receipt.json"
+  },
+  "fat": {
+    "method_version": "mui-ct-fat-body-threshold-v6",
+    "prospective": "holdout/fat_summary.json",
+    "restoration_verified": [
+      "mask.nrrd",
+      "slices/00003.png",
+      "measurements.csv",
+      "manifest.json"
+    ],
+    "abdominal_annotation": {
+      "planes": 45,
+      "eligible_skin_and_subcutaneous_hu": 2359084,
+      "removed_hu_eligible_domain_pixels": 11564,
+      "removed_beyond_2mm_from_reference_domain_edge": 0
+    }
+  },
+  "regression": {
+    "targeted": "39/39",
+    "data_independent_gui": "1693/1693"
+  }
+}

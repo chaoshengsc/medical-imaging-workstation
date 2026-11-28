@@ -1,0 +1,42 @@
+{
+  "frozen_sha256": "4a1828547880133cb63324402322c26f4e88ba6922138ae528206dcda4c5aa4b",
+  "production_files": {
+    "workstation_ui/renal_tracking.py": "eb251768fa8b438c979674fa000833ea0331504a9af63fba643f6d1fae53b87c",
+    "workstation_ui/object_tools.py": "1857ff51b13ec07bcba109f28a754a000fdddd1fc182c362287c54853d9228ac",
+    "tests/test_renal_tracking.py": "67405cdfbb612c99229df833a852d5ce3453d114d46237021ec7db1671ad9c45"
+  },
+  "ast_sha256": "06a8b0c13b94ad9d921366f81e53e9cdd0a96c79f50aa7c8507dc54fedf70ac1",
+  "ast_comparison": "Exact equality of ast.dump(ast.parse(source), include_attributes=False) in the workstation Python 3.10 environment.",
+  "scope": "Ruff format touches only kernel formatting. The search-window warning is a read-only Qt layer check.",
+  "revealed_case_gui": {
+    "public_case": "case_00008",
+    "hu_and_affine_match": true,
+    "source_spacing_mm": [
+      0.81640625,
+      0.81640625,
+      3.0
+    ],
+    "warning": {
+      "side": "right",
+      "seed_source_slice": 72,
+      "source_slice_range": [
+        80,
+        95
+      ]
+    },
+    "normal_control": {
+      "side": "left",
+      "seed_source_slice": 90,
+      "warning": false
+    },
+    "preview_cancel_preserved_seed": true,
+    "formatted_source_verified": true
+  },
+  "targeted_tests": "33/33 after formatting",
+  "independent_frozen_evidence": "kidney_final/blind_summary.json",
+  "gui_tests": "1693/1693 data-independent offscreen GUI checks, exit 0 after formatting",
+  "production_blind_rerun": {
+    "comparison": "All 18 rows byte-identical to the frozen independent CSV",
+    "path": "kidney_final/production_rerun.csv"
+  }
+}

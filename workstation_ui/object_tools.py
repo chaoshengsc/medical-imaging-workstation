@@ -1,9 +1,17 @@
 """Named object editing, propagation preview and source-bound fat measurements."""
 
+import os
+import subprocess
+import sys
+from copy import deepcopy
+from dataclasses import dataclass
 from functools import partial
+from hashlib import sha256
+from math import prod
+from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QRect, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QEventLoop, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -26,8 +34,9 @@ from PySide6.QtWidgets import (
 from skimage.draw import polygon
 
 import mpr_geometry
+from ai_engine import _MAX_RESAMPLED_VOXELS, HAS_ONNX, TARGET_SPACING, AutoAIEngineThread
 from annotation_state import restore_object_command
-from constants import MANUAL_TRACK_LABEL
+from constants import MANUAL_TRACK_LABEL, MODEL_PATH
 from workstation_ui.object_masks import (
     _valid_hu_samples,
     export_object,
@@ -35,6 +44,98 @@ from workstation_ui.object_masks import (
     propagate_seed,
     slice_statistics,
 )
+from workstation_ui.renal_tracking import (
+    propagate_renal_ct,
+    propose_renal_with_reference,
+    renal_model_spacing,
+    renal_search_window_contacts,
+    renal_source_ready,
+)
+
+# Graph and external data verified for the workstation's organ label contract.
+_ORGANS_GRAPH_SHA256 = "360b7b97765d1582ce0a83e1381e00228a63833647553149bbbd5a9ffb61809e"
+_ORGANS_WEIGHTS_SHA256 = "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce"
+_RENAL_MODEL_PATH_SETTING = "renal/localOrganModelPath"
+
+
+def _verified_renal_model(path):
+    graph = Path(path)
+    if graph.name != "organs.onnx":
+        return False
+    try:
+        for file, expected in ((graph, _ORGANS_GRAPH_SHA256),
+                               (graph.with_suffix(".onnx.data"), _ORGANS_WEIGHTS_SHA256)):
+            digest = sha256()
+            with file.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != expected:
+                return False
+    except OSError:
+        return False
+    return True
+
+
+def _available_renal_model_memory():
+    try:
+        if sys.platform == "darwin":
+            report = subprocess.check_output(["/usr/bin/vm_stat"], text=True, timeout=1)
+            reclaimable = {"Pages free", "Pages inactive", "Pages speculative"}
+            pages = sum(int(value.strip().rstrip(".")) for line in report.splitlines()
+                        for key, _, value in (line.partition(":"),) if key in reclaimable)
+            return pages * os.sysconf("SC_PAGE_SIZE")
+        if sys.platform.startswith("linux"):
+            for line in Path("/proc/meminfo").read_text().splitlines():
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024
+        return min(os.sysconf("SC_AVPHYS_PAGES"), os.sysconf("SC_PHYS_PAGES")) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 4 * 1024**3
+
+
+def _renal_model_grid_fits(shape, spacing_zyx, available_bytes):
+    # Match the engine's near-training-spacing bypass and target dimension rounding.
+    scale = tuple(s / TARGET_SPACING for s in spacing_zyx)
+    native = prod(shape)
+    target = (native if all(abs(value - 1.) < .05 for value in scale) else
+              prod(max(1, round(size * value)) for size, value in zip(shape, scale, strict=True)))
+    # Native CT needs normalization and output buffers. The main working set scales
+    # with the inference grid (about 8.8 GB at 61M voxels in the organ engine).
+    estimate = 12 * native + 150 * target + 1024**3
+    return target <= _MAX_RESAMPLED_VOXELS and estimate <= available_bytes
+
+
+@dataclass(frozen=True)
+class _BoundRenalReference:
+    source: object
+    patient_identity: tuple[str, str] | None
+    source_digest: str
+    geometry_binding: dict
+    labels: np.ndarray
+
+    @classmethod
+    def from_worker(cls, source, labels):
+        if labels.dtype != np.uint8 or labels.shape != source.volume.shape or labels.max(initial=0) > 24:
+            return None
+        labels.flags.writeable = False
+        return cls(source, source.patient_identity, source.source_binding["digest"], deepcopy(source.geometry_binding), labels)
+
+    def matches(self, source):
+        return (self.source is source and bool(source.source_binding) and self.patient_identity == source.patient_identity
+                and self.source_digest == source.source_binding["digest"]
+                and self.geometry_binding == source.geometry_binding)
+
+
+def _source_slice_runs(indices):
+    return [group for group in np.split(indices, np.flatnonzero(np.diff(indices) != 1) + 1) if len(group)]
+
+
+def _source_slice_labels(groups):
+    return ", ".join(str(g[0] + 1) if len(g) == 1 else f"{g[0] + 1}–{g[-1] + 1}" for g in groups)
+
+
+def _renal_search_window_contact_runs(candidate, seed_index, proposed, affine):
+    return _source_slice_runs(renal_search_window_contacts(candidate, seed_index, proposed, affine))
 
 
 class FatReviewImage(QLabel):
@@ -110,6 +211,14 @@ class ObjectToolsMixin:
         self.btn_propagate = QPushButton()
         self.btn_propagate.clicked.connect(self._propagate_object)
         edit.addWidget(self.btn_propagate)
+        self.btn_track_renal = QPushButton()
+        self.btn_track_renal.clicked.connect(lambda: self._propagate_object(renal=True))
+        edit.addWidget(self.btn_track_renal)
+        self.btn_track_renal_with_model = QPushButton()
+        self.btn_track_renal_with_model.clicked.connect(lambda: self._propagate_object(renal=True, use_model=True))
+        edit.addWidget(self.btn_track_renal_with_model)
+        self._renal_reference = None
+        self._renal_model_worker = None
         self.btn_export_object = QPushButton()
         self.btn_export_object.clicked.connect(self._export_selected_object)
         edit.addWidget(self.btn_export_object)
@@ -124,6 +233,10 @@ class ObjectToolsMixin:
         e = self.is_english
         enabled = bool(connected and record.source.affine is not None)
         editable = enabled and layer is not None and not layer.readonly and layer.kind == "lesion"
+        tracking = editable and renal_source_ready(record.source)
+        model_geometry = tracking and renal_model_spacing(record.source.affine) is not None
+        if self._renal_reference is not None and (not connected or self._renal_reference.source is not record.source):
+            self._renal_reference = None
         for button, condition, en, zh in (
             (self.btn_style_object, editable, "Object name and color", "对象名称与颜色"),
             (self.btn_outline_object, editable, "Outline object", "圈画对象"),
@@ -131,6 +244,9 @@ class ObjectToolsMixin:
             (self.btn_import_object, enabled and layer is not None and not layer.readonly,
              "Resume object from folder…", "从对象文件夹继续标注…"),
             (self.btn_propagate, editable, "Extend from an annotated slice…", "从已有层扩展分割…"),
+            (self.btn_track_renal, tracking, "Track kidney on CT…", "跟踪肾脏（CT）…"),
+            (self.btn_track_renal_with_model, model_geometry,
+             "Track kidney with local model…", "用本机模型辅助跟踪肾脏…"),
             (
                 self.btn_export_object,
                 editable,
@@ -473,12 +589,126 @@ class ObjectToolsMixin:
             QMessageBox.warning(self, title, str(exc))
             return False
 
-    def _propagate_object(self):
-        doc, record, layer = self._object_context()
+    def _renal_reference_for_source(self, source, current):
+        """Run the existing CPU model without changing the organ layer or its history."""
+        reference = self._renal_reference
+        if reference is not None and reference.matches(source):
+            return reference, ""
+        self._renal_reference = None
+        e = self.is_english
+        spacing = renal_model_spacing(source.affine)
+        if not HAS_ONNX or spacing is None:
+            return None, ("Model runtime or orientation unavailable." if e else "当前方向或模型运行环境不支持。")
+        workers = (self._renal_model_worker, self.ai_thread)
+        if any(worker is not None and worker.isRunning() for worker in workers):
+            return None, ("The local organ model is busy." if e else "本机器官模型正在运行。")
+        spacing_zyx = tuple(spacing[::-1])
+        if not _renal_model_grid_fits(source.volume.shape, spacing_zyx, _available_renal_model_memory()):
+            return None, ("This CT exceeds the local model grid or memory budget."
+                          if e else "此 CT 超过本机模型的网格或可用内存上限。")
+
+        configured = self._project_settings.value(_RENAL_MODEL_PATH_SETTING, "", type=str)
+        path = next((item for item in dict.fromkeys((configured, MODEL_PATH))
+                     if item and _verified_renal_model(item)), None)
+        if path is None:
+            title = "Choose local organs.onnx and its companion weights" if self.is_english else "选择已有的 organs.onnx 及同目录权重"
+            path, _ = QFileDialog.getOpenFileName(
+                self, title, str(Path(configured or MODEL_PATH).parent), "ONNX (organs.onnx)"
+            )
+            if not current() or not path:
+                raise InterruptedError
+            if not _verified_renal_model(path):
+                return None, ("The selected model files did not pass verification."
+                              if e else "所选模型文件未通过核验。")
+            path = str(Path(path).resolve())
+            self._project_settings.setValue(_RENAL_MODEL_PATH_SETTING, path)
+            self._project_settings.sync()
+        source_signature = (source.patient_identity, source.source_binding["digest"], deepcopy(source.geometry_binding))
+        progress = QProgressDialog(
+            "Running the local CPU organ model…" if e else "正在运行本机 CPU 器官模型…",
+            "Cancel" if e else "取消", 0, 100, self,
+        )
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoReset(False)
+        loop = QEventLoop(self)
+        labels = None
+        accepting = True
+        stopped = False
+
+        def finished(result, _elapsed):
+            nonlocal labels
+            if accepting and current() and not worker.used_fallback:
+                labels = result
+            if accepting:
+                loop.quit()
+
+        def update(done, total):
+            if accepting and total:
+                progress.setValue(min(99, round(100 * done / total)))
+
+        def check_worker():
+            nonlocal stopped
+            if not current() or progress.wasCanceled():
+                worker.cancel()
+                loop.quit()
+            elif not worker.isRunning():
+                if stopped:
+                    loop.quit()
+                stopped = True
+
+        worker = AutoAIEngineThread(
+            source.volume, finished, model_path=path, spacing=spacing_zyx,
+            progress_callback=update, failed_callback=lambda _reason: loop.quit() if accepting else None,
+        )
+        self._renal_model_worker = worker
+        timer = QTimer()
+        timer.setInterval(80)
+        timer.timeout.connect(check_worker)
+        progress.canceled.connect(check_worker)
+        try:
+            progress.setValue(0)
+            if not current() or progress.wasCanceled():
+                raise InterruptedError
+            worker.start()
+            timer.start()
+            loop.exec()
+            if progress.wasCanceled() or not current():
+                raise InterruptedError
+        finally:
+            accepting = False
+            timer.stop()
+            if labels is None:
+                worker.cancel()
+            if not worker.isRunning():
+                self._renal_model_worker = None
+            progress.close()
+            progress.deleteLater()
+        if labels is not None and source_signature == (
+            source.patient_identity, source.source_binding["digest"], source.geometry_binding
+        ):
+            self._renal_reference = _BoundRenalReference.from_worker(source, labels)
+        if self._renal_reference is None:
+            return None, ("The model did not return a verified label map." if e else "模型未返回可核验的标签图。")
+        return self._renal_reference, ""
+
+    def _propagate_object(self, *, renal=False, use_model=False):
+        try:
+            doc, record, layer = self._object_context()
+        except ValueError:
+            return
         if layer.readonly or layer.kind != "lesion":
             return
         revision = doc.revision
-        title = self.btn_propagate.text()
+        button = self.btn_track_renal_with_model if use_model else (self.btn_track_renal if renal else self.btn_propagate)
+        title = button.text()
+        source = record.source
+        if renal and not renal_source_ready(source):
+            return
+
+        def context_matches():
+            return record.source is source and self._context_matches(doc, record, layer, revision)
+
         occupied = np.any(layer.mask, axis=(1, 2))
         empty_neighbour = np.zeros_like(occupied)
         empty_neighbour[1:] |= ~occupied[:-1]
@@ -502,13 +732,52 @@ class ObjectToolsMixin:
                 else "从哪一张来源切片开始？已有标注层均会保留。",
                 choices, choices.index(str(z + 1)), False,
             )
-            if not ok or not self._context_matches(doc, record, layer, revision):
+            if not ok or not context_matches():
                 return
             z = int(choice) - 1
+        progress = None
+        model_proposal = None
         try:
-            result = propagate_seed(record.source.volume, layer.mask, z, affine=record.source.affine)
+            reference, model_note = self._renal_reference_for_source(source, context_matches) if use_model else (None, "")
+            if renal:
+                e = self.is_english
+                progress = QProgressDialog(
+                    "Tracking kidney across slices…" if e else "正在逐层跟踪肾脏…",
+                    "Cancel" if e else "取消", 0, len(source.volume), self,
+                )
+                progress.setWindowModality(Qt.WindowModal)
+                progress.setMinimumDuration(300)
+                progress.setAutoReset(False)
+
+                def advance(step):
+                    if progress.value() == step and progress.isVisible():
+                        # Rechecking tail slices can leave the progress value unchanged.
+                        QCoreApplication.processEvents()
+                    else:
+                        progress.setValue(step)
+                    if progress.wasCanceled() or not context_matches():
+                        raise InterruptedError
+
+                if reference is not None and reference.matches(source):
+                    model_proposal = propose_renal_with_reference(
+                        source.volume, layer.mask, z, affine=source.affine,
+                        organ_labels=reference.labels, progress=advance,
+                    )
+                    result = model_proposal.mask
+                else:
+                    result = propagate_renal_ct(source, layer.mask, z, progress=advance)
+            else:
+                result = propagate_seed(source.volume, layer.mask, z, affine=source.affine)
+        except InterruptedError:
+            return
         except ValueError as exc:
             QMessageBox.information(self, title, str(exc))
+            return
+        finally:
+            if progress is not None:
+                progress.close()
+                progress.deleteLater()
+        if not context_matches():
             return
         changed = (result != layer.mask)
         proposed = np.flatnonzero(np.any(changed, axis=(1, 2)))
@@ -517,8 +786,7 @@ class ObjectToolsMixin:
                 self, title, "未找到可信的相邻层延伸 / No supported extension"
             )
             return
-        groups = np.split(proposed + 1, np.flatnonzero(np.diff(proposed) != 1) + 1)
-        ranges = ", ".join(str(g[0]) if len(g) == 1 else f"{g[0]}–{g[-1]}" for g in groups)
+        ranges = _source_slice_labels(_source_slice_runs(proposed))
         name = layer.display_name or self.cb_layers.currentText()
         msg = (
             f"{name} · Start at source slice {z + 1}. New slices ({len(proposed)}): {ranges}. "
@@ -527,11 +795,45 @@ class ObjectToolsMixin:
             f"{name} · 起始来源层 {z + 1}。新增 {len(proposed)} 层（{ranges}）。"
             "橙色表示新增分割，青色表示保留的已有标注。"
         )
+        if renal:
+            msg += (
+                " Start from a clear slice near the middle of the kidney. Check that the first and last "
+                "included slices cover both ends and review where nearby tissue touches the contour. "
+                "Draw any missing slices by hand." if self.is_english else
+                "建议在肾脏中段边界清晰的来源层起笔。采纳前请核对首末层是否覆盖两端，"
+                "并检查轮廓与邻近组织相连的位置。若有漏层，请手动补画。"
+            )
+            if use_model:
+                added = len(model_proposal.added_slices) if model_proposal is not None else 0
+                trimmed = len(model_proposal.trimmed_slices) if model_proposal is not None else 0
+                if model_proposal is not None and model_proposal.used_model:
+                    msg += (f"\nLocal model: extended {added} slices and omitted {trimmed} tail slices."
+                            if self.is_english else f"\n本机模型辅助续接 {added} 层，排除末端 {trimmed} 层。")
+                    if trimmed:
+                        omitted = _source_slice_labels(_source_slice_runs(np.asarray(model_proposal.trimmed_slices)))
+                        msg += (f" Omitted source slices: {omitted}." if self.is_english else f" 省略来源层 {omitted}。")
+                else:
+                    msg += ("\nLocal tracking supplied this candidate."
+                            if self.is_english else "\n本次候选由局部跟踪生成。")
+                    if model_note:
+                        msg += " " + model_note
+            contact = _renal_search_window_contact_runs(result, z, proposed, source.affine)
+            if contact:
+                contact_ranges = _source_slice_labels(contact)
+                msg += (
+                    f"\nSearch-window contact on source slices {contact_ranges}. Tracking may stop early. "
+                    "Check the last candidate and adjacent slices, or redraw on a more complete middle slice."
+                    if self.is_english else
+                    f"\n来源层 {contact_ranges} 持续贴近局部搜索窗边缘，跟踪可能提前停止。"
+                    "请查看末层候选及邻层，或在更居中、轮廓完整的一层重画。"
+                )
         included = np.any(changed, axis=(1, 2))
-        if self._preview_volume(record.source, result, z, title, msg, accept=True,
-                                existing_slices=occupied, included=included):
+        comparison = model_proposal.local_mask if model_proposal is not None else None
+        if self._preview_volume(source, result, z, title, msg, accept=True,
+                                existing_slices=occupied, included=included, review_ends=renal,
+                                local_comparison=comparison):
             changed &= included[:, None, None]
-            if included.any() and self._context_matches(doc, record, layer, revision):
+            if included.any() and context_matches():
                 # The normal editing command clears model confidence only where labels change.
                 doc.edit_mask(
                     self.active_series_uid, changed, result, layer_id=layer.layer_id,
@@ -575,22 +877,24 @@ class ObjectToolsMixin:
         if not valid():
             return
         details = {
-            "method": "CT body contour HU threshold, research candidate",
-            "method_version": "mui-ct-fat-body-threshold-v2",
+            "method": "CT body contour HU threshold with air–soft tissue partial-volume suppression, research candidate",
+            "method_version": "mui-ct-fat-body-threshold-v6",
             "lower_hu": -190, "upper_hu": -30, "compartment": "unclassified",
             "review_edits": [],
         }
         save = partial(self._write_bundle, source, mask, "fat", details, valid)
         msg = (
-            "Body contour · −190 to −30 HU · research candidates; review each slice. VAT/SAT not distinguished."
+            "Body contour · −190 to −30 HU · typical air-boundary transitions excluded. Review thin fat on each slice. VAT/SAT not distinguished."
             if self.is_english
-            else "体表轮廓内 −190 至 −30 HU 的脂肪候选。请逐层核对，未区分皮下与内脏脂肪。"
+            else "体表轮廓内 −190 至 −30 HU 的脂肪候选，已筛除典型空气界面过渡。请逐层核对薄脂肪，未区分皮下与内脏脂肪。"
         )
         self._preview_volume(
             source, mask, self.current_3d_pos[0], self.btn_fat.text(), msg, save=save, fat_details=details
         )
 
-    def _preview_volume(self, source, mask, z, title, note, *, accept=False, save=None, existing_slices=None, included=None, fat_details=None):
+    def _preview_volume(self, source, mask, z, title, note, *, accept=False, save=None,
+                        existing_slices=None, included=None, fat_details=None, review_ends=False,
+                        local_comparison=None):
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
         lay = QVBoxLayout(dialog)
@@ -611,6 +915,13 @@ class ObjectToolsMixin:
             (QDialogButtonBox.Ok | QDialogButtonBox.Cancel) if accept else QDialogButtonBox.Close
         )
         rows = slice_statistics(source, mask)
+        if local_comparison is not None:
+            show_local_only = QCheckBox(
+                "Show local-only contour in purple" if self.is_english else "显示局部跟踪独有的紫色轮廓"
+            )
+            show_local_only.setObjectName("renalLocalComparison")
+            lay.addWidget(show_local_only)
+            show_local_only.toggled.connect(lambda: render(slider.value()))
         if included is not None:
             candidates = included.copy()
             individual = candidates.copy()
@@ -646,6 +957,22 @@ class ObjectToolsMixin:
                 render(slider.value())
 
             keep.clicked.connect(set_included)
+
+            if review_ends:
+                jumps = QHBoxLayout()
+
+                def jump_to_end(end):
+                    remaining = np.flatnonzero(included)
+                    if remaining.size:
+                        slider.setValue(int(remaining[-1 if end else 0]))
+
+                for end, en, zh in ((False, "First included slice", "查看首个采纳层"),
+                                    (True, "Last included slice", "查看最后采纳层")):
+                    jump = QPushButton(en if self.is_english else zh)
+                    jump.setObjectName("renalReviewLast" if end else "renalReviewFirst")
+                    jump.clicked.connect(lambda _, last=end: jump_to_end(last))
+                    jumps.addWidget(jump)
+                lay.addLayout(jumps)
 
         if fat_details is not None:
             adjust = QHBoxLayout()
@@ -719,6 +1046,9 @@ class ObjectToolsMixin:
                 keep.setChecked(bool(included[index]))
                 if candidates[index] and not included[index]:
                     fg = np.zeros_like(fg)
+            if local_comparison is not None and show_local_only.isChecked():
+                local_only = (local_comparison[index] != 0) & (mask[index] == 0)
+                rgb[local_only] = rgb[local_only] * 0.5 + np.array([184, 115, 255]) * 0.5
             rgb[fg] = rgb[fg] * 0.5 + np.asarray(color) * 0.5
             h, w = plane.shape
             frame = QImage(rgb.data, w, h, w * 3, QImage.Format_RGB888)

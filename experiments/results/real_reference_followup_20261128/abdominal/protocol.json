@@ -1,0 +1,18 @@
+{
+  "rule": "First three unique patients by numeric SAROS ID in C4KC-KiTS labelled abdomen. All annotated axial planes with abdominal cavity. Subcutaneous HU voxel retention and extra body-exterior/tissue estimates, separate from manual total-fat Dice.",
+  "ct_source": "https://services.cancerimagingarchive.net/nbia-api/services/v1/getImage",
+  "label_source": "https://www.cancerimagingarchive.net/wp-content/uploads/SAROS-Collection-NIfTI-files-v2_03-70-2024.zip",
+  "meta_sha256": "66d932459fbb9c294fcd1322ae55b7609d302909d342658de4f641acfe96a92e",
+  "cases": [
+    {
+      "id": "case_002"
+    },
+    {
+      "id": "case_003"
+    },
+    {
+      "id": "case_006"
+    }
+  ],
+  "local_preregistration_sha256": "10c33b35911b05903fcd2b184c66570a4b4e2be11fe68faabcde0d6ef4fa2d98"
+}

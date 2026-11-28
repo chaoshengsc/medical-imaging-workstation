@@ -1,0 +1,64 @@
+{
+  "per_subject": {
+    "case_002": {
+      "eligible_subcut": 1216188,
+      "eligible_subcut_interior_gt2mm": 1152063,
+      "old_selected_subcut": 1216188,
+      "new_selected_subcut": 1213212,
+      "old_selected_deeper_subcut": 1152063,
+      "new_selected_deeper_subcut": 1152063,
+      "removed_total": 9215,
+      "removed_in_subcut": 2976,
+      "removed_in_deeper_subcut": 0,
+      "removed_in_abdominal_cavity": 129,
+      "added_total": 0,
+      "planes": 17,
+      "max_corner_difference_mm": 0.0
+    },
+    "case_003": {
+      "eligible_subcut": 452106,
+      "eligible_subcut_interior_gt2mm": 412123,
+      "old_selected_subcut": 452106,
+      "new_selected_subcut": 447448,
+      "old_selected_deeper_subcut": 412123,
+      "new_selected_deeper_subcut": 412123,
+      "removed_total": 8160,
+      "removed_in_subcut": 4658,
+      "removed_in_deeper_subcut": 0,
+      "removed_in_abdominal_cavity": 201,
+      "added_total": 0,
+      "planes": 11,
+      "max_corner_difference_mm": 1.2207031261368684e-05
+    },
+    "case_006": {
+      "eligible_subcut": 690790,
+      "eligible_subcut_interior_gt2mm": 617470,
+      "old_selected_subcut": 690790,
+      "new_selected_subcut": 686860,
+      "old_selected_deeper_subcut": 617470,
+      "new_selected_deeper_subcut": 617470,
+      "removed_total": 8266,
+      "removed_in_subcut": 3930,
+      "removed_in_deeper_subcut": 0,
+      "removed_in_abdominal_cavity": 1855,
+      "added_total": 0,
+      "planes": 17,
+      "max_corner_difference_mm": 0.0
+    }
+  },
+  "total": {
+    "eligible_subcut": 2359084,
+    "eligible_subcut_interior_gt2mm": 2181656,
+    "old_selected_subcut": 2359084,
+    "new_selected_subcut": 2347520,
+    "old_selected_deeper_subcut": 2181656,
+    "new_selected_deeper_subcut": 2181656,
+    "removed_total": 25641,
+    "removed_in_subcut": 11564,
+    "removed_in_deeper_subcut": 0,
+    "removed_in_abdominal_cavity": 2185,
+    "added_total": 0,
+    "planes": 45,
+    "max_corner_difference_mm": 1.2207031261368684e-05
+  }
+}

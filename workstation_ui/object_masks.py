@@ -60,6 +60,167 @@ def _remove_external_pads(fat, body, tissue_core):
     return fat & ~rejected[labels]
 
 
+def _continuous_ridge(mask, axis, minimum_pixels):
+    ridges, _ = ndimage.label(mask, structure=np.ones((3, 3), dtype=bool))
+    return any(
+        ridge[axis].stop - ridge[axis].start >= minimum_pixels
+        for ridge in ndimage.find_objects(ridges)
+    )
+
+
+def _mark_paired_rails(rails, body, shells):
+    """Two long parallel rails must bracket a separate compact body in their common span."""
+    for first, (index, axis, box) in enumerate(rails):
+        for other, other_axis, other_box in rails[first + 1:]:
+            if axis != other_axis:
+                continue
+            a, b = box[axis], other_box[axis]
+            start, end = max(a.start, b.start), min(a.stop, b.stop)
+            if end - start < .5 * min(a.stop - a.start, b.stop - b.start):
+                continue
+            left, right = sorted((box[1 - axis], other_box[1 - axis]), key=lambda s: s.start)
+            line = body.take((start + end) // 2, axis=axis)
+            if left.stop < right.start and line[left.stop:right.start].any():
+                shells[[index, other]] = True
+
+
+def _mark_outer_fragments(weak, shell, body, valid, plane, spacing_yx, labels, rejected):
+    """A low-density edge must connect to isolated apparatus outside the patient-facing rail."""
+    wide, _ = ndimage.label(valid & (plane > -900))
+    device_only = np.zeros(wide.max() + 1, dtype=bool)
+    device_only[wide[shell]] = True
+    device_only[wide[body]] = False
+    device_only[0] = False
+    if not device_only.any():
+        return
+    nearest_body = ndimage.distance_transform_edt(
+        ~body, sampling=spacing_yx, return_distances=False, return_indices=True
+    )
+    for index, box in weak:
+        points = np.argwhere(labels[box] == index) + [box[0].start, box[1].start]
+        axis = np.argmax(np.ptp(points, axis=0) * spacing_yx)
+        points = points[np.argsort(points[:, axis], kind="stable")]
+        # Check the middle and both quarters. One grazing ray cannot reject a whole edge.
+        for point in points[[len(points) // 4, len(points) // 2, 3 * len(points) // 4]]:
+            group = wide[tuple(point)]
+            if not device_only[group]:
+                break
+            target = nearest_body[:, point[0], point[1]]
+            line = np.rint(np.linspace(point, target, int(np.max(np.abs(point - target))) + 1)).astype(int)
+            hits = np.flatnonzero(shell[tuple(line.T)] & (wide[tuple(line.T)] == group))
+            if not hits.size or np.linalg.norm((line[hits[0]] - point) * spacing_yx) > 12:
+                break
+        else:
+            rejected[index] = True
+
+
+def _exclude_detached_shells(valid, plane, spacing_yx):
+    """Discard thin shells across an air gap from a separate compact body."""
+    tissue = valid & (plane > -500)
+    labels, count = ndimage.label(tissue)
+    if count < 2:
+        return tissue
+    sizes = np.bincount(labels.ravel())
+    compact = np.zeros(count + 1, dtype=bool)
+    shells = np.zeros(count + 1, dtype=bool)
+    rails, weak = [], []
+    # Work before opening so partial-volume edge and core stay together.
+    for index, box in enumerate(ndimage.find_objects(labels), 1):
+        height, width = (axis.stop - axis.start for axis in box)
+        height_mm, width_mm = height * spacing_yx[0], width * spacing_yx[1]
+        span_mm = max(height_mm, width_mm)
+        sparse = sizes[index] * 4 < height * width
+        if not sparse and span_mm <= 3 * min(height_mm, width_mm):
+            compact[index] = min(height_mm, width_mm) >= 10
+            continue
+        clipped = any(s.start == 0 or s.stop == size for s, size in zip(box, plane.shape, strict=True))
+        if span_mm < 5:
+            continue
+        region = labels[box] == index
+        hu = plane[box]
+        if span_mm < 30:
+            # Partial-volume edging of low-density apparatus is air-dominated.
+            # Short normal soft tissue, truncated regions and solid fat stay eligible.
+            if (not clipped and sizes[index] < height * width / 2
+                    and np.count_nonzero(region & (hu < -200)) * 2 > sizes[index]
+                    and not (region & (hu > 100)).any()
+                    and 2 * ndimage.distance_transform_edt(np.pad(region, 1), sampling=spacing_yx).max() <= 3):
+                weak.append((index, box))
+            continue
+        moderate = region & (hu > 100)
+        majority_dense = np.count_nonzero(moderate) * 2 > sizes[index]
+        bright = region & (hu > 200)
+        if not majority_dense and not bright.any():
+            continue
+        # Pad the bounding box with air to measure physical thickness at its edges.
+        diameter_mm = 2 * ndimage.distance_transform_edt(
+            np.pad(region, 1), sampling=spacing_yx
+        ).max()
+        if diameter_mm >= span_mm / 8:
+            continue
+        axis = 0 if height_mm >= width_mm else 1
+        span_pixels = span_mm / spacing_yx[axis]
+        if sparse and majority_dense:
+            shells[index] = True
+        elif diameter_mm <= 6 and _continuous_ridge(bright, axis, span_pixels / 2):
+            shells[index] = True
+        if (not clipped and majority_dense and span_mm >= 60 and diameter_mm <= 8
+                and _continuous_ridge(moderate, axis, .8 * span_pixels)):
+            rails.append((index, axis, box))
+    if not compact.any() or (not shells.any() and len(rails) < 2):
+        return tissue
+    body = compact[labels]
+    _mark_paired_rails(rails, body, shells)
+    if not shells.any():
+        return tissue
+    distance_mm = ndimage.distance_transform_edt(~body, sampling=spacing_yx)
+    shells[np.unique(labels[distance_mm < 5])] = False
+    if weak and shells.any():
+        _mark_outer_fragments(weak, shells[labels], body, valid, plane, spacing_yx, labels, shells)
+    return tissue & ~shells[labels]
+
+
+def _exclude_air_transitions(fat, plane, valid, spacing_yx):
+    """Suppress a resolved air-to-soft-tissue ramp passing through fat-range HU."""
+    # The three outward samples and two inward samples must lie on acquired pixels.
+    # Coarse/native grids without a short physical profile retain their original candidates.
+    if min(plane.shape) < 7 or min(spacing_yx) > 1:
+        return fat
+    air = valid & (plane < -650)
+    gas_core = ndimage.binary_erosion(air)
+    if not gas_core.any():
+        return fat
+    target = fat & (plane >= -190) & (plane <= -30)
+    # A nearby resolved fat patch supports genuine subcutaneous or pericavitary fat.
+    possible = target & ndimage.maximum_filter(gas_core, size=7, mode="constant")
+    if not possible.any():
+        return fat
+    fat_hu = valid & (plane >= -190) & (plane <= -30)
+    neighbors = ndimage.convolve(fat_hu.astype(np.uint8), np.ones((3, 3), np.uint8), mode="constant")
+    core = fat_hu & (neighbors >= 7)
+    if core.any():
+        possible &= ndimage.distance_transform_edt(~core, sampling=spacing_yx) > 1
+    y, x = np.where(possible[3:-3, 3:-3])
+    if not len(y):
+        return fat
+    y, x = y + 3, x + 3
+    center = plane[y, x]
+    remove = np.zeros(len(y), dtype=bool)
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        if np.hypot(dy * spacing_yx[0], dx * spacing_yx[1]) > 1:
+            continue
+        a1, a2 = plane[y + dy, x + dx], plane[y + 2*dy, x + 2*dx]
+        t1, t2 = plane[y - dy, x - dx], plane[y - 2*dy, x - 2*dx]
+        acquired = (valid[y + dy, x + dx] & valid[y + 2*dy, x + 2*dx]
+                    & valid[y - dy, x - dx] & valid[y - 2*dy, x - 2*dx])
+        remove |= (acquired & gas_core[y + 3*dy, x + 3*dx]
+                   & (a1 > -700) & (a1 < -190) & (a1 < center - 65) & (a2 < a1)
+                   & (t1 > -30) & (t1 > center + 45) & (np.maximum(t1, t2) > 0))
+    result = fat.copy()
+    result[y[remove], x[remove]] = False
+    return result
+
+
 def fat_mask(source, lower=-190, upper=-30, *, progress=None):
     if (
         source.modality != "CT"
@@ -74,12 +235,13 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None):
     if not -1024 <= lower <= upper <= 3071:
         raise ValueError("HU 范围无效 / Invalid HU range")
     mask = np.zeros(source.volume.shape, dtype=np.uint8)
+    spacing_yx = np.linalg.norm(source.affine[:3, [1, 0]], axis=0)
     for z, (plane, ds) in enumerate(zip(source.volume, source.datasets, strict=True)):
         if progress is not None:
             progress(z)
         valid = _valid_hu_samples(plane, ds)
         # Recover tissue contours after the opening, excluding DICOM padding.
-        tissue = valid & (plane > -500)
+        tissue = _exclude_detached_shells(valid, plane, spacing_yx)
         labels, count = ndimage.label(ndimage.binary_opening(tissue))
         if count:
             # Detached limbs have independent tissue cores. Reject isolated low-HU pads
@@ -98,7 +260,8 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None):
                     support[component] = True
             body = ndimage.binary_fill_holes(ndimage.binary_dilation(support[labels]) & tissue)
             fat = body & valid & (plane >= lower) & (plane <= upper)
-            mask[z] = _remove_external_pads(fat, body, body & valid & (plane > upper))
+            fat = _remove_external_pads(fat, body, body & valid & (plane > upper))
+            mask[z] = _exclude_air_transitions(fat, plane, valid, spacing_yx)
     if progress is not None:
         progress(len(mask))
     return mask

@@ -19,6 +19,7 @@ workstation_ui/project_save.py    composed save coordinator: worker, generation,
 workstation_ui/candidate_task.py  source-bound candidate background worker
 workstation_ui/object_bundle.py   source-bound current and legacy annotation folder validation
 workstation_ui/object_masks.py    source-grid fat candidates, bidirectional propagation and per-slice export
+workstation_ui/renal_tracking.py  source-grid CT kidney contour tracking for reviewed annotation
 workstation_ui/object_tools.py    object selection, contour editing and slice review dialogs
 workstation_ui/mesh_preview.py    mesh preview dialog, drag rendering and original-mesh export callback
 ai_engine.py       AutoAIEngineThread  background AI inference (sliding window + signal callbacks)

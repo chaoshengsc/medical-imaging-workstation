@@ -1,0 +1,27 @@
+{
+  "recorded_utc": "2026-11-28T06:01:31.147596+00:00",
+  "baseline_results": {
+    "renal": {
+      "module_sha256": "eb251768fa8b438c979674fa000833ea0331504a9af63fba643f6d1fae53b87c",
+      "result_file_in_ignored_holdout": "kidney_old.csv",
+      "result_sha256": "da14ad23a64be936e3f7a520ddc783e6e55c48997407c38a5d540ddd793d0151",
+      "row_count": 18
+    },
+    "fat": {
+      "module_sha256": "a0d53d24d23919f112e7727c2b2841824a6f0300544900724363b694551848f6",
+      "result_file_in_ignored_holdout": "fat_old.csv",
+      "result_sha256": "4f07a0e06263438bbe6f15cfdae35443073ad7f3918e156a8703f065fb8a2fb0",
+      "row_count": 5
+    }
+  },
+  "analysis_scripts_sha256": {
+    "audit_kidney.py": "b55738948ef0e8ca11ca881c103392c85c75f537413f60f039b4bf04560f11c3",
+    "score_fat.py": "a1777710eb221c808960acdffd4a343a19583fa774ada1e335a0180b369b637c",
+    "audit_c3.py": "5dfef2bbfbc73c219c0b5d036b251b2e2bf0f21ec8bbd5a9cf560a1ffc6a87b9",
+    "c3_pair.py": "0e8651ed09ad651f31e604af12bb6260d777e968dcda956ba9bfe2f3dc86cdd3"
+  },
+  "source_model_sha256": {
+    "models/organs.onnx": "360b7b97765d1582ce0a83e1381e00228a63833647553149bbbd5a9ffb61809e",
+    "models/organs.onnx.data": "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce"
+  }
+}

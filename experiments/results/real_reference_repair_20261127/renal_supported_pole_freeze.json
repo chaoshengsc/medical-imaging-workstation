@@ -1,0 +1,47 @@
+{
+  "baseline": "384ef1a",
+  "replaces_held_sha256": "4a77adc9c1c3e9681e2dd5bad579a3411e74ff399e4c360eed9802658ae62d47",
+  "files": {
+    "workstation_ui/renal_tracking.py": "3ae95e102cec896662549f4f6d718dfb1d004f26c79f91428e05c6c0b10fb709",
+    "workstation_ui/object_tools.py": "45e359b0edce6055e46ba6d75c58f71e2b276143f40552dfef55c10eecc05f6c",
+    "tests/test_renal_tracking.py": "538022b19d77c55fc64323f728708f212f7dd2c6581e9da33dcc46592d3ec2ac",
+    "experiments/real_reference_validation/kits23_renal_tracking.py": "e15348fcee24a0f2b9f134ecda6e9451dcfd4a3f332137dc4ae8dd0a56a5261a",
+    "experiments/results/real_reference_repair_20261127/kidney_supported_pole_development.csv": "fc8ffaf36aebab7b06f626611b0b9de806e8143f92778686d2af91f3a26c2aea"
+  },
+  "product_entry": "workstation_ui.renal_tracking.propagate_renal_ct",
+  "array_benchmark_entry": "workstation_ui.renal_tracking.track_renal_seed",
+  "integration": "approved candidate copied byte for byte",
+  "prior_cases": "00000–00002, 18 rows equal to the first product candidate on every non-timing field",
+  "revealed_review": "Keyed independent comparison of 15 starts: two 00003 overruns cleared; other 13 held TP/FP/FN unchanged, including 00005 left quarter and three-quarter.",
+  "independent_holdout": {
+    "cases": "00006–00008",
+    "status": "revealed_with_residual_terminal_overruns",
+    "middle_seed_mean_nonseed_dice": 0.915,
+    "residual_overruns": [
+      {
+        "case": "00006",
+        "side": "left",
+        "seed_fraction": 0.75,
+        "superior_layers": 6,
+        "superior_mm": 18
+      },
+      {
+        "case": "00008",
+        "side": "right",
+        "seed_fraction": 0.75,
+        "superior_layers": 23,
+        "superior_mm": 69
+      }
+    ],
+    "evidence": "experiments/results/real_reference_repair_20261127/kidney_round2/kidney_candidate.csv"
+  },
+  "main_tree_targeted_tests": "30/30 renal and object workflows; eccentric seed positive in both directions, 4/4 fails against the previous held candidate",
+  "next_sealed_holdout": "00009–00011",
+  "main_tree_gui_tests": {
+    "result": "1693/1693 data-independent offscreen checks, exit 0 on serial repeat",
+    "earlier_runs": [
+      "1692/1693; existing fake-child lifecycle check failed and passed standalone",
+      "watchdog while waiting for project-save worker during application-close fixture"
+    ]
+  }
+}

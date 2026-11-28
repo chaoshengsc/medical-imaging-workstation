@@ -1,0 +1,33 @@
+{
+  "base_v5_sha256": "a0d53d24d23919f112e7727c2b2841824a6f0300544900724363b694551848f6",
+  "module_v6_sha256": "b77449bc4793d98af0fe66c6808945dbf02209c0f35a01b0b224824aa4b66e93",
+  "patch_sha256": "1e96304f4e238000c95b5186c95bf3b2aeabbb306bfa51a3135f33909b0482c6",
+  "scores_sha256": "2ba81f7a7aeec258269b1ce314a1f7d908030943026d2b6509937e587de5258c",
+  "frozen_before_new_five": true,
+  "known_development_ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21
+  ],
+  "method": "Candidates must show a sampled monotonic transition through fat HU from an air core to nonfat tissue, with an actual intermediate air-side HU and two tissue-side samples. In-plane native step <=1mm, adjacent fat plateau within 1mm protected, valid DICOM padding and cropped edges protected, no anatomy location prior. Segmentation uses image+geometry only.",
+  "costs": "20 seen C3 planes. 13256 fewer extra pixels, 52 newly excluded manual fat pixels. Original final 5 with 6149 extra now 2489; manual recall 103032/103032 on those five. Remaining internal/near-fat disagreement cannot be resolved from threshold alone.",
+  "reproduction": "Use fat_mask(source) from candidate/workstation_ui/object_masks.py. The existing cohort scoring wrapper can load the candidate file directly. Regenerate known development results locally by running sources.py (explicit frozen v5 reference) and then score.py (v6 production entry), using the installed dicom_gui Python.",
+  "tests": "21/21 object/fat workflows including calibration, exterior, resolved thin fat, skin cap, padding, coarse grid, internal air, clipping and actual export v6. Project-configured Ruff passed."
+}

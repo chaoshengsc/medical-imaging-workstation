@@ -1,0 +1,19 @@
+{
+  "recorded_utc": "2026-11-28T06:14:42.403481+00:00",
+  "candidate_sha256": "6ab7a83425cea7d0007ffbd8bb02bfaf90ea5ee17856026529c00f4ed8b0c1e7",
+  "baseline_sha256": "eb251768fa8b438c979674fa000833ea0331504a9af63fba643f6d1fae53b87c",
+  "source_sha256": {
+    "kidney_old.csv": "da14ad23a64be936e3f7a520ddc783e6e55c48997407c38a5d540ddd793d0151",
+    "kidney_native_model.csv": "b3a81494ce3fd7d4a023e866682116ca0516a29213eac04f1e20e242755e14d0",
+    "kidney_fusion.csv": "f301e7d805a169dd8817834f3282c3fc1a7527bc45c61e697d0d749b4dd439f5",
+    "kidney_fusion_review.csv": "d10435d9214e294fdfb0459bce42d89de3384e302d6a3272138302a2365b56a8",
+    "kidney_paired.csv": "1be635b36b5d972a8a1c9ada828319fa1fb7a366db1db471022effeea78e2021",
+    "kidney_summary.json": "8f47b5b19573e7eed7c502e611711a12bb5fd36a8fdd37962180412caa7c1511",
+    "score_candidate_renal.py": "f4297370c81400a294e86e3bd82b3ad3effd1094181df54f6b3ea9d17116ecc6",
+    "score_native_model.py": "77ed9e19ccfd9e5b27d69469d6cf3d6dfdc6268dde45220fc635f779c47b686a",
+    "pair_renal.py": "a4abb5e3778b03372d7e15614de8aa27a5842d7925cfe3ba875d13a8d8808f89"
+  },
+  "rows": 18,
+  "used_model_count": 18,
+  "model_only": "Native label 2/3, full volume, all FP counted. For same-seed comparisons the complete seed plane is excluded from both model and reference. Fusion uses the unchanged manual seed. Case 00015 excluded."
+}

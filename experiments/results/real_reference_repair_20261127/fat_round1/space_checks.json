@@ -1,0 +1,44 @@
+[
+  {
+    "case": "case06",
+    "tag_corner_error_mm": 0.01372847832061618,
+    "nifti_corner_error_mm": 8.406143834546621e-06,
+    "nifti_geometry_matches": true,
+    "validated": true
+  },
+  {
+    "case": "case07",
+    "tag_corner_error_mm": 0.013730599477061492,
+    "nifti_corner_error_mm": 1.0746275508224003e-05,
+    "nifti_geometry_matches": true,
+    "validated": true
+  },
+  {
+    "case": "case08",
+    "tag_corner_error_mm": 0.013730599477061492,
+    "nifti_corner_error_mm": 1.0746275508224003e-05,
+    "nifti_geometry_matches": true,
+    "validated": true
+  },
+  {
+    "case": "case09",
+    "tag_corner_error_mm": 0.013730599477061492,
+    "nifti_corner_error_mm": 8.369465866628874e-06,
+    "nifti_geometry_matches": true,
+    "validated": true
+  },
+  {
+    "case": "case10",
+    "tag_corner_error_mm": 0.02782032222060253,
+    "nifti_corner_error_mm": 28.80667475858798,
+    "nifti_geometry_matches": false,
+    "validated": true
+  },
+  {
+    "case": "case11",
+    "tag_corner_error_mm": 0.013732721288926462,
+    "nifti_corner_error_mm": 9.021870700993505e-06,
+    "nifti_geometry_matches": true,
+    "validated": true
+  }
+]

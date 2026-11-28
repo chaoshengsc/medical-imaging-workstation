@@ -1,0 +1,176 @@
+{
+  "files": {
+    "baseline": "kidney_baseline.csv",
+    "previous": "kidney_previous.csv",
+    "candidate": "kidney_candidate.csv"
+  },
+  "freeze": {
+    "algorithms": {
+      "baseline_384ef1a": "24f64d9893dfd38de129f95cf2feca3541bfc344faa7604b6e2f97019dbb16b4",
+      "previous_workstation": "3ae95e102cec896662549f4f6d718dfb1d004f26c79f91428e05c6c0b10fb709",
+      "candidate": "4a1828547880133cb63324402322c26f4e88ba6922138ae528206dcda4c5aa4b"
+    },
+    "preselected_cases": [
+      "case_00009",
+      "case_00010",
+      "case_00011"
+    ],
+    "fractions": [
+      0.5,
+      0.25,
+      0.75
+    ],
+    "geometry_preflight_sha256": "1cc811bf822ab18aae8eae7622f9862dedfcb2433f434e706de74de66e66306c",
+    "published_inputs_manifest_sha256": "c550266446ecf10fa592f14c0926bb5f299eacf20c15fdd84fd9acdec96a117d",
+    "publication_roles": "All six annotated kidneys; primary middle observed slice. All native source volume voxels count including opposite organs and slices outside reference. Data will remain held out after this final evaluation."
+  },
+  "primary_fraction": 0.5,
+  "cohort_units": "3 patients; 6 kidneys; 18 seed locations; paired on the exact same seed; compare three versions. Repeat seed runs are dependent.",
+  "matched_seed_and_reference_rows": 18,
+  "unchanged_vs_previous_rows": 18,
+  "results": {
+    ".25": {
+      "baseline": {
+        "per_kidney_macro_dice": 0.0,
+        "per_kidney_macro_recall": 0.0,
+        "nonseed_tp": 0,
+        "nonseed_fp": 0,
+        "nonseed_fn": 513996,
+        "reference_layers": 176,
+        "hit_layers": 6,
+        "extra_layers": 0,
+        "missed_layers": 170,
+        "missed_inferior": 43,
+        "missed_superior": 127,
+        "extra_layer_voxels": 0,
+        "opposite_kidney_voxels": 0
+      },
+      "previous": {
+        "per_kidney_macro_dice": 0.9135575216914058,
+        "per_kidney_macro_recall": 0.8898811539756964,
+        "nonseed_tp": 457513,
+        "nonseed_fp": 31377,
+        "nonseed_fn": 56483,
+        "reference_layers": 176,
+        "hit_layers": 169,
+        "extra_layers": 9,
+        "missed_layers": 7,
+        "missed_inferior": 2,
+        "missed_superior": 5,
+        "extra_layer_voxels": 9404,
+        "opposite_kidney_voxels": 0
+      },
+      "candidate": {
+        "per_kidney_macro_dice": 0.9135575216914058,
+        "per_kidney_macro_recall": 0.8898811539756964,
+        "nonseed_tp": 457513,
+        "nonseed_fp": 31377,
+        "nonseed_fn": 56483,
+        "reference_layers": 176,
+        "hit_layers": 169,
+        "extra_layers": 9,
+        "missed_layers": 7,
+        "missed_inferior": 2,
+        "missed_superior": 5,
+        "extra_layer_voxels": 9404,
+        "opposite_kidney_voxels": 0
+      }
+    },
+    ".5": {
+      "baseline": {
+        "per_kidney_macro_dice": 0.0,
+        "per_kidney_macro_recall": 0.0,
+        "nonseed_tp": 0,
+        "nonseed_fp": 0,
+        "nonseed_fn": 507288,
+        "reference_layers": 176,
+        "hit_layers": 6,
+        "extra_layers": 0,
+        "missed_layers": 170,
+        "missed_inferior": 86,
+        "missed_superior": 84,
+        "extra_layer_voxels": 0,
+        "opposite_kidney_voxels": 0
+      },
+      "previous": {
+        "per_kidney_macro_dice": 0.9274240536263827,
+        "per_kidney_macro_recall": 0.9087031489354255,
+        "nonseed_tp": 460734,
+        "nonseed_fp": 25410,
+        "nonseed_fn": 46554,
+        "reference_layers": 176,
+        "hit_layers": 170,
+        "extra_layers": 1,
+        "missed_layers": 6,
+        "missed_inferior": 3,
+        "missed_superior": 3,
+        "extra_layer_voxels": 564,
+        "opposite_kidney_voxels": 0
+      },
+      "candidate": {
+        "per_kidney_macro_dice": 0.9274240536263827,
+        "per_kidney_macro_recall": 0.9087031489354255,
+        "nonseed_tp": 460734,
+        "nonseed_fp": 25410,
+        "nonseed_fn": 46554,
+        "reference_layers": 176,
+        "hit_layers": 170,
+        "extra_layers": 1,
+        "missed_layers": 6,
+        "missed_inferior": 3,
+        "missed_superior": 3,
+        "extra_layer_voxels": 564,
+        "opposite_kidney_voxels": 0
+      }
+    },
+    ".75": {
+      "baseline": {
+        "per_kidney_macro_dice": 0.0,
+        "per_kidney_macro_recall": 0.0,
+        "nonseed_tp": 0,
+        "nonseed_fp": 0,
+        "nonseed_fn": 506340,
+        "reference_layers": 176,
+        "hit_layers": 6,
+        "extra_layers": 0,
+        "missed_layers": 170,
+        "missed_inferior": 127,
+        "missed_superior": 43,
+        "extra_layer_voxels": 0,
+        "opposite_kidney_voxels": 0
+      },
+      "previous": {
+        "per_kidney_macro_dice": 0.9355767887521054,
+        "per_kidney_macro_recall": 0.906187092290496,
+        "nonseed_tp": 459289,
+        "nonseed_fp": 16377,
+        "nonseed_fn": 47051,
+        "reference_layers": 176,
+        "hit_layers": 169,
+        "extra_layers": 0,
+        "missed_layers": 7,
+        "missed_inferior": 3,
+        "missed_superior": 4,
+        "extra_layer_voxels": 0,
+        "opposite_kidney_voxels": 0
+      },
+      "candidate": {
+        "per_kidney_macro_dice": 0.9355767887521054,
+        "per_kidney_macro_recall": 0.906187092290496,
+        "nonseed_tp": 459289,
+        "nonseed_fp": 16377,
+        "nonseed_fn": 47051,
+        "reference_layers": 176,
+        "hit_layers": 169,
+        "extra_layers": 0,
+        "missed_layers": 7,
+        "missed_inferior": 3,
+        "missed_superior": 4,
+        "extra_layer_voxels": 0,
+        "opposite_kidney_voxels": 0
+      }
+    }
+  },
+  "maximum_observed_extrapolation_mm": 27.0,
+  "unchanged_rule": "No tuning performed after release of this cohort."
+}

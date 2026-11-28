@@ -1,0 +1,16 @@
+public_subject,region,fp_old,fp_new,removed_fp,added_fp,lost_reference,gained_reference,fp_within_1mm_reference,fp_over_3mm_reference,fp_in_closed_bone_proxy,fp_on_annotated_muscle
+241,external_air_interface,616,191,425,0,0,0,2,10,0,0
+241,internal_air_interface,122,22,100,0,0,0,0,22,0,0
+241,other,1629,1624,5,0,0,0,495,262,3,0
+242,external_air_interface,682,62,620,0,0,0,0,56,0,0
+242,internal_air_interface,32,6,26,0,0,0,0,6,0,0
+242,other,181,180,1,0,0,0,138,35,0,0
+243,external_air_interface,681,5,676,0,0,0,0,0,0,0
+243,internal_air_interface,57,15,42,0,0,0,0,15,0,0
+243,other,236,236,0,0,0,0,137,94,0,0
+244,external_air_interface,726,31,695,0,0,0,1,0,0,0
+244,internal_air_interface,8,7,1,0,0,0,0,7,0,0
+244,other,807,807,0,0,0,0,162,632,0,0
+245,external_air_interface,691,2,689,0,0,0,0,2,0,0
+245,internal_air_interface,58,4,54,0,0,0,0,4,0,0
+245,other,229,229,0,0,0,0,219,5,0,0

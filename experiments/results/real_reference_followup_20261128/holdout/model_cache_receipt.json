@@ -1,0 +1,56 @@
+{
+  "engine": "ONNX CPU, raw CT only; no human segmentation supplied",
+  "frozen_model": {
+    "models/organs.onnx": "360b7b97765d1582ce0a83e1381e00228a63833647553149bbbd5a9ffb61809e",
+    "models/organs.onnx.data": "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce"
+  },
+  "engine_script_sha256": {
+    "ai_engine.py": "a5eb2c12ddf8c8719d035f90dfc5b9b1d36d9846754849569f78f4cf8049e1d4",
+    "experiments/real_reference_validation/cache_renal_model.py": "b21681b887e544e7292e4ad2d87e1a1f2d294ede2f7c02ef110f74946da09934",
+    "experiments/real_reference_validation/holdout/audit_kidney.py": "8414d91dbbd3698e9946b11e465fe9f9357974492b76050df11325e6a32d2db0"
+  },
+  "cases": [
+    {
+      "case": "case_00012",
+      "source_sha256": "039c97ac928af4dbb4f959cbaf2c7403e1c9590321ffdb3f2d86a355261cd846",
+      "shape_zyx": [
+        89,
+        512,
+        512
+      ],
+      "same_affine": true,
+      "axes": "LPS",
+      "fallback": false,
+      "sha256_npz": "b502e9c8a56dd608ec0cff7fa02515ba2af5edb6d717b327022312d0c792f324",
+      "runtime_s": 61.99527950000004
+    },
+    {
+      "case": "case_00013",
+      "source_sha256": "77e7eef8f9935192f526246f7ba5de0f3ef569ab1edc3ff18e930db8968ed7f5",
+      "shape_zyx": [
+        92,
+        512,
+        512
+      ],
+      "same_affine": true,
+      "axes": "LPS",
+      "fallback": false,
+      "sha256_npz": "f7de32065658454349eb829b11fb110b25f75e6092c485819c17f8af5f266492",
+      "runtime_s": 33.311070416999996
+    },
+    {
+      "case": "case_00014",
+      "source_sha256": "80ae025ada8b7f50fa9cbb223c81bb8770d00dc02db5d49b7f075b760380b664",
+      "shape_zyx": [
+        439,
+        512,
+        512
+      ],
+      "same_affine": true,
+      "axes": "LPS",
+      "fallback": false,
+      "sha256_npz": "0bfb987030127cd89a782b8fc9f5d7eda8b636384b3c738463451d16619c475e",
+      "runtime_s": 80.17062316700003
+    }
+  ]
+}

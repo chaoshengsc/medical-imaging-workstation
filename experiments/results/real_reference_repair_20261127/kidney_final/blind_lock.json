@@ -1,0 +1,12 @@
+{
+  "cases": [
+    "case_00009",
+    "case_00010",
+    "case_00011"
+  ],
+  "k_image_revision": "65f1f295873a326230153c7e1de0c7dba10f0b29",
+  "k_label_revision": "c1088353084c17b8882a11db71429e7c022b7785",
+  "heldout": "Third prospective group, locked before seeing new images and before a new algorithm freeze. Do not exclude for difficult anatomy.",
+  "kidney": "All referenced kidney instances, whole reference labels 1/2/3, middle annotated plane primary plus 25% and 75% secondary; no evaluation on new subject before model/configuration frozen. Report per side all masks from same ground-truth seed, outside seed confusion, FP, missed and extra slices, missed superior/inferior ends, opposite label leakage. Cases not rejected on performance.",
+  "items": "No case substitution for uncertainty in anatomy; distinguish unavailable source or incomplete data."
+}

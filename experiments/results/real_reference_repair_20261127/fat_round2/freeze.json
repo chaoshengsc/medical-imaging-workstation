@@ -1,0 +1,12 @@
+{
+  "previous_patch_sha256": "fc2c5c928573d19fdd4f32401251d10ed3ed08c312475416cc3935da5e47331c",
+  "round2_incremental_patch_sha256": "ff7ec13f18e9bf539dc676a79a0dad9c2d7e17fccf2da2920703b6c0c4fa4cc8",
+  "fat_functions_sha256": "f787dbff016ada97b5a6341efb4e7ab02068b97270b1aad0ab4353bc7b8c5bc3",
+  "candidate_source_sha256": "fc4886d33952f022ad22bf8915e0203ef2fd5aa12c3ed7167cb24c769ab4e596",
+  "ten_revealed_csv_sha256": "054b623dadafa63d35427f80f21ebeac5ea865c33e0328e9d16d7d3276c1d953",
+  "before_blind_evaluation": true,
+  "scope": "Original five C3 and first unblinded strict next five (public 221/222/223/224/230). No second-round blinded data accessed. No changes to published reference.",
+  "tests": "18/18 existing+new object workflows, previous version fails new rail test, repository-configured Ruff passed, git apply --check passed",
+  "image": "residual-localization.png",
+  "known_gt_disagreement": "Public 221 both NIfTI and original TAG label 10 aligned pixels on the outer density transition of the visually separate patient-right high-attenuation support. Distance 31.5-32.3 mm from approximate main body. Count FN unchanged in raw comparison."
+}

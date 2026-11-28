@@ -1,0 +1,18 @@
+{
+  "baseline": "384ef1a",
+  "method_version": "mui-ct-fat-body-threshold-v5",
+  "round3_patch_sha256": "d574ef1aa8150a6e7997a7216951103b53bf082c255f629653282aaf02337586",
+  "files": {
+    "workstation_ui/object_masks.py": "a0d53d24d23919f112e7727c2b2841824a6f0300544900724363b694551848f6",
+    "workstation_ui/object_tools.py": "45e359b0edce6055e46ba6d75c58f71e2b276143f40552dfef55c10eecc05f6c",
+    "tests/test_object_workflows.py": "f967b6420056ff3d5bb5769ae5d0a52e313adc993199c9e5e5ec100ce0ee202a",
+    "experiments/results/real_reference_repair_20261127/fat_development.csv": "a63a026eacee0cde33686d6007b9474936cd795a59ec3e5391d18ac4cfb185dc"
+  },
+  "development_replay_equal_to_previous_old_five_csv": true,
+  "reference_labeled_pixels": 92861,
+  "raw_false_positive_pixels": 8978,
+  "raw_false_negative_pixels": 0,
+  "more_than_3mm_outside_approximate_body_false_positive_pixels": 0,
+  "acting_product_tests": "paired rail, thin partial-volume edge, clipped or close controls, padding, separate limbs, cancel and original per-slice / mask export checks",
+  "independent_evaluation": "new five-person group evaluated separately by overview"
+}

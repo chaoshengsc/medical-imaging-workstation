@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 import SimpleITK as sitk
+from PIL import Image
 from pydicom.uid import generate_uid
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
@@ -136,6 +137,259 @@ class ObjectWorkflowTests(unittest.TestCase):
         )
         self.assertNotEqual(directory, export_object(self.root, source, mask, "fat", details={}))
 
+    def test_curved_dense_support_keeps_three_limbs_and_soft_tissue(self):
+        from pydicom import dcmread
+
+        from study_data import SeriesVolume
+
+        yy, xx = np.ogrid[:132, :162]
+        depth = np.where(
+            yy < 48,
+            np.abs(np.abs(xx - 80) - 62),
+            np.abs(np.hypot(yy - 48, xx - 80) - 62),
+        )
+        shell = (yy >= 16) & (depth <= 3)
+        dense = shell & (depth <= 2)
+        partial_volume = shell & ~dense
+        plane = np.full((132, 162), -1000, dtype=np.int16)
+        fat = np.zeros(plane.shape, dtype=bool)
+        for y, x, radius_y, radius_x in [(43, 80, 22, 36), (79, 54, 9, 12), (79, 106, 11, 9)]:
+            radius = ((yy - y) / radius_y) ** 2 + ((xx - x) / radius_x) ** 2
+            plane[radius <= 1] = 40
+            fat |= (radius <= .90) & (radius >= .55)
+        plane[fat] = -110
+        plane[partial_volume] = -110
+        series, study = generate_uid(), generate_uid()
+        datasets = []
+        for z, core_hu in enumerate([400, 35, 400]):
+            plane[dense] = core_hu
+            # Only the two small limbs remain on the final slice; the shell is largest.
+            if z == 2:
+                plane[:66, 42:119] = -1000
+            path = self.root / f"curved-support-{z}.dcm"
+            _write_min_dcm(
+                str(path), plane.shape, series, z * 2, z + 1, pixels=plane,
+                intercept=0, rescale_type="HU", pixel_spacing=(0.8, 0.6), study_uid=study,
+            )
+            datasets.append(dcmread(path))
+        source = SeriesVolume.from_datasets(datasets)
+        result = fat_mask(source).astype(bool)
+        self.assertTrue(result[:2, fat].all())
+        self.assertTrue(result[2, fat & (yy >= 66)].all())
+        self.assertFalse(result[[0, 2]][:, partial_volume].any())
+        # Same shell geometry with a soft-tissue core is insufficient to reject it.
+        self.assertGreater(np.count_nonzero(result[1] & partial_volume), 0.90 * partial_volume.sum())
+
+    def test_detached_partial_volume_rail_needs_clearance_and_continuous_core(self):
+        from pydicom import dcmread
+
+        from study_data import SeriesVolume
+
+        yy, xx = np.ogrid[:145, :150]
+        body_radius = ((yy - 75) / 30) ** 2 + ((xx - 82) / 25) ** 2
+        body_fat = (body_radius <= .9) & (body_radius >= .55)
+        series, study = generate_uid(), generate_uid()
+        datasets, edges = [], []
+        for z, (x0, long_core, half_width) in enumerate(
+            [(22, True, 3), (52, True, 3), (22, False, 3), (22, True, 8)]
+        ):
+            plane = np.full((145, 150), -1000, dtype=np.int16)
+            plane[body_radius <= 1] = 35
+            plane[body_fat] = -110
+            center = x0 + np.rint(8 * ((yy - 75) / 45) ** 2).astype(int)
+            offset = np.abs(xx - center)
+            rail = (yy >= 30) & (yy <= 120) & (offset <= half_width)
+            edge = rail & (offset == half_width)
+            plane[rail] = 30
+            plane[edge] = -100
+            spine = rail & (offset <= 1)
+            if not long_core:
+                spine &= (yy % 20) < 10
+            plane[spine] = 300
+            path = self.root / f"thin-rail-{z}.dcm"
+            _write_min_dcm(
+                str(path), plane.shape, series, z * 2, z + 1, pixels=plane, intercept=0,
+                rescale_type="HU", pixel_spacing=(0.70, 0.60), study_uid=study,
+            )
+            datasets.append(dcmread(path))
+            edges.append(edge)
+        result = fat_mask(SeriesVolume.from_datasets(datasets)).astype(bool)
+        self.assertTrue(result[:, body_fat].all())
+        self.assertFalse(result[0, edges[0]].any())
+        # Preserve the close, discontinuous-core, and thicker limb-like controls.
+        for k in (1, 2, 3):
+            self.assertGreater(np.count_nonzero(result[k] & edges[k]), .9 * edges[k].sum())
+
+    def test_moderate_paired_rails_preserve_unconfirmed_tissue(self):
+        from pydicom import dcmread
+
+        from study_data import SeriesVolume
+
+        yy, xx = np.ogrid[:220, :220]
+        radius = ((yy - 110) / 56) ** 2 + ((xx - 110) / 36) ** 2
+        small_limb = (yy - 59) ** 2 + (xx - 153) ** 2
+        expected_fat = ((radius >= .58) & (radius <= .91)) | (
+            (small_limb >= 15) & (small_limb <= 40)
+        )
+        settings = ["outboard", "no_bridge", "inboard", "single", "same_side", "clipped", "padding", "body_bridge"]
+        series, study = generate_uid(), generate_uid()
+        datasets, rail_edges, small_edges = [], [], []
+        for z, setting in enumerate(settings):
+            plane = np.full((220, 220), -1000, dtype=np.int16)
+            plane[(radius <= 1) | (small_limb <= 49)] = 35
+            plane[expected_fat] = -110
+            # A thin, air-dominated edge may be linked through less dense material.
+            small_x = (54 if setting == "inboard" else 21) + ((yy - 70) * 7 // 43)
+            small = (yy >= 70) & (yy <= 113) & (np.abs(xx - small_x) <= 2)
+            fat_edge = small & (xx == small_x + 2)
+            if setting != "no_bridge":
+                plane[92, 20:62] = -800
+            if setting == "body_bridge":
+                plane[92, 62:90] = np.maximum(plane[92, 62:90], -800)
+            plane[small] = -350
+            plane[fat_edge] = -105
+            plane[92, int(small_x[92, 0])] = 35
+            positions = [40]
+            if setting != "single":
+                positions.append(16 if setting == "same_side" else 180)
+            for side, position in enumerate(positions):
+                center = position + np.rint(12 * ((yy - 110) / 75) ** 2).astype(int)
+                top = 0 if side and setting == "clipped" else 35
+                rail = (yy >= top) & (yy <= 185) & (np.abs(xx - center) <= 4)
+                edge = rail & (np.abs(xx - center) == 4)
+                plane[rail] = 135
+                plane[edge] = -110
+                if not side:
+                    rail_edges.append(edge)
+            small_edges.append(fat_edge)
+            path = self.root / f"paired-rails-{z}.dcm"
+            _write_min_dcm(
+                str(path), plane.shape, series, z * 2, z + 1, pixels=plane, intercept=0,
+                rescale_type="HU", pixel_spacing=(.55, .5), study_uid=study,
+            )
+            ds = dcmread(path)
+            if setting == "padding":
+                ds.PixelPaddingValue = -800
+            datasets.append(ds)
+        result = fat_mask(SeriesVolume.from_datasets(datasets)).astype(bool)
+        self.assertTrue(result[:, expected_fat].all())
+        for z, setting in enumerate(settings):
+            with self.subTest(setting=setting):
+                if setting in {"single", "same_side", "clipped"}:
+                    self.assertGreater(np.count_nonzero(result[z] & rail_edges[z]), .8 * rail_edges[z].sum())
+                else:
+                    self.assertFalse((result[z] & rail_edges[z]).any())
+                if setting == "outboard":
+                    self.assertFalse((result[z] & small_edges[z]).any())
+                elif setting != "same_side":
+                    self.assertGreater(np.count_nonzero(result[z] & small_edges[z]), .8 * small_edges[z].sum())
+
+    def test_v6_excluded_air_transition_can_be_restored_in_preview(self):
+        from workstation_ui.object_tools import FatReviewImage
+
+        folder = self.root / "cavity"
+        folder.mkdir()
+        plane = np.full((64, 64), 45, np.int16)
+        plane[14:50, 11:32] = -1000
+        plane[14:50, 32:36] = [-720, -375, -110, 12]
+        series = generate_uid()
+        for z in range(5):
+            _write_min_dcm(
+                str(folder / f"{z}.dcm"), plane.shape, series, z + 1, z + 1,
+                pixels=plane, intercept=0, rescale_type="HU", pixel_spacing=(.5, .5),
+            )
+        self.v.load_data(str(folder))
+        self.v.slider_slice.setValue(2)
+        preview = self.v._preview_volume
+        observations = []
+
+        def inspect(source, mask, *args, **kwargs):
+            observations.append(bool(mask[2, 25, 34]))
+            def restore():
+                dialog = QApplication.activeModalWidget()
+                image = dialog.findChild(FatReviewImage)
+                dialog.findChild(QComboBox).setCurrentIndex(2)
+                image.region_selected.emit(25, 26, 34, 35)
+                observations.append(bool(mask[2, 25, 34]))
+                observations.append(kwargs["fat_details"]["review_edits"][-1]["action"])
+                export_button = next(button for button in dialog.findChildren(QPushButton)
+                                     if "导出" in button.text() or "Export" in button.text())
+                export_button.click()
+                dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Close).click()
+            QTimer.singleShot(0, restore)
+            return preview(source, mask, *args, **kwargs)
+
+        with (
+            patch.object(self.v, "_preview_volume", side_effect=inspect),
+            patch("workstation_ui.object_tools.QFileDialog.getExistingDirectory", return_value=str(self.root)),
+            patch.object(QMessageBox, "information", return_value=QMessageBox.Ok),
+        ):
+            self.v.btn_fat.click()
+        self.assertEqual(observations, [False, True, "restore_hu"])
+        exported, = self.root.glob("fat-*")
+        mask = sitk.GetArrayFromImage(sitk.ReadImage(str(exported / "mask.nrrd")))
+        self.assertEqual(mask[2, 25, 34], 1)
+        self.assertFalse(mask[1, 25, 34])
+        with Image.open(exported / "slices" / "00003.png") as png:
+            np.testing.assert_array_equal(np.asarray(png) != 0, mask[2] != 0)
+        with (exported / "measurements.csv").open(encoding="utf-8-sig") as stream:
+            rows = {row["slice_1_based"]: row for row in csv.DictReader(stream)}
+        self.assertEqual(int(rows["3"]["voxels"]), np.count_nonzero(mask[2]))
+        self.assertEqual(int(rows["TOTAL"]["voxels"]), np.count_nonzero(mask))
+        self.assertAlmostEqual(float(rows["3"]["area_mm2"]), .25 * np.count_nonzero(mask[2]))
+        manifest = json.loads((exported / "manifest.json").read_text())
+        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v6")
+        self.assertEqual(manifest["review_edits"], [{
+            "slice_1_based": 3, "action": "restore_hu", "rectangle_yx_half_open": [25, 26, 34, 35],
+        }])
+
+    def test_air_tissue_transition_protects_resolved_fat_padding_and_crop(self):
+        from workstation_ui.object_masks import _exclude_air_transitions
+
+        # Values are measured left-to-right across air, an intermediate band and soft tissue.
+        base = np.full((45, 65), 45.0, np.float32)
+        base[:, :24] = -1000
+        base[:, 24:27] = [-720, -375, -110]
+        base[:, 27] = 12
+        # A narrow band of fat inside tissue has support in the acquired plane.
+        base[:, 41] = -110
+        for mirror in (False, True):
+            plane = np.fliplr(base) if mirror else base
+            before = (plane >= -190) & (plane <= -30)
+            result = _exclude_air_transitions(before, plane, np.isfinite(plane), (0.5, 0.5))
+            result = np.fliplr(result) if mirror else result
+            self.assertFalse(result[8:-8, 26].any())
+            self.assertTrue(result[:, 41].all())
+            self.assertTrue(result[:3, 26].all())  # unobserved/cropped boundary
+
+        for name in ("sharp_fat", "two_pixel_fat", "skin_cap", "padding", "coarse", "no_gas_core"):
+            plane = base.copy()
+            valid = np.ones(plane.shape, dtype=bool)
+            spacing = (0.5, 0.5)
+            if name == "sharp_fat":
+                plane[:, :26] = -1000  # resolved fat directly meets air without a measured ramp
+            elif name == "two_pixel_fat":
+                plane[:, 27] = -110
+            elif name == "skin_cap":
+                plane[:, 25] = 25
+            elif name == "padding":
+                valid[:, 24] = False
+            elif name == "coarse":
+                spacing = (1.7, 1.5)
+            elif name == "no_gas_core":
+                plane[:, :25] = -450
+                plane[20, 23] = -850
+            with self.subTest(name=name):
+                before = (plane >= -190) & (plane <= -30)
+                result = _exclude_air_transitions(before, plane, valid, spacing)
+                self.assertTrue(result[:, 26].all())
+        # The same transition at an internal gas pocket does not depend on outside-air connectivity.
+        cavity = base.copy()
+        cavity[:6] = cavity[-6:] = 45
+        cavity[:, :6] = 45
+        before = (cavity >= -190) & (cavity <= -30)
+        self.assertFalse(_exclude_air_transitions(before, cavity, np.isfinite(cavity), (0.5, 0.5))[12:32, 26].any())
+
     def test_manual_object_export_excludes_padding_from_hu_statistics(self):
         source = self.source
         # Three valid samples on slice 4, only padding on slice 5, one valid on slice 6.
@@ -157,6 +411,16 @@ class ObjectWorkflowTests(unittest.TestCase):
         metadata = json.loads((dest / "manifest.json").read_text())
         self.assertEqual(metadata["dicom_pixel_padding"]["by_slice"][4], [-109, -111])
         self.assertEqual(metadata["dicom_pixel_padding"]["by_slice"][3], [None, None])
+
+    def test_fat_export_manifest_identifies_detached_shell_method(self):
+        with patch.object(self.v, "_preview_volume") as preview, patch(
+            "workstation_ui.object_tools.QFileDialog.getExistingDirectory", return_value=str(self.root),
+        ):
+            self.v.btn_fat.click()
+            preview.call_args.kwargs["save"]()
+        directory, = self.root.glob("fat-*")
+        metadata = json.loads((directory / "manifest.json").read_text())
+        self.assertEqual(metadata["method_version"], "mui-ct-fat-body-threshold-v6")
 
     def test_cancel_fat_measurement_does_not_show_incomplete_result(self):
         from PySide6.QtWidgets import QProgressDialog

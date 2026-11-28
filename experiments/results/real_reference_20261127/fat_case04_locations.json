@@ -1,0 +1,86 @@
+{
+  "case": "case04",
+  "fp": 2879,
+  "body_proxy": "largest connected component of HU > -500 filled in 2D; signed distance positive inside, approximate contour rather than skin label",
+  "air_proxy": "internal connected regions inside body proxy with HU < -700 and >=50 pixels; includes any internal gas; not an airway label",
+  "fp_inside_gt3mm": 916,
+  "fp_near_plusminus3mm": 1308,
+  "fp_outside_gt3mm": 655,
+  "fp_inside_within_2mm_of_internal_air": 48,
+  "fp_front": 1401,
+  "fp_back": 1478,
+  "fp_patient_left": 1371,
+  "fp_patient_right": 1508,
+  "max5_clusters": [
+    {
+      "px": 166,
+      "row": 152.4156626506024,
+      "col": 352.8433734939759,
+      "x_left_of_mid_mm": 50.94888675301204,
+      "y_posterior_of_mid_mm": -39.591941325301214,
+      "median_body_boundary_mm": 1.3810672248981946,
+      "median_air_dist_mm": 59.875670618477635,
+      "median_ref_dist_mm": 0.976562
+    },
+    {
+      "px": 145,
+      "row": 226.06206896551726,
+      "col": 234.13793103448276,
+      "x_left_of_mid_mm": -7.012725396551723,
+      "y_posterior_of_mid_mm": -3.631800403448269,
+      "median_body_boundary_mm": 50.51053951818037,
+      "median_air_dist_mm": 7.873294551193928,
+      "median_ref_dist_mm": 10.265520155002474
+    },
+    {
+      "px": 100,
+      "row": 145.94,
+      "col": 146.64,
+      "x_left_of_mid_mm": -49.73630266000001,
+      "y_posterior_of_mid_mm": -42.75388436,
+      "median_body_boundary_mm": 1.7605221823348323,
+      "median_air_dist_mm": 65.25633977429642,
+      "median_ref_dist_mm": 1.0918295081215748
+    },
+    {
+      "px": 89,
+      "row": 69.88764044943821,
+      "col": 237.31460674157304,
+      "x_left_of_mid_mm": -5.461615005617973,
+      "y_posterior_of_mid_mm": -79.88880653370786,
+      "median_body_boundary_mm": 1.3810672248981946,
+      "median_air_dist_mm": 81.78961818186792,
+      "median_ref_dist_mm": 1.5440800981846765
+    },
+    {
+      "px": 88,
+      "row": 108.18181818181819,
+      "col": 321.72727272727275,
+      "x_left_of_mid_mm": 35.75548595454546,
+      "y_posterior_of_mid_mm": -61.190487136363636,
+      "median_body_boundary_mm": 1.4229551124490973,
+      "median_air_dist_mm": 68.37154573520074,
+      "median_ref_dist_mm": 0.6905336124490973
+    }
+  ],
+  "contour_threshold_sensitivity": [
+    [
+      -600,
+      957,
+      1267,
+      655
+    ],
+    [
+      -500,
+      916,
+      1308,
+      655
+    ],
+    [
+      -400,
+      890,
+      1334,
+      655
+    ]
+  ]
+}

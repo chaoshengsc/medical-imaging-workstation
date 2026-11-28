@@ -1,0 +1,40 @@
+{
+  "purpose": "independent research-only check of superior endpoint in revealed case_00008",
+  "case": "case_00008",
+  "engine": "AutoAIEngineThread, CPU, inplane_axes=lps, native spacing supplied",
+  "product_fallback_used": false,
+  "elapsed_seconds_this_run": 278.015595,
+  "onnx_graph_and_73_external_initializers_verified": true,
+  "external_data_sha256": "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce",
+  "right": {
+    "labels": [
+      2,
+      24
+    ],
+    "dice_all_planes": 0.8384907528554758,
+    "predicted_1based": [
+      58,
+      113
+    ],
+    "human_1based": [
+      58,
+      112
+    ]
+  },
+  "left": {
+    "labels": [
+      3,
+      23
+    ],
+    "dice_all_planes": 0.9266228644475442,
+    "predicted_1based": [
+      64,
+      113
+    ],
+    "human_1based": [
+      70,
+      109
+    ]
+  },
+  "scope": "Exact existing workstation model reconstructed from the locally cached upstream tensors in an ignored research cache. No model installation, training, or change to the source of clinical reference labels. This comparison alone is not used to score or validate the single-slice tracker."
+}

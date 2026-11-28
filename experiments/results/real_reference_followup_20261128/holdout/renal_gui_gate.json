@@ -1,0 +1,79 @@
+{
+  "available_read_during_independent_check": true,
+  "policy_source_sha": "d27043386dce61814693cf03a4c56a02cf88f575ae080e21c6d263f7f972ea5d",
+  "has_onnx": true,
+  "verified_saved_model": true,
+  "target_spacing_mm": 1.5,
+  "maximum_target_voxels": 70000000,
+  "checks": [
+    {
+      "case": "case_00012",
+      "native_shape_zyx": [
+        89,
+        512,
+        512
+      ],
+      "spacing_zyx_mm": [
+        5.0,
+        0.751953125,
+        0.751953125
+      ],
+      "target_shape_zyx": [
+        297,
+        257,
+        257
+      ],
+      "native_voxels": 23330816,
+      "target_voxels": 19616553,
+      "estimated_bytes": 4296194566,
+      "available_host_bytes": 18069323776,
+      "live_UI_gate_passed": true
+    },
+    {
+      "case": "case_00013",
+      "native_shape_zyx": [
+        92,
+        512,
+        512
+      ],
+      "spacing_zyx_mm": [
+        3.0,
+        0.68359375,
+        0.68359375
+      ],
+      "target_shape_zyx": [
+        184,
+        233,
+        233
+      ],
+      "native_voxels": 24117248,
+      "target_voxels": 9989176,
+      "estimated_bytes": 2861525200,
+      "available_host_bytes": 18069323776,
+      "live_UI_gate_passed": true
+    },
+    {
+      "case": "case_00014",
+      "native_shape_zyx": [
+        439,
+        512,
+        512
+      ],
+      "spacing_zyx_mm": [
+        1.0,
+        0.849609375,
+        0.849609375
+      ],
+      "target_shape_zyx": [
+        293,
+        290,
+        290
+      ],
+      "native_voxels": 115081216,
+      "target_voxels": 24641300,
+      "estimated_bytes": 6150911416,
+      "available_host_bytes": 18069323776,
+      "live_UI_gate_passed": true
+    }
+  ]
+}

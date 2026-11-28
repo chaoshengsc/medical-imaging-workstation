@@ -1,0 +1,28 @@
+{
+  "date_local": "2026-11-28",
+  "kidney_cases": [
+    "case_00012",
+    "case_00013",
+    "case_00014"
+  ],
+  "patient_and_side": "All independently referenced kidneys, no disease or performance exclusion. Independent patient units.",
+  "seeds": [
+    0.5,
+    0.25,
+    0.75
+  ],
+  "primary": "Largest 2D connected object from middle occupied plane; score outside the whole seed plane. Include all false positives anywhere in volume, contralateral errors, missing vs extra ends. Secondary seeds use same rules. Also report case-level extent/voxel errors for full-organ model when appropriate.",
+  "C3_group": "Five consecutive eligible unique patients starting at public filename 241 in ascending numerical public DICOM order. Require raw calibrated plane, native TAG, identical NIfTI reference pixels and <0.001 mm all-corner NIfTI agreement with DICOM. Record all attempted patients including failures.",
+  "fat_outcomes": "Manual reference; paired TP,FP,FN, Dice/recall, signed area difference, exterior >3mm and high-density support proximity.",
+  "blind": "Original independent cohort. Baseline results held back from developers until candidates frozen. No model fitting or parameter adjustment on these subjects. A network may have historical pretraining; this lock is for local tuning.",
+  "old_production_source_sha256": {
+    "renal": "eb251768fa8b438c979674fa000833ea0331504a9af63fba643f6d1fae53b87c",
+    "fat": "a0d53d24d23919f112e7727c2b2841824a6f0300544900724363b694551848f6"
+  },
+  "upstream": {
+    "kits_image": "65f1f295873a326230153c7e1de0c7dba10f0b29",
+    "kits_labels": "c1088353084c17b8882a11db71429e7c022b7785",
+    "c3": "10.6084/m9.figshare.18480917.v1",
+    "c3_archive_file": 33255563
+  }
+}

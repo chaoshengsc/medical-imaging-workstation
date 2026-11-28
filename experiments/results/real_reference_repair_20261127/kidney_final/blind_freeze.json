@@ -1,0 +1,20 @@
+{
+  "algorithms": {
+    "baseline_384ef1a": "24f64d9893dfd38de129f95cf2feca3541bfc344faa7604b6e2f97019dbb16b4",
+    "previous_workstation": "3ae95e102cec896662549f4f6d718dfb1d004f26c79f91428e05c6c0b10fb709",
+    "candidate": "4a1828547880133cb63324402322c26f4e88ba6922138ae528206dcda4c5aa4b"
+  },
+  "preselected_cases": [
+    "case_00009",
+    "case_00010",
+    "case_00011"
+  ],
+  "fractions": [
+    0.5,
+    0.25,
+    0.75
+  ],
+  "geometry_preflight_sha256": "1cc811bf822ab18aae8eae7622f9862dedfcb2433f434e706de74de66e66306c",
+  "published_inputs_manifest_sha256": "c550266446ecf10fa592f14c0926bb5f299eacf20c15fdd84fd9acdec96a117d",
+  "publication_roles": "All six annotated kidneys; primary middle observed slice. All native source volume voxels count including opposite organs and slices outside reference. Data will remain held out after this final evaluation."
+}

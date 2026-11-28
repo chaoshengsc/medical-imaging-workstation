@@ -1,0 +1,18 @@
+{
+  "public_case": "case_00002",
+  "side": "right",
+  "seed_1based": 155,
+  "image_shape_zyx": [
+    261,
+    512,
+    512
+  ],
+  "reference_other_slices": 123,
+  "hit_other_slices": 114,
+  "stored_hu_exact": true,
+  "corners_and_grid_equal": true,
+  "preview_accepted": true,
+  "gui_equals_kernel": true,
+  "result_sha256": "50bb80dd53bc40b409018c3f106c1e58969892a2ffb768b52ac17868a3b1b7ba",
+  "undo_restored_seed": true
+}

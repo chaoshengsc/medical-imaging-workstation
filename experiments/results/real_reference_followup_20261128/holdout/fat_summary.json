@@ -1,0 +1,84 @@
+{
+  "recorded_utc": "2026-11-28T06:09:16.267883+00:00",
+  "default_function": "fat_mask(source)",
+  "old_sha256": "a0d53d24d23919f112e7727c2b2841824a6f0300544900724363b694551848f6",
+  "candidate_sha256": "b77449bc4793d98af0fe66c6808945dbf02209c0f35a01b0b224824aa4b66e93",
+  "public_subjects": [
+    241,
+    242,
+    243,
+    244,
+    245
+  ],
+  "before": {
+    "tp": 69999,
+    "fp": 6755,
+    "fn": 0,
+    "macro_dice": 0.9535656467941518,
+    "micro_dice": 0.9539702765871907,
+    "micro_recall": 1.0,
+    "mean_area_bias_cm2": 3.22103170532311
+  },
+  "after": {
+    "tp": 69999,
+    "fp": 3421,
+    "fn": 0,
+    "macro_dice": 0.9781899408193641,
+    "micro_dice": 0.9761468145782637,
+    "micro_recall": 1.0,
+    "mean_area_bias_cm2": 1.6312582478031619
+  },
+  "per_pixel_change": {
+    "lost_nonreference": 3334,
+    "lost_reference": 0,
+    "gained_nonreference": 0,
+    "gained_reference": 0
+  },
+  "regions": {
+    "external_air_interface": {
+      "fp_old": 3396,
+      "fp_new": 291,
+      "removed_fp": 3105,
+      "added_fp": 0,
+      "lost_reference": 0,
+      "gained_reference": 0,
+      "fp_within_1mm_reference": 3,
+      "fp_over_3mm_reference": 68,
+      "fp_in_closed_bone_proxy": 0,
+      "fp_on_annotated_muscle": 0
+    },
+    "internal_air_interface": {
+      "fp_old": 277,
+      "fp_new": 54,
+      "removed_fp": 223,
+      "added_fp": 0,
+      "lost_reference": 0,
+      "gained_reference": 0,
+      "fp_within_1mm_reference": 0,
+      "fp_over_3mm_reference": 54,
+      "fp_in_closed_bone_proxy": 0,
+      "fp_on_annotated_muscle": 0
+    },
+    "other": {
+      "fp_old": 3082,
+      "fp_new": 3076,
+      "removed_fp": 6,
+      "added_fp": 0,
+      "lost_reference": 0,
+      "gained_reference": 0,
+      "fp_within_1mm_reference": 1151,
+      "fp_over_3mm_reference": 1028,
+      "fp_in_closed_bone_proxy": 3,
+      "fp_on_annotated_muscle": 0
+    }
+  },
+  "region_definition": "External vs enclosed acquired HU below -600 using 4-connectivity to image border, <=1.5 mm physical distance. External wins ties. Other pixels are farther from both. Anatomy is a geometric proxy, not an additional manual tissue label.",
+  "manual": "TAG 5 and identical NIfTI; C3 single planes from five distinct patients, not abdominal or longitudinal evidence.",
+  "files_sha256": {
+    "fat_old.csv": "4f07a0e06263438bbe6f15cfdae35443073ad7f3918e156a8703f065fb8a2fb0",
+    "fat_candidate.csv": "f3e8e590d743a5a566fc1e8e7a2480a65e48b82f1eef0f70c969293193f0983e",
+    "fat_locations.csv": "33cafc0c2c21e5d24732d7352df8245829cabdbacb405d46383a23da2ce607dd",
+    "compare_c3.py": "e359c89ab314b07a0a10238aa45bfac8500dbf239d7abafa098227e9dc2534ce",
+    "fat_locations.py": "7f8ea0656322af43f6c56273762dcf0e3d8a647c763b45e4c6ff84cd46f41eed"
+  }
+}

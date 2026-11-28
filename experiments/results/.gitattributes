@@ -1,0 +1,4 @@
+# Preserve the exact CSV bytes used by the validation checksum records.
+real_reference_20261127/**/*.csv -text whitespace=trailing-space,space-before-tab,cr-at-eol
+real_reference_repair_20261127/**/*.csv -text whitespace=trailing-space,space-before-tab,cr-at-eol
+real_reference_followup_20261128/**/*.csv -text whitespace=trailing-space,space-before-tab,cr-at-eol

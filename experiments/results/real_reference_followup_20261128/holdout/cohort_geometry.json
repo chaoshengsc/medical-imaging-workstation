@@ -1,0 +1,435 @@
+{
+  "source_lock_sha256": "87d97bbeebb657102b69f9b219872893102f0b1d02bf40607f76e0ad07acb88a",
+  "kits23": [
+    {
+      "case": "case_00012",
+      "shape_zyx": [
+        89,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.751953125,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.751953125,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          5.0,
+          -440.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sagittal_split_index_x": 255,
+      "evaluable_sides": [
+        "right",
+        "left"
+      ],
+      "annotators_per_instance": 3,
+      "constituent_sha256": {
+        "imaging.nii.gz": "039c97ac928af4dbb4f959cbaf2c7403e1c9590321ffdb3f2d86a355261cd846",
+        "segmentation.nii.gz": "09636356304f22b7fe92de905bff0b8f289c56eaa064c6c9766d27918924cbff",
+        "kidney_instance-1_annotation-1.nii.gz": "a2652e0a9aea591892d153f7ffba6d92a032174a57ac0e7557dc4ec8d5556053",
+        "kidney_instance-1_annotation-2.nii.gz": "f2a00b29fbc9cf4890443a04dc6545b957218ec501637a33be7606f05002ab63",
+        "kidney_instance-1_annotation-3.nii.gz": "c5fa1afe1d004464c5d44079599cfe2c5ad9f73dc16e145feb62be9cec00d6aa",
+        "kidney_instance-2_annotation-1.nii.gz": "fd5822f7a69a18b0ef5021c0ef01cda23b9f56532bcb30f676beda45c35c7fd1",
+        "kidney_instance-2_annotation-2.nii.gz": "f3bbb51d33be20b5c963e3b0637a696cf6566261e46e2d84dbb6f09ad5b5a820",
+        "kidney_instance-2_annotation-3.nii.gz": "25eae4b8af90f78e6623d46f9aa6d691db67199d3bd35aa372f2dbee0f4720e6"
+      }
+    },
+    {
+      "case": "case_00013",
+      "shape_zyx": [
+        92,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.68359375,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.68359375,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          3.0,
+          -273.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sagittal_split_index_x": 264,
+      "evaluable_sides": [
+        "right",
+        "left"
+      ],
+      "annotators_per_instance": 3,
+      "constituent_sha256": {
+        "imaging.nii.gz": "77e7eef8f9935192f526246f7ba5de0f3ef569ab1edc3ff18e930db8968ed7f5",
+        "segmentation.nii.gz": "e24264b25c7c832f1be09d3ee65ff867efedf3ee4dbd354353862cf3d20806e6",
+        "kidney_instance-1_annotation-1.nii.gz": "82eb81565e916bf3c8a2224984353e6e0f26a56c21a348cb79503b9e383aaf0a",
+        "kidney_instance-1_annotation-2.nii.gz": "243d6312a1f03aec06a3aa31392713203f35efed03620ef2a1f13fcdb1de7290",
+        "kidney_instance-1_annotation-3.nii.gz": "1d32fc4e93ad2a5c013adf4b018c137c6dacb0deb4e000724d7b752d8f430a80",
+        "kidney_instance-2_annotation-1.nii.gz": "9de007630564a324e477464c2c501ba5bfe6932c49f0e1cc8b8a18956d2e57ee",
+        "kidney_instance-2_annotation-2.nii.gz": "edf3e3fb7acd2ae216f6e6c5e40efe937d09853303fbb4347d666b37aa13304c",
+        "kidney_instance-2_annotation-3.nii.gz": "c0f5d7276063cb4fc1695af2d25488cc9c4e0812f2de26be5cc1083313a2a5a3"
+      }
+    },
+    {
+      "case": "case_00014",
+      "shape_zyx": [
+        439,
+        512,
+        512
+      ],
+      "affine_xyz_lps": [
+        [
+          0.849609375,
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.849609375,
+          -0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          -438.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "sagittal_split_index_x": 271,
+      "evaluable_sides": [
+        "right",
+        "left"
+      ],
+      "annotators_per_instance": 3,
+      "constituent_sha256": {
+        "imaging.nii.gz": "80ae025ada8b7f50fa9cbb223c81bb8770d00dc02db5d49b7f075b760380b664",
+        "segmentation.nii.gz": "64f6578a3ea3683728bc67f7f0072e87a4aafa6f9cd94df1773482e1b2af51d6",
+        "kidney_instance-1_annotation-1.nii.gz": "ffaa10b0b25c1b741b8fe7b802e32b9e85593e7f30bb3f700b0bf7e744286d56",
+        "kidney_instance-1_annotation-2.nii.gz": "7665bbdac3e815b13a2cdf51553aafee6e3dce432fc5d252ed5c0651745e0663",
+        "kidney_instance-1_annotation-3.nii.gz": "fe740bac91d413a91367b950118d88540db2e17df7fcd6039932693216bf4048",
+        "kidney_instance-2_annotation-1.nii.gz": "042b9f5ddf4978c0500c144b6466ac2cf57ff698c5dda48fa2984a4daeafb56b",
+        "kidney_instance-2_annotation-2.nii.gz": "4596d67611b2eb4164b83aa6c6f5daa685cfdbda8c6296b7bd1ff7ab49f9e645",
+        "kidney_instance-2_annotation-3.nii.gz": "5b0ae0d9c5765cb19b4e7f65922f4301dcc6e0c08cde42ee040cd1a274190f26"
+      }
+    }
+  ],
+  "c3": [
+    {
+      "public_subject": 241,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "pixel_spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "thickness_mm": 3.75,
+      "slope": 1.0,
+      "intercept": 0.0,
+      "affine_xyz_lps": [
+        [
+          0.488281,
+          0.0,
+          0.0,
+          -125.0
+        ],
+        [
+          0.0,
+          0.488281,
+          0.0,
+          -145.699997
+        ],
+        [
+          0.0,
+          0.0,
+          3.75,
+          -108.525002
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "matching_tag_and_nifti": true,
+      "nifti_corner_error_mm": 1.1676053257072527e-05,
+      "tag_corner_error_mm": 0.013728478466298748,
+      "source_sha256": {
+        "image.dcm": "f8cd13f4015eb907c234f728c2fe1aa1484c39bfd94e0acabadf4d60e2988b56",
+        "ref.nii.gz": "da322c0a7e7312526747f16ac28fba6cdcc6737063a8ba7b8bcfc30d82ed69af",
+        "ref.tag": "271c65e1a078174bd7df89c8735e148aab5c9ec60d8b5e07b72c6ae55984dbb2"
+      }
+    },
+    {
+      "public_subject": 242,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "pixel_spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "thickness_mm": 1.25,
+      "slope": 1.0,
+      "intercept": 0.0,
+      "affine_xyz_lps": [
+        [
+          0.488281,
+          0.0,
+          0.0,
+          -119.300003
+        ],
+        [
+          0.0,
+          0.488281,
+          0.0,
+          -96.5
+        ],
+        [
+          0.0,
+          0.0,
+          1.25,
+          -109.5
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "matching_tag_and_nifti": true,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241954,
+      "source_sha256": {
+        "image.dcm": "11290e63f1855060cc6df69ce5b94f0407ddb7a56280fc34540c973a3000be01",
+        "ref.nii.gz": "2cd89e4eee5f7fc4ee4410757f2a309e78a415c8e33b330c012f95e4db371dfd",
+        "ref.tag": "8ddc0aeb3374f6ca2bb8bf2a4ad184d7d8d275e852456a968c57207b0c7442c8"
+      }
+    },
+    {
+      "public_subject": 243,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "pixel_spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "thickness_mm": 1.25,
+      "slope": 1.0,
+      "intercept": 0.0,
+      "affine_xyz_lps": [
+        [
+          0.488281,
+          0.0,
+          0.0,
+          -122.900002
+        ],
+        [
+          0.0,
+          0.488281,
+          0.0,
+          -129.699997
+        ],
+        [
+          0.0,
+          0.0,
+          1.25,
+          -105.309998
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "matching_tag_and_nifti": true,
+      "nifti_corner_error_mm": 8.75755001716331e-06,
+      "tag_corner_error_mm": 0.013729892971160786,
+      "source_sha256": {
+        "image.dcm": "06024c5ff6d666ce6f00b6baa7e653ce5b8fe9b10242af773efcd5fd1c94bb08",
+        "ref.nii.gz": "d4fde92395fa3c8c3578f3ff845d35307f9c9b106190ccd8c6ba7f3668344474",
+        "ref.tag": "1a71e1a5d77697d6fd96fddf314d9ba3e298cb788cced2319ac7777d8a510a9d"
+      }
+    },
+    {
+      "public_subject": 244,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "pixel_spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "thickness_mm": 1.25,
+      "slope": 1.0,
+      "intercept": 0.0,
+      "affine_xyz_lps": [
+        [
+          0.488281,
+          0.0,
+          0.0,
+          -125.0
+        ],
+        [
+          0.0,
+          0.488281,
+          0.0,
+          -125.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.25,
+          -91.255005
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "matching_tag_and_nifti": true,
+      "nifti_corner_error_mm": 8.370286243739113e-06,
+      "tag_corner_error_mm": 0.013730600387436863,
+      "source_sha256": {
+        "image.dcm": "3d23f4dc81c05857f20f688fb7710f78d8d5ba3aa078043a4d403c78f8b1bbca",
+        "ref.nii.gz": "9a24484a4f74a79d1ae8c5c41537e8376ef442e167e2a6d384ff3f301dcf56c1",
+        "ref.tag": "56acc0a6115bbf38e75f1e5fda1cf381b557b7e92bef3ba0f3abd74599a27815"
+      }
+    },
+    {
+      "public_subject": 245,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "pixel_spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "thickness_mm": 1.25,
+      "slope": 1.0,
+      "intercept": 0.0,
+      "affine_xyz_lps": [
+        [
+          0.488281,
+          0.0,
+          0.0,
+          -125.0
+        ],
+        [
+          0.0,
+          0.488281,
+          0.0,
+          -145.199997
+        ],
+        [
+          0.0,
+          0.0,
+          1.25,
+          -113.375
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "matching_tag_and_nifti": true,
+      "nifti_corner_error_mm": 8.406143834546621e-06,
+      "tag_corner_error_mm": 0.01372847832061618,
+      "source_sha256": {
+        "image.dcm": "76c9d52bbaaa24c20c9785a15e169de6f7422d039386fcb6e20a94b1baa1f58f",
+        "ref.nii.gz": "28a6f2209debf0bcd4d9c690e47afa0447666862c8428ffd54fa022d63089a19",
+        "ref.tag": "59479ee1758d1edac92492c0358b0ffd3bdd6b7505123f1bf0d701812e9b382a"
+      }
+    }
+  ],
+  "c3_attempts": [
+    {
+      "case": "case22",
+      "public_subject": 241,
+      "nifti_corner_error_mm": 1.1676053257072527e-05,
+      "tag_corner_error_mm": 0.013728478466298748,
+      "accepted": true
+    },
+    {
+      "case": "case23",
+      "public_subject": 242,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241954,
+      "accepted": true
+    },
+    {
+      "case": "case24",
+      "public_subject": 243,
+      "nifti_corner_error_mm": 8.75755001716331e-06,
+      "tag_corner_error_mm": 0.013729892971160786,
+      "accepted": true
+    },
+    {
+      "case": "case25",
+      "public_subject": 244,
+      "nifti_corner_error_mm": 8.370286243739113e-06,
+      "tag_corner_error_mm": 0.013730600387436863,
+      "accepted": true
+    },
+    {
+      "case": "case26",
+      "public_subject": 245,
+      "nifti_corner_error_mm": 8.406143834546621e-06,
+      "tag_corner_error_mm": 0.01372847832061618,
+      "accepted": true
+    }
+  ],
+  "c3_prior_subject_dedup_count": 21
+}

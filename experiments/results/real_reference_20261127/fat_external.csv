@@ -1,0 +1,6 @@
+case,outside_reference_and_body_gt3mm,ref_outside_body_gt3mm,excess_within2mm_dense_outside,median_excess_distance_to_dense_outside_mm
+case01,0,0,0,
+case02,0,0,0,
+case03,640,0,559,1.0918295081215748
+case04,655,0,655,0.976562
+case05,466,0,173,6.394369589452969

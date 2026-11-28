@@ -1,0 +1,12 @@
+{
+  "source_file": "workstation_ui/renal_tracking.py",
+  "source_sha256": "eb251768fa8b438c979674fa000833ea0331504a9af63fba643f6d1fae53b87c",
+  "frozen_sha256": "4a1828547880133cb63324402322c26f4e88ba6922138ae528206dcda4c5aa4b",
+  "identical_python_ast_sha256": "06a8b0c13b94ad9d921366f81e53e9cdd0a96c79f50aa7c8507dc54fedf70ac1",
+  "workstation_entry": "propagate_renal_ct",
+  "production_output": "production_rerun.csv",
+  "frozen_output": "blind_final.csv",
+  "cases": 3,
+  "matching_rows": 18,
+  "matching_fields_per_row": 30
+}

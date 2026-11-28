@@ -1,0 +1,7 @@
+case,side,seed_fraction,seed_lps_s_mm,seed_slice_1based,seed_voxels,seed_reference_voxels,reference_layers,hit_layers,missed_layers,reference_first,reference_last,pred_first,pred_last,extra_layers,nonseed_tp,nonseed_fp,nonseed_fn,nonseed_dice,nonseed_recall,all_dice,opposite_kidney_voxels,stop_inferior,stop_superior,inferior_candidate_ratio,superior_candidate_ratio,all_reference_layers_hit,prior_status
+case_00000,right,0.5,-122.5,366,3307,3307,216,214,2,258,473,258,471,0,450985,21005,14838,0.9617802269748873,0.9681466994974486,0.9620478872374466,0,untraced,untraced,,,False,True
+case_00000,right,0.25,-149.5,312,2596,2596,216,214,2,258,473,258,471,0,451024,22522,15510,0.9595438686069271,0.9667548345886902,0.9597660779119661,0,untraced,untraced,,,False,True
+case_00000,right,0.75,-96.0,419,2298,2298,216,214,2,258,473,258,471,0,444083,17998,22749,0.9561347510477299,0.9512694074099461,0.9563507154189194,0,untraced,untraced,,,False,True
+case_00000,left,0.5,-99.5,412,2875,2875,220,217,3,302,521,303,519,0,392252,18919,10688,0.9636327233018593,0.9734749590509754,0.9638877809775072,0,untraced,untraced,,,False,True
+case_00000,left,0.25,-127.0,357,1961,1961,220,217,3,302,521,303,519,0,384363,11644,19491,0.9610744866920627,0.9517375090998232,0.9612644208698119,0,untraced,untraced,,,False,True
+case_00000,left,0.75,-72.5,466,2281,2281,220,218,2,302,521,303,520,0,384434,12493,19100,0.96053149372674,0.9526681766592159,0.9607551585482651,0,untraced,untraced,,,False,True

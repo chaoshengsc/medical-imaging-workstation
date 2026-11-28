@@ -1,0 +1,17 @@
+{
+  "baseline": "384ef1a",
+  "core_parent_sha256": "65e7bd6fee0257a2d42e3a33aee3a480e272c0ab597b819b068ada799ad01327",
+  "files": {
+    "workstation_ui/renal_tracking.py": "4a77adc9c1c3e9681e2dd5bad579a3411e74ff399e4c360eed9802658ae62d47",
+    "tests/test_renal_tracking.py": "86bdc4cbd0ef3ab8c60f94cf9b812091dd914afb29e5792debd39d417e973b5d",
+    "experiments/real_reference_validation/kits23_renal_tracking.py": "e15348fcee24a0f2b9f134ecda6e9451dcfd4a3f332137dc4ae8dd0a56a5261a"
+  },
+  "product_entry": "workstation_ui.renal_tracking.propagate_renal_ct",
+  "array_benchmark_entry": "workstation_ui.renal_tracking.track_renal_seed",
+  "integration": "received candidate source copied byte for byte",
+  "main_tree_renal_tests": "8/8 including normal Qt entry and same-side transition, fixture probability variants",
+  "evaluation_scope": "original KiTS23 00000–00002 for development, 00003 disclosed separately for failure review",
+  "second_holdout": "00006–00008 remain sealed. This kernel is not approved for a second holdout run.",
+  "status": "held_after_revealed_regression",
+  "revealed_review": "00003 targeted starts recovered and cleared out-of-range layers. 00005 left 25%/75% starts regressed and require a new implementation candidate."
+}

@@ -1,0 +1,135 @@
+{
+  "definition": "8-connected native v6 candidate islands; deep is farther than 1.5 mm from <-600 HU valid air in-plane; reference used for retrospective scoring only",
+  "summary": {
+    "deep_fp": 9524,
+    "all_islands_touching_deep_fp": 573,
+    "components_free_of_ref": 334,
+    "fp_in_free_components": 2856,
+    "closed_deep_fp_islands": 264,
+    "whole_deep_fp_components_pixels": 2140,
+    "free_island_deep_fp_with_clear_tight_rectangle": 2618,
+    "free_with_rectangle_collision": 9
+  },
+  "examples": [
+    {
+      "case": 12,
+      "pixels": 114,
+      "deep_fp": 114,
+      "tp": 0,
+      "tight_tp": 0,
+      "expand_tp": 0,
+      "other_candidates": 0,
+      "box": [
+        122,
+        143,
+        296,
+        314
+      ]
+    },
+    {
+      "case": 7,
+      "pixels": 47,
+      "deep_fp": 47,
+      "tp": 0,
+      "tight_tp": 0,
+      "expand_tp": 0,
+      "other_candidates": 0,
+      "box": [
+        119,
+        125,
+        268,
+        278
+      ]
+    },
+    {
+      "case": 18,
+      "pixels": 46,
+      "deep_fp": 46,
+      "tp": 0,
+      "tight_tp": 0,
+      "expand_tp": 0,
+      "other_candidates": 0,
+      "box": [
+        131,
+        138,
+        263,
+        272
+      ]
+    },
+    {
+      "case": 13,
+      "pixels": 39,
+      "deep_fp": 39,
+      "tp": 0,
+      "tight_tp": 0,
+      "expand_tp": 0,
+      "other_candidates": 0,
+      "box": [
+        352,
+        362,
+        313,
+        319
+      ]
+    },
+    {
+      "case": 5,
+      "pixels": 37,
+      "deep_fp": 37,
+      "tp": 0,
+      "tight_tp": 0,
+      "expand_tp": 0,
+      "other_candidates": 0,
+      "box": [
+        215,
+        224,
+        250,
+        268
+      ]
+    },
+    {
+      "case": 14,
+      "pixels": 34,
+      "deep_fp": 34,
+      "tp": 0,
+      "tight_tp": 0,
+      "expand_tp": 0,
+      "other_candidates": 0,
+      "box": [
+        181,
+        188,
+        200,
+        211
+      ]
+    },
+    {
+      "case": 13,
+      "pixels": 27,
+      "deep_fp": 27,
+      "tp": 0,
+      "tight_tp": 0,
+      "expand_tp": 0,
+      "other_candidates": 0,
+      "box": [
+        245,
+        249,
+        236,
+        250
+      ]
+    },
+    {
+      "case": 1,
+      "pixels": 24,
+      "deep_fp": 24,
+      "tp": 0,
+      "tight_tp": 0,
+      "expand_tp": 0,
+      "other_candidates": 0,
+      "box": [
+        170,
+        179,
+        258,
+        262
+      ]
+    }
+  ]
+}

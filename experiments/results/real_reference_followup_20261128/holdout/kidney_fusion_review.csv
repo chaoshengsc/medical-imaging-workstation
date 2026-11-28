@@ -1,0 +1,19 @@
+case,side,seed_fraction,used_model,model_right_label_on_seed,model_left_label_on_seed,added_slice_indices_1based,trimmed_slice_indices_1based
+case_00012,right,0.5,True,2693,0,[],[]
+case_00012,right,0.25,True,2153,0,[],[]
+case_00012,right,0.75,True,3084,0,"[57, 58, 59, 60, 61]",[78]
+case_00012,left,0.5,True,0,8380,[50],"[72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82]"
+case_00012,left,0.25,True,0,2811,[50],[]
+case_00012,left,0.75,True,0,9976,[50],"[72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83]"
+case_00013,right,0.5,True,3876,0,"[73, 74, 75]",[]
+case_00013,right,0.25,True,3957,0,[75],[]
+case_00013,right,0.75,True,3362,0,"[42, 75]",[]
+case_00013,left,0.5,True,0,3058,[],[]
+case_00013,left,0.25,True,0,2929,[],[]
+case_00013,left,0.75,True,0,3261,[],[]
+case_00014,right,0.5,True,2579,0,[370],[]
+case_00014,right,0.25,True,1630,0,[370],[]
+case_00014,right,0.75,True,2596,0,[253],[]
+case_00014,left,0.5,True,0,2205,"[260, 364]",[]
+case_00014,left,0.25,True,0,1881,"[260, 363, 364]",[]
+case_00014,left,0.75,True,0,2138,"[260, 261, 364]",[]

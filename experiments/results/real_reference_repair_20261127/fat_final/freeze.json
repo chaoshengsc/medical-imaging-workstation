@@ -1,0 +1,15 @@
+{
+  "previous_patch_sha256": "ff7ec13f18e9bf539dc676a79a0dad9c2d7e17fccf2da2920703b6c0c4fa4cc8",
+  "round3_incremental_patch_sha256": "d574ef1aa8150a6e7997a7216951103b53bf082c255f629653282aaf02337586",
+  "fat_functions_sha256": "d4a7c4ed2a578ca5a706f642221eebcbf281b92eb96c64467cdaa2c6038292ad",
+  "whole_candidate_module_sha256": "a0d53d24d23919f112e7727c2b2841824a6f0300544900724363b694551848f6",
+  "result_file_sha256": "aa606f71a7ebe849d7ed58bf7129f9274614e38ea73070235a3653dc20cf01c0",
+  "newly_reviewed_subjects": [
+    234,
+    235
+  ],
+  "scope": "Only the two explicitly revealed residual slices used. Next prospective group kept blinded.",
+  "method": "Additional moderate density paired thin rails require a compact body between them in shared physical span. A short air-dominant outer edge must connect to a confirmed isolated rail in a wider air window. Rays from its middle and both quarters toward the nearest body must cross that same apparatus within 12 mm. Truncated, single, patient-side and ambiguous low-density groups retained. DICOM padding cannot connect components.",
+  "evidence": "234: 278 confirmed external pixels removed. 235: 37 confirmed external pixels removed. No other changed candidate pixels, no lost manual fat or muscle labels. 19/19 workflow cases and 8 settings within the new targeted regression pass. Prior frozen implementation fails the new regression. Ruff and git apply --check pass.",
+  "figure": "residual234235.png"
+}

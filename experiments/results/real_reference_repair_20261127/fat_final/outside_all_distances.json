@@ -1,0 +1,42 @@
+[
+  {
+    "id": 236,
+    "fp": 843,
+    "fp_outside_any": 0,
+    "fp_outside_gt3": 0,
+    "max_outside_mm": 0.0,
+    "miss": 0
+  },
+  {
+    "id": 237,
+    "fp": 1142,
+    "fp_outside_any": 0,
+    "fp_outside_gt3": 0,
+    "max_outside_mm": 0.0,
+    "miss": 0
+  },
+  {
+    "id": 238,
+    "fp": 1108,
+    "fp_outside_any": 0,
+    "fp_outside_gt3": 0,
+    "max_outside_mm": 0.0,
+    "miss": 0
+  },
+  {
+    "id": 239,
+    "fp": 2207,
+    "fp_outside_any": 0,
+    "fp_outside_gt3": 0,
+    "max_outside_mm": 0.0,
+    "miss": 0
+  },
+  {
+    "id": 240,
+    "fp": 849,
+    "fp_outside_any": 0,
+    "fp_outside_gt3": 0,
+    "max_outside_mm": 0.0,
+    "miss": 0
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "case": "case_00015",
+  "side": "left",
+  "start_fraction": 0.25,
+  "seed_slice": 17,
+  "normal_button": "用本机模型辅助跟踪肾脏…",
+  "real_cpu_worker": true,
+  "cached_reference_reused": true,
+  "source_voxels_and_affine_match": true,
+  "local_overlay_toggled": true,
+  "accepted_mask_sha256": "95c74372671e1198d40441f8d7a4a45d275f3ee6db9fefb7cdba5dede365d84a",
+  "undo_restores_seed": true,
+  "scores": {
+    "local": {
+      "nonseed_tp": 129153,
+      "nonseed_fp": 4768,
+      "nonseed_fn": 14166,
+      "nonseed_dice": 0.931705381618814,
+      "covered_nonseed": 29,
+      "eligible_nonseed": 32,
+      "extra_layers": 0
+    },
+    "assisted": {
+      "nonseed_tp": 128784,
+      "nonseed_fp": 1281,
+      "nonseed_fn": 14535,
+      "nonseed_dice": 0.9421473092792556,
+      "covered_nonseed": 29,
+      "eligible_nonseed": 32,
+      "extra_layers": 0
+    }
+  }
+}

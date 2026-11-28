@@ -1,0 +1,17 @@
+{
+  "baseline": "384ef1a",
+  "method_version": "mui-ct-fat-body-threshold-v4",
+  "fat_patch_sha256": "ff7ec13f18e9bf539dc676a79a0dad9c2d7e17fccf2da2920703b6c0c4fa4cc8",
+  "files": {
+    "workstation_ui/object_masks.py": "fc4886d33952f022ad22bf8915e0203ef2fd5aa12c3ed7167cb24c769ab4e596",
+    "workstation_ui/object_tools.py": "228b318728d4c7862f527c32e4d11298ea8fc2ebe5dbc998b3c385dddc65a439",
+    "tests/test_object_workflows.py": "2f180f01d7ceda84364d1543968c0f85eb928b4b9e382cf219078be82ff21653",
+    "experiments/results/real_reference_repair_20261127/fat_development.csv": "a63a026eacee0cde33686d6007b9474936cd795a59ec3e5391d18ac4cfb185dc"
+  },
+  "development_replay_equal_to_previous_old_five_csv": true,
+  "reference_labeled_pixels": 92861,
+  "raw_false_positive_pixels": 8978,
+  "raw_false_negative_pixels": 0,
+  "more_than_3mm_outside_approximate_body_false_positive_pixels": 0,
+  "independent_evaluation": "coordinated separately by overview"
+}

@@ -1,0 +1,6 @@
+id,case,reference_pixels,reference_outside,v0_external,v2_external,v3_external,v0_to_v3_lost_ref,v0_to_v3_recovered_ref,v0_to_v3_removed_fp,v0_to_v3_new_fp,v0_to_v3_removed_fp_outside,v0_to_v3_removed_fp_inside_or_near,v2_to_v3_lost_ref,v2_to_v3_recovered_ref,v2_to_v3_removed_fp,v2_to_v3_new_fp,v2_to_v3_removed_fp_outside,v2_to_v3_removed_fp_inside_or_near
+236,case17,14885,0,544,0,0,0,0,544,0,544,0,0,0,0,0,0,0
+237,case18,24515,0,884,0,0,0,0,884,0,884,0,0,0,0,0,0,0
+238,case19,28642,0,229,229,0,0,0,229,0,229,0,0,0,229,0,229,0
+239,case20,21724,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+240,case21,13266,0,566,0,0,0,0,566,0,566,0,0,0,0,0,0,0

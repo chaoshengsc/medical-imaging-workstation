@@ -1,0 +1,6 @@
+case,public_subject,reference_total,reference_outside_3mm,retained_reference_px,lost_reference_px,recovered_reference_px,removed_false_positive_px,new_false_positive_px,retained_external_false_positive,lost_reference_inside_or_near_body,removed_fp_inside_or_near_body,removed_fp_outside_3mm,removed_fp_outside_3mm_near_support,fn_below_range,fn_above_range,fn_inside_range
+case12,231,17892,0,17892,0,0,153,0,0,0,0,153,153,0,0,0
+case13,232,25564,0,25564,0,0,522,0,0,0,0,522,490,0,0,0
+case14,233,13394,0,13394,0,0,675,0,0,0,0,675,0,0,0,0
+case15,234,19853,0,19853,0,0,0,0,278,0,0,0,0,0,0,0
+case16,235,4637,0,4637,0,0,512,0,37,0,0,512,464,0,0,0
