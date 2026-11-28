@@ -28,7 +28,12 @@ from test_gui import _write_min_dcm
 import recon
 from main import MedicalViewer
 from project_store import capture_project_snapshot, load_project_snapshot, save_project_snapshot
-from workstation_ui.object_masks import export_object, fat_mask, propagate_seed
+from workstation_ui.object_masks import (
+    _exclude_exterior_ramps,
+    export_object,
+    fat_mask,
+    propagate_seed,
+)
 
 
 class ObjectWorkflowTests(unittest.TestCase):
@@ -408,7 +413,7 @@ class ObjectWorkflowTests(unittest.TestCase):
                 np.testing.assert_array_equal(filtered, raw)
 
     def test_surface_ramp_filter_preserves_thin_and_broad_fat_without_acquired_ramp(self):
-        from workstation_ui.object_masks import _exclude_air_transitions, _exterior_ramp_mask
+        from workstation_ui.object_masks import _exclude_air_transitions, _exclude_native_ray_ramps
 
         plane = np.full((110, 120), 45, np.float32)
         plane[:, :45] = -1000
@@ -426,7 +431,7 @@ class ObjectWorkflowTests(unittest.TestCase):
                 raw = valid & (hu >= -190) & (hu <= -30)
                 old = _exclude_air_transitions(raw, hu, valid, spacing)
                 self.assertTrue(old[55, 51:53].all())
-                updated = _exterior_ramp_mask(old, hu, valid, spacing)
+                updated = _exclude_exterior_ramps(old, hu, valid, spacing, _exclude_native_ray_ramps)
                 if case == "ramp":
                     self.assertFalse(updated[55, 51:53].any())
                     self.assertGreater(np.count_nonzero(old & ~updated), 100)
@@ -434,7 +439,7 @@ class ObjectWorkflowTests(unittest.TestCase):
                     np.testing.assert_array_equal(updated, old)
 
     def test_broad_exterior_ramp_and_subcutaneous_guards(self):
-        from workstation_ui.object_masks import _exterior_ramp_mask
+        from workstation_ui.object_masks import _exclude_native_ray_ramps
 
         plane = np.full((128, 128), 40, np.int16)
         plane[:44] = -900
@@ -444,7 +449,7 @@ class ObjectWorkflowTests(unittest.TestCase):
 
         def measured(image, acquired, spacing=(.6, .6)):
             raw = acquired & (image >= -190) & (image <= -30)
-            return _exterior_ramp_mask(raw, image, acquired, spacing)
+            return _exclude_exterior_ramps(raw, image, acquired, spacing, _exclude_native_ray_ramps)
 
         # A planar exterior-air slope is still removable at unequal spacings.
         self.assertFalse(measured(plane, valid, (.6, .8))[y, x])
@@ -495,7 +500,7 @@ class ObjectWorkflowTests(unittest.TestCase):
                     hu[:, 49:57] = -100
                 raw = valid & (hu >= -190) & (hu <= -30)
                 self.assertTrue(raw[70, 51:53].all())
-                result = _exclude_coherent_skin_ramps(raw, hu, valid, spacing)
+                result = _exclude_exterior_ramps(raw, hu, valid, spacing, _exclude_coherent_skin_ramps)
                 if case == "continuous_ramp":
                     self.assertFalse(result[70, 51:53].any())
                     self.assertGreater(np.count_nonzero(raw & ~result), 250)
@@ -512,7 +517,7 @@ class ObjectWorkflowTests(unittest.TestCase):
         raw = (plane >= -190) & (plane <= -30)
         for spacing in ((.65, .65), (.8, .8), (.9, .9), (1., 1.), (1.05, 1.05), (.9, .5)):
             with self.subTest(spacing=spacing):
-                updated = _exclude_coherent_skin_ramps(raw, plane, valid, spacing)
+                updated = _exclude_exterior_ramps(raw, plane, valid, spacing, _exclude_coherent_skin_ramps)
                 np.testing.assert_array_equal(updated, raw)
 
     def test_excluded_air_transition_can_be_restored_in_preview(self):

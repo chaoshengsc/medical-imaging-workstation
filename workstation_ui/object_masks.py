@@ -274,22 +274,9 @@ def _exclude_internal_gas_rims(fat, plane, valid, spacing_yx):
     return fat & ~(rim & near_band & near_gas & (fat_neighbors < 7))
 
 
-def _exterior_ramp_mask(fat, plane, valid, spacing_yx):
-    """Exclude coherent native-HU ramps joining acquired exterior air to nonfat soft tissue."""
+def _exclude_native_ray_ramps(fat, plane, valid, spacing_yx, outside, distance, target):
+    """Exclude native air-to-tissue ramps along the eight in-plane directions."""
     sy, sx = spacing_yx
-    if (min(plane.shape) < 15 or not fat.any()
-            or min(spacing_yx) < 0.25 or max(spacing_yx) > 1.05):
-        return fat
-    air = valid & (plane < -650)
-    exterior = air | ~valid
-    seed = np.zeros_like(exterior)
-    seed[[0, -1], :] = exterior[[0, -1], :]
-    seed[:, [0, -1]] = exterior[:, [0, -1]]
-    outside = ndimage.binary_propagation(seed, mask=exterior) & air
-    if not outside.any():
-        return fat
-    target = valid & (plane >= -190) & (plane <= -30)
-    distance = ndimage.distance_transform_edt(~outside, sampling=spacing_yx)
     y, x = np.where(fat & target & (distance < 6))
     if not len(y):
         return fat
@@ -387,23 +374,12 @@ def _surface_profile_votes(image, observed, outside, y, x, normal, spacing):
     )
 
 
-def _exclude_coherent_skin_ramps(fat, plane, valid, spacing_yx):
+def _exclude_coherent_skin_ramps(fat, plane, valid, spacing_yx, outside, distance, target):
     """Exclude long exterior air/dermis transitions with no local fat plateau on the normal."""
-    if not fat.any() or min(plane.shape) < 15 or min(spacing_yx) < .25 or max(spacing_yx) > 1.05:
-        return fat
-    exterior_air = valid & (plane < -650)
-    traversable = exterior_air | ~valid
-    border = np.zeros_like(valid)
-    border[[0, -1], :] = traversable[[0, -1], :]
-    border[:, [0, -1]] = traversable[:, [0, -1]]
-    outside = ndimage.binary_propagation(border, mask=traversable) & exterior_air
-    if not outside.any():
-        return fat
     sy, sx = spacing_yx
-    distance = ndimage.distance_transform_edt(~outside, sampling=spacing_yx)
     # Measure continuity on the acquired HU image, including neighbours already
     # excluded by other rules. Only current fat pixels can change in the output.
-    eligible = valid & (plane >= -190) & (plane <= -30) & (distance < 7)
+    eligible = target & (distance < 7)
     if not (fat & eligible).any():
         return fat
     eligible[[0, -1], :] = False
@@ -434,6 +410,26 @@ def _exclude_coherent_skin_ramps(fat, plane, valid, spacing_yx):
         _, axes = np.linalg.eigh(np.cov(points.T))
         drop[index] = np.ptp(points @ axes[:, -1]) >= 35
     return fat & ~drop[labels]
+
+
+def _exclude_exterior_ramps(fat, plane, valid, spacing_yx, *filters):
+    """Apply the surface filters in order on one native exterior-air distance map."""
+    if (min(plane.shape) < 15 or not fat.any()
+            or min(spacing_yx) < 0.25 or max(spacing_yx) > 1.05):
+        return fat
+    air = valid & (plane < -650)
+    exterior = air | ~valid
+    seed = np.zeros_like(exterior)
+    seed[[0, -1], :] = exterior[[0, -1], :]
+    seed[:, [0, -1]] = exterior[:, [0, -1]]
+    outside = ndimage.binary_propagation(seed, mask=exterior) & air
+    if not outside.any():
+        return fat
+    target = valid & (plane >= -190) & (plane <= -30)
+    distance = ndimage.distance_transform_edt(~outside, sampling=spacing_yx)
+    for apply_filter in filters:
+        fat = apply_filter(fat, plane, valid, spacing_yx, outside, distance, target)
+    return fat
 
 
 def _exclude_supported_marrow(fat, plane, valid, spacing_yx):
@@ -507,8 +503,9 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None, soft_tissue_only=F
             if soft_tissue_only:
                 fat = _exclude_supported_marrow(fat, plane, valid, spacing_yx)
                 fat = _exclude_internal_gas_rims(fat, plane, valid, spacing_yx)
-                fat = _exterior_ramp_mask(fat, plane, valid, spacing_yx)
-                fat = _exclude_coherent_skin_ramps(fat, plane, valid, spacing_yx)
+                fat = _exclude_exterior_ramps(
+                    fat, plane, valid, spacing_yx, _exclude_native_ray_ramps, _exclude_coherent_skin_ramps
+                )
             mask[z] = fat
     if progress is not None:
         progress(len(mask))

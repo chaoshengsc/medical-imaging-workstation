@@ -291,8 +291,6 @@ def _proximal_tissue_margin(
     compatible &= (curr > prior_ct - 16) & (curr < prior_ct + 34) & (np.abs(curr - prox) < 32)
     compatible &= (spread < 45) & (curr > 5)
     named = labels[k][sl]
-    opp = (3, 23) if prior == 2 else (2, 24)
-    compatible &= ~np.isin(named, opp)
     # An independently identified competing organ blocks extrapolation into
     # its interior, while the original proposal retains ambiguous boundary voxels.
     compatible &= np.isin(named, (0, prior, 24 if prior == 2 else 23))
@@ -402,27 +400,24 @@ def _refine_branch_rims(volume, labels, k, direction, center, syx, masks, kidney
     # The proximal section may have a real boundary outside its smaller successor.
     # A locally stable native edge takes precedence over the subsequent taper.
     native = _radial_fit(signals[:4], first, syx)
-    yy, xx = np.indices(first.shape)
+    domain = np.indices(first.shape)
     origin = np.mean(np.nonzero(first), axis=1)
-    radial = (np.stack((yy, xx)) - origin[:, None, None]) * syx[:, None, None]
+    radial = (domain - origin[:, None, None]) * syx[:, None, None]
     unit = radial / np.maximum(0.01, np.hypot(*radial))
-    domain = np.stack((yy, xx))
     inside = domain - 2.5 * unit / syx[:, None, None]
     outside = domain + 2.5 * unit / syx[:, None, None]
-    differences = np.stack([ndi.map_coordinates(v, inside, order=1, mode="nearest")
-                            - ndi.map_coordinates(v, outside, order=1, mode="nearest")
+    exterior_hu = np.stack([ndi.map_coordinates(v, outside, order=1, mode="nearest")
                             for v in signals[:4]])
+    differences = np.stack([ndi.map_coordinates(v, inside, order=1, mode="nearest")
+                            for v in signals[:4]]) - exterior_hu
     persistent_edge = (((differences[-1] > 10) & (np.sum(differences > 10, axis=0) >= 3))
                        | ((differences[-1] < -10) & (np.sum(differences < -10, axis=0) >= 3)))
     one = np.where(persistent_edge, native, one)
     two = _radial_fit(signals[2:6], second, syx)
-    centroid = origin
     pivot = np.asarray(center) - np.array([s.start for s in roi])
-    motion = (centroid - pivot) * syx
+    motion = (origin - pivot) * syx
     travel = np.linalg.norm(motion)
-    points = domain
-    normal = unit
-    forward = np.sum(normal * motion[:, None, None], axis=0) / max(travel, 0.01)
+    forward = np.sum(unit * motion[:, None, None], axis=0) / max(travel, 0.01)
     near = first & ~second & (forward > 0)
     if travel >= 3 and near.sum() >= 8:
         proximal = np.stack(signals[:4])
@@ -430,11 +425,9 @@ def _refine_branch_rims(volume, labels, k, direction, center, syx, masks, kidney
         curr = signals[3]
         # A persistent soft-tissue continuation on the departing face
         # must have a measurable outward boundary on two native planes.
-        before = points - normal / syx[:, None, None]
-        after = points + 2.5 * normal / syx[:, None, None]
-        support = sum((np.abs(ndi.map_coordinates(s, before, order=1, mode="nearest")
-                              - ndi.map_coordinates(s, after, order=1, mode="nearest")) > 4).astype(np.uint8)
-                      for s in proximal)
+        before = domain - unit / syx[:, None, None]
+        inner_hu = np.stack([ndi.map_coordinates(s, before, order=1, mode="nearest") for s in proximal])
+        support = np.count_nonzero(np.abs(inner_hu - exterior_hu) > 4, axis=0)
         shell = ((forward > 0.05) & (ndi.distance_transform_edt(~first, sampling=syx) < 3)
                  & (np.ptp(proximal, axis=0) < 20) & (np.abs(curr - typical) < 20)
                  & (np.max(np.abs(proximal - typical), axis=0) < 30)
