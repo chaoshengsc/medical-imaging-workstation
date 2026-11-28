@@ -1,0 +1,58 @@
+[
+  {
+    "case": "case_00055",
+    "affected_side": "right",
+    "source_1based": [
+      84,
+      85
+    ],
+    "seed_1based": 70,
+    "storage": "experiments/.seg3d_cache/renal_mass_fat_refine_20261128/renal_final_from_00045/renal_midpoint_tip_masks/45e03d5bebbdcf4ce8/case_00055_right.npz",
+    "sha256": "0513ea06d51e9016e43d69ae390aebdc09faee06345667aaf75cb106acf02e6f",
+    "reference_tumor": 2527,
+    "covered_tumor": 1008,
+    "off_kidney_fp": 0
+  },
+  {
+    "case": "case_00056",
+    "affected_side": "right",
+    "source_1based": [
+      67,
+      68
+    ],
+    "seed_1based": 54,
+    "storage": "experiments/.seg3d_cache/renal_mass_fat_refine_20261128/renal_final_from_00045/renal_midpoint_tip_masks/45e03d5bebbdcf4ce8/case_00056_right.npz",
+    "sha256": "b505dafd292be1b161bfa14fc17c33b6019704e52b1711b40fc58bad67a8ce1a",
+    "reference_tumor": 9549,
+    "covered_tumor": 9541,
+    "off_kidney_fp": 24073
+  },
+  {
+    "case": "case_00058",
+    "affected_side": "right",
+    "source_1based": [
+      80,
+      81
+    ],
+    "seed_1based": 68,
+    "storage": "experiments/.seg3d_cache/renal_mass_fat_refine_20261128/renal_final_from_00045/renal_midpoint_tip_masks/45e03d5bebbdcf4ce8/case_00058_right.npz",
+    "sha256": "47500467b12aa1c66e82b9141ce3fabf94b0b4c178cf618d7e99f48d9200f4c2",
+    "reference_tumor": 1986,
+    "covered_tumor": 0,
+    "off_kidney_fp": 0
+  },
+  {
+    "case": "case_00069",
+    "affected_side": "right",
+    "source_1based": [
+      69,
+      70
+    ],
+    "seed_1based": 59,
+    "storage": "experiments/.seg3d_cache/renal_mass_fat_refine_20261128/renal_final_from_00045/renal_midpoint_tip_masks/45e03d5bebbdcf4ce8/case_00069_right.npz",
+    "sha256": "11b8eaa19b203550e184591b132a6f2034e083f1095bb7feffa87eb6e42e504d",
+    "reference_tumor": 5122,
+    "covered_tumor": 4459,
+    "off_kidney_fp": 374
+  }
+]

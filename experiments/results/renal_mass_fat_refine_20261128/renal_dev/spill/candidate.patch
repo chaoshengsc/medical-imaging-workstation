@@ -1,0 +1,217 @@
+--- a/workstation_ui/renal_refinement.py
++++ b/workstation_ui/renal_refinement.py
+@@ -754,14 +754,214 @@
+             if (k - z) * direction > 0:
+                 proposal[k] = 0
+     return tuple(sorted(confirmed)), tuple(sorted(optional, key=lambda pair: pair[0]))
++
++
++def _side_for_unmatched_seed(labels, local, valid, pixel_area):
++    # A mass can displace normal renal tissue completely off the manual section.
++    # Require repeated agreement with one renal side within the same editable path.
++    votes = np.zeros(2, dtype=int)
++    hits_total = np.zeros(2, dtype=int)
++    for k in valid:
++        current = local[k] != 0
++        renal = (labels[k] == 2, labels[k] == 3)
++        for side, (core, cyst) in enumerate(zip(renal, (24, 23), strict=True)):
++            pair = core | (labels[k] == cyst)
++            hits = np.count_nonzero(pair & current)
++            hits_total[side] += hits
++            if hits * pixel_area >= 35 and hits > 0.35 * pair.sum() and (core & current).any():
++                if all(a.any() for a in renal):
++                    right_x, left_x = (np.mean(np.nonzero(a)[1]) for a in renal)
++                    if right_x >= left_x:
++                        return None
++                votes[side] += 1
++    side = int(np.argmax(votes))
++    if votes[side] < 3 or hits_total[1 - side] > 0.08 * hits_total[side]:
++        return None
++    return (2, 3)[side]
++
++
++def _competing_ct_fraction(hu, local, names, organ, spacing):
++    claimed = names == organ
++    match = claimed & local
++    count = int(match.sum())
++    fraction = count / max(1, local.sum())
++    if fraction < 0.12 or count * np.prod(spacing) < 45:
++        return 0.0
++    # Evidence must extend independently outside the original object in the same organ.
++    cc, _ = ndi.label(claimed)
++    ids = np.bincount(cc[match])
++    ids[0] = 0
++    region = cc == ids.argmax()
++    inside = region & local
++    distance = ndi.distance_transform_edt(~local, sampling=spacing)
++    outside = region & (distance > 2) & (distance < 19)
++    if outside.sum() * np.prod(spacing) < 35 or outside.sum() < 0.12 * inside.sum():
++        return 0.0
++    a = np.percentile(hu[inside], (25, 50, 75))
++    b = np.percentile(hu[outside], (25, 50, 75))
++    if np.max(np.abs(a - b)) > max(24, 0.8 * (b[2] - b[0])):
++        return 0.0
++    return float(inside.sum() / local.sum())
++
++
++def _restrict_organ_takeover(volume, working, local, labels, z, affine, progress=None):
++    """Return changed native planes after a contacting solid organ takes over the distal path."""
++    syx = np.linalg.norm(affine[:3, :3], axis=0)[[1, 0]]
++    area = np.prod(syx)
++    dz = np.linalg.norm(affine[:3, 2])
++    occupied = working.any(axis=(1, 2))
++    active = local.any(axis=(1, 2))
++    runs = []
++    for d in (-1, 1):
++        run = []
++        for k in range(z + d, -1 if d < 0 else len(local), d):
++            if occupied[k] or not active[k]:
++                break
++            run.append(k)
++        runs.append(run)
++    valid = [*runs[0], z, *runs[1]]
++    kidney = _side_for_unmatched_seed(labels, local, valid, area)
++    if kidney is None:
++        return (), ()
++    footprint = np.zeros(local.shape[1:], bool)
++    for k in valid:
++        footprint |= local[k] != 0
++    rr, cc = np.nonzero(footprint)
++    ypad, xpad = np.ceil(22 / syx).astype(int)
++    box = (
++        slice(max(0, rr.min() - ypad), min(local.shape[1], rr.max() + ypad + 1)),
++        slice(max(0, cc.min() - xpad), min(local.shape[2], cc.max() + xpad + 1)),
++    )
++    full_local = local
++    local = local[(slice(None), *box)]
++    foreground = local != 0
++    labels = labels[(slice(None), *box)]
++    volume = volume[(slice(None), *box)]
++    changes = []
++    uncertain = []
++    for run in runs:
++        if len(run) < 4 or len(run) * dz < 10:
++            continue
++        # Liver and spleen can present a solid CT boundary closely resembling a renal mass.
++        for organ in (1, 5):
++            if np.mean(labels[z][foreground[z]] == organ) > 0.25:
++                continue
++            scores = []
++            for k in run:
++                if progress:
++                    progress(k)
++                scores.append(
++                    _competing_ct_fraction(volume[k], foreground[k], labels[k], organ, syx)
++                )
++            scores = np.asarray(scores)
++            fractions = np.array([np.mean(labels[k][foreground[k]] == organ) for k in run])
++            strong = fractions >= 0.60
++            # Before the local tracker engulfs the whole organ there must be
++            # comparable CT tissue demonstrably outside the original path on multiple sections.
++            if np.count_nonzero(scores >= 0.40) < 2:
++                continue
++            strong_length = max(2, int(np.ceil(8 / dz)))
++            present = (
++                np.convolve(strong.astype(int), np.ones(strong_length, int), mode="valid")
++                if len(strong) >= strong_length
++                else []
++            )
++            windows = np.flatnonzero(np.asarray(present) == strong_length)
++            if not len(windows):
++                continue
++            start = int(windows[0])
++            # A transient acquisition disagreement in the middle of the kidney must not truncate it.
++            if not np.all(fractions[start:] >= 0.40):
++                continue
++            # Mere first contact is not descent into another organ: its supported area
++            # must reach at least half the remaining primary region before we edit it.
++            while start and fractions[start - 1] >= 1 / 3 and scores[start - 1] > 0.0:
++                start -= 1
++            if start == 0 and np.mean(labels[z][foreground[z]] == organ) > 0.12:
++                continue
++            previous = foreground[run[start - 1]] if start else foreground[z]
++            stopped = False
++            for pos in range(start, len(run)):
++                k = run[pos]
++                raw = foreground[k]
++                if stopped:
++                    changes.append((k, np.zeros_like(local[k])))
++                    continue
++                if np.count_nonzero(raw & (labels[k] == kidney)) > 0.25 * raw.sum():
++                    previous = raw
++                    continue
++                competing = labels[k] == organ
++                # Recover the residual mass connected to the preceding kidney without imposing
++                # the shape or endpoint of a normal-kidney model.
++                residual = raw & ~competing
++                cc, n = ndi.label(residual)
++                overlap = np.bincount(cc[previous], minlength=n + 1)
++                overlap[0] = 0
++                if n and overlap.max():
++                    chosen = cc == overlap.argmax()
++                    overlap_fraction = float((previous & chosen).sum() / chosen.sum())
++                else:
++                    chosen = np.zeros_like(raw)
++                    overlap_fraction = 0.0
++                # If the next acquired layer is also almost entirely competing
++                # tissue and the residual spur has no corroborating continuation,
++                # expose this one equivocal plane for explicit review.
++                corroborated = True
++                if pos + 1 < len(run) and fractions[pos + 1] > 0.75:
++                    next_k = run[pos + 1]
++                    next_free = foreground[next_k] & (labels[next_k] != organ)
++                    corroborated = np.count_nonzero(next_free & chosen) >= 0.25 * chosen.sum()
++                if not chosen.any() or (
++                    fractions[pos] >= 0.60
++                    and chosen.sum() < 0.20 * raw.sum()
++                    and (not corroborated or overlap_fraction < 0.72 or chosen.sum() * area < 20)
++                ):
++                    if chosen.sum() * area >= 20 and overlap_fraction >= 0.50:
++                        uncertain.append((k, np.where(chosen, local[k], 0).astype(local.dtype)))
++                    stopped = True
++                    changes.append((k, np.zeros_like(local[k])))
++                    continue
++                # Preserve a submillimetric band of compatible partial volume toward the verified residual.
++                dist = ndi.distance_transform_edt(~chosen, sampling=syx)
++                expanded = chosen | (raw & competing & previous & (dist <= 1.2))
++                result = np.where(expanded, local[k], 0).astype(local.dtype)
++                if not np.array_equal(result, local[k]):
++                    changes.append((k, result))
++                previous = expanded
++            break
+ 
++    def full_planes(planes):
++        result = []
++        for k, plane in planes:
++            native = np.zeros_like(full_local[k])
++            native[box] = plane
++            result.append((k, native))
++        return tuple(result)
+ 
++    return full_planes(changes), full_planes(uncertain)
++
++
+ def fuse_renal_arrays(
+     working, local, z, organ_mask, affine, *, volume=None, progress=None, optional_cap_planes=None
+ ):
+     out, info = _base_fuse_renal_arrays(
+         working, local, z, organ_mask, affine, volume=volume, progress=progress
+     )
++    if volume is not None and info.get("reason") == "low_or_ambiguous_seed_overlap":
++        changes, review_only = _restrict_organ_takeover(
++            volume, working, local, organ_mask, z, affine, progress=progress,
++        )
++        if changes:
++            clipped = local.copy()
++            for k, plane in changes:
++                clipped[k] = plane
++            if optional_cap_planes is not None:
++                optional_cap_planes[:] = review_only
++            return clipped, dict(
++                info, used_prior=True, ct_competing_organ_trim_z0=tuple(k for k, _ in changes),
++                ct_optional_caps_z0=tuple(k for k, _ in review_only),
++                terminal_review=renal_terminal_reviews(working, local, clipped, z, affine),
++            )
+     if volume is None or not info.get("used_prior"):
+         if optional_cap_planes is not None:
+             optional_cap_planes[:] = []

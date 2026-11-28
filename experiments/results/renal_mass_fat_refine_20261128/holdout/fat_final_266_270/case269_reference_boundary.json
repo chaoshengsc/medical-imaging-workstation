@@ -1,0 +1,89 @@
+{
+  "subject": 269,
+  "validity": "finite HU and DICOM stored-pixel padding interval excluded",
+  "dicom_padding_present": true,
+  "slope": 1.0,
+  "intercept": 0.0,
+  "measurements": [
+    {
+      "version": "v9",
+      "mode": "default",
+      "full_tp": 195,
+      "full_fn": 2803,
+      "deep_reference": 2998,
+      "deep_tp": 195,
+      "deep_fn": 2803,
+      "deep_invalid": 0,
+      "deep_valid_under_minus190": 0,
+      "deep_valid_over_minus30": 2803,
+      "deep_valid_in_window_filter_miss": 0,
+      "missing_HU_quantiles": [
+        -29.0,
+        -16.0,
+        16.0,
+        37.0,
+        40.0
+      ]
+    },
+    {
+      "version": "v9",
+      "mode": "soft",
+      "full_tp": 195,
+      "full_fn": 2803,
+      "deep_reference": 2998,
+      "deep_tp": 195,
+      "deep_fn": 2803,
+      "deep_invalid": 0,
+      "deep_valid_under_minus190": 0,
+      "deep_valid_over_minus30": 2803,
+      "deep_valid_in_window_filter_miss": 0,
+      "missing_HU_quantiles": [
+        -29.0,
+        -16.0,
+        16.0,
+        37.0,
+        40.0
+      ]
+    },
+    {
+      "version": "v10",
+      "mode": "default",
+      "full_tp": 195,
+      "full_fn": 2803,
+      "deep_reference": 2998,
+      "deep_tp": 195,
+      "deep_fn": 2803,
+      "deep_invalid": 0,
+      "deep_valid_under_minus190": 0,
+      "deep_valid_over_minus30": 2803,
+      "deep_valid_in_window_filter_miss": 0,
+      "missing_HU_quantiles": [
+        -29.0,
+        -16.0,
+        16.0,
+        37.0,
+        40.0
+      ]
+    },
+    {
+      "version": "v10",
+      "mode": "soft",
+      "full_tp": 195,
+      "full_fn": 2803,
+      "deep_reference": 2998,
+      "deep_tp": 195,
+      "deep_fn": 2803,
+      "deep_invalid": 0,
+      "deep_valid_under_minus190": 0,
+      "deep_valid_over_minus30": 2803,
+      "deep_valid_in_window_filter_miss": 0,
+      "missing_HU_quantiles": [
+        -29.0,
+        -16.0,
+        16.0,
+        37.0,
+        40.0
+      ]
+    }
+  ]
+}

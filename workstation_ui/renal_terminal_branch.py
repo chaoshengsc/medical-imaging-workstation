@@ -320,6 +320,152 @@ def _proximal_tissue_margin(
     return out, {"extra_mm2": round(float(area), 2), "motion_mm": round(float(travelled), 2)}
 
 
+def _radial_fit(signals, mask, syx):
+    """Match adjacent interior/exterior CT profiles along a compact section's physical radii."""
+    inside = ndi.distance_transform_edt(mask, sampling=syx)
+    center = np.mean(np.nonzero(inside >= np.median(inside[mask])), axis=1)
+    angles = np.arange(96) * (2 * np.pi / 96)
+    rays = np.stack((np.sin(angles), np.cos(angles)))
+    yy, xx = np.indices(mask.shape)
+    physical = (np.stack((yy, xx)) - center[:, None, None]) * syx[:, None, None]
+    radius = np.hypot(*physical)
+    step_mm = 0.4
+    distances = np.arange(0, radius[mask].max() + 9, step_mm)
+    samples = center[:, None, None] + rays[:, :, None] * distances / syx[:, None, None]
+    occupancy = ndi.map_coordinates(mask.astype(np.float32), samples, order=1, mode="nearest")
+    # A polar fit cannot represent deeply concave or disconnected sections.
+    if np.mean(np.count_nonzero(np.diff(occupancy > 0.5, axis=1), axis=1) != 1) > 0.08:
+        return mask
+    at = np.max(np.where(occupancy > 0.5, np.arange(len(distances)), 0), axis=1)
+    if at.min() < 3:
+        return mask
+    values = np.stack([ndi.map_coordinates(s, samples, order=1, mode="nearest") for s in signals])
+    values = ndi.gaussian_filter1d(values, 2, axis=1, mode="wrap")
+    rays_id = np.arange(len(at))
+    def refs(offsets):
+        indices = np.clip(at[:, None] + np.rint(np.asarray(offsets) / step_mm).astype(int),
+                          0, len(distances) - 1)
+        return np.median(values[:, rays_id[:, None], indices], axis=2)
+    inner = refs((-5, -4, -3, -2))
+    outer = refs((3, 4, 5, 6))
+    scale = np.hypot(14, 0.30 * (inner - outer))[:, :, None]
+    def loss(reference):
+        return np.minimum(((values - reference[:, :, None]) / scale) ** 2, 7)
+    evidence = np.cumsum(np.mean(loss(outer) - loss(inner), axis=0), axis=1) * step_mm
+    shift = np.arange(-10, 11)
+    candidates = np.clip(at[:, None] + shift, 0, len(distances) - 1)
+    cost = (shift * step_mm) ** 2 / 3 - evidence[rays_id[:, None], candidates]
+    # Neighboring rays share a boundary. Limit sharp jumps across angular sectors.
+    delta = np.abs((shift[:, None] - shift[None, :]) * step_mm)
+    penalty = 1.8 * delta**2 + 0.35 * delta
+    path = []
+    running = cost[0]
+    for i in range(1, 2 * len(at)):
+        options = running[:, None] + penalty
+        best = options.argmin(axis=0)
+        path.append(best)
+        running = options[best, np.arange(len(shift))] + cost[i % len(at)]
+    state = int(running.argmin())
+    picked = [state]
+    for best in reversed(path):
+        state = int(best[state])
+        picked.append(state)
+    movement = step_mm * shift[np.array(picked[::-1][-len(at):])]
+    theta = (np.arctan2(*physical) % (2 * np.pi)) * (len(at) / (2 * np.pi))
+    move = np.interp(theta, np.arange(len(at) + 1), np.r_[movement, movement[0]])
+    if np.max(np.abs(movement)) < 0.5:
+        return mask
+    boundary = np.interp(theta, np.arange(len(at) + 1), np.r_[at, at[0]]) * step_mm
+    contrast = np.max(np.abs(inner - outer), axis=0)
+    visible = np.interp(theta, np.arange(len(at) + 1), np.r_[contrast, contrast[0]]) >= 5
+    return np.where(visible, radius <= boundary + move, mask)
+
+
+def _refine_branch_rims(volume, labels, k, direction, center, syx, masks, kidney, polarity):
+    """Refine supported branch sections in-plane, preserving the accepted extent in z."""
+    if not (0 <= k - 3 * direction < len(volume) and 0 <= k + 4 * direction < len(volume)):
+        return masks
+    syx = np.asarray(syx, dtype=float)
+    both = masks[0] | masks[1]
+    coords = np.nonzero(both)
+    # All radial/exterior samples stay in this compact native patient-space window.
+    pad = np.ceil(12 / syx).astype(int)
+    roi = tuple(slice(max(0, v.min() - n), min(size, v.max() + n + 1))
+                for v, n, size in zip(coords, pad, both.shape, strict=True))
+    first, second = (m[roi] for m in masks)
+    if min(first.sum(), second.sum()) * syx.prod() < 18:
+        return masks
+    signals = [ndi.gaussian_filter(np.asarray(volume[k + direction*i][roi], np.float32), 1.2 / syx)
+               for i in range(-3, 5)]
+    # The nearby final section ends against tissue visible in subsequent acquired planes.
+    one = _radial_fit(signals[3:7], first, syx)
+    # The proximal section may have a real boundary outside its smaller successor.
+    # A locally stable native edge takes precedence over the subsequent taper.
+    native = _radial_fit(signals[:4], first, syx)
+    yy, xx = np.indices(first.shape)
+    origin = np.mean(np.nonzero(first), axis=1)
+    radial = (np.stack((yy, xx)) - origin[:, None, None]) * syx[:, None, None]
+    unit = radial / np.maximum(0.01, np.hypot(*radial))
+    domain = np.stack((yy, xx))
+    inside = domain - 2.5 * unit / syx[:, None, None]
+    outside = domain + 2.5 * unit / syx[:, None, None]
+    differences = np.stack([ndi.map_coordinates(v, inside, order=1, mode="nearest")
+                            - ndi.map_coordinates(v, outside, order=1, mode="nearest")
+                            for v in signals[:4]])
+    persistent_edge = (((differences[-1] > 10) & (np.sum(differences > 10, axis=0) >= 3))
+                       | ((differences[-1] < -10) & (np.sum(differences < -10, axis=0) >= 3)))
+    one = np.where(persistent_edge, native, one)
+    two = _radial_fit(signals[2:6], second, syx)
+    centroid = origin
+    pivot = np.asarray(center) - np.array([s.start for s in roi])
+    motion = (centroid - pivot) * syx
+    travel = np.linalg.norm(motion)
+    points = domain
+    normal = unit
+    forward = np.sum(normal * motion[:, None, None], axis=0) / max(travel, 0.01)
+    near = first & ~second & (forward > 0)
+    if travel >= 3 and near.sum() >= 8:
+        proximal = np.stack(signals[:4])
+        typical = np.median(proximal[:, near])
+        curr = signals[3]
+        # A persistent soft-tissue continuation on the departing face
+        # must have a measurable outward boundary on two native planes.
+        before = points - normal / syx[:, None, None]
+        after = points + 2.5 * normal / syx[:, None, None]
+        support = sum((np.abs(ndi.map_coordinates(s, before, order=1, mode="nearest")
+                              - ndi.map_coordinates(s, after, order=1, mode="nearest")) > 4).astype(np.uint8)
+                      for s in proximal)
+        shell = ((forward > 0.05) & (ndi.distance_transform_edt(~first, sampling=syx) < 3)
+                 & (np.ptp(proximal, axis=0) < 20) & (np.abs(curr - typical) < 20)
+                 & (np.max(np.abs(proximal - typical), axis=0) < 30)
+                 & (np.abs(curr - signals[4]) < 20)
+                 & (polarity * (signals[4] - signals[2]) < 5) & (support >= 2))
+        one = ndi.binary_propagation(one, mask=one | shell)
+    earlier, terminal, following, later, last = signals[3:]
+    rise = polarity * (terminal - earlier)
+    reversal = polarity * (following - later)
+    if min(np.median(rise[second]), np.median(reversal[second])) > 15:
+        # A temporally flat adjoining structure should not inherit a fading terminal cap.
+        pulse = np.minimum(rise / 20, 2) + np.clip(reversal / 45, -1, 2)
+        two = two & ((pulse > 0.7) | (ndi.distance_transform_edt(second, sampling=syx) > 3))
+        shell = (~second & (pulse > 2) & (ndi.distance_transform_edt(~second, sampling=syx) < 2)
+                 & (terminal > 10) & (np.abs(following - terminal) < 65)
+                 & (reversal > 35) & (polarity * (last - later) < 20))
+        two = ndi.binary_propagation(two, mask=two | shell)
+    out = []
+    opposite = (3, 23) if kidney == 2 else (2, 24)
+    for j, (old, new) in enumerate(zip(masks, (one, two), strict=True)):
+        safe = old[roi] | ~np.isin(labels[k + direction*j][roi], opposite)
+        new = ndi.binary_propagation(old[roi] & new, mask=new & safe)
+        if not new.any() or not 0.65 <= new.sum() / old.sum() <= 1.4:
+            out.append(old)
+            continue
+        updated = old.copy()
+        updated[roi] = new
+        out.append(updated)
+    return out
+
+
 def discover_renal_branch_planes(
     volume,
     working,
@@ -400,6 +546,10 @@ def discover_renal_branch_planes(
             )
             if margin:
                 temporal["proximal_margin"] = margin
+            masks = _refine_branch_rims(
+                volume, labels, order[0], direction, center,
+                np.asarray((spacing[1], spacing[0])), masks, kidney, temporal["polarity"],
+            )
         destination = defaults if temporal.get("strong") else optional
         for k, m in zip(order[:2], masks, strict=True):
             if not m.any():

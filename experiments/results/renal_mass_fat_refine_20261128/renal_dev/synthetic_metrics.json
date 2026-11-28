@@ -1,0 +1,50 @@
+{
+  "shape_controls": {
+    "positive_(0.75, 0.75)": [
+      {
+        "tp": 654,
+        "fp": 19,
+        "fn": 15,
+        "tp_gained": 38,
+        "tp_lost": 4,
+        "fp_removed": 27,
+        "fp_added": 8
+      },
+      {
+        "tp": 303,
+        "fp": 0,
+        "fn": 7,
+        "tp_gained": 12,
+        "tp_lost": 0,
+        "fp_removed": 37,
+        "fp_added": 0
+      }
+    ],
+    "positive_(1.15, 0.6)": [
+      {
+        "tp": 533,
+        "fp": 18,
+        "fn": 14,
+        "tp_gained": 33,
+        "tp_lost": 5,
+        "fp_removed": 22,
+        "fp_added": 9
+      },
+      {
+        "tp": 249,
+        "fp": 0,
+        "fn": 6,
+        "tp_gained": 4,
+        "tp_lost": 0,
+        "fp_removed": 31,
+        "fp_added": 0
+      }
+    ]
+  },
+  "reversed_source": true,
+  "anisotropic": true,
+  "opposite_lobe_additions": 0,
+  "uniform_whole": "unchanged",
+  "flat_advancing_face_additions": 0,
+  "acquisition_edge": "unchanged"
+}

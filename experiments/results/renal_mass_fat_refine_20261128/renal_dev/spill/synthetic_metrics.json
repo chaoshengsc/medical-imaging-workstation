@@ -1,0 +1,13 @@
+{
+  "target_total": 5655,
+  "target_lost": 0,
+  "old_fp": 10151,
+  "new_fp": 720,
+  "uniformly_mismatched_ct": "unchanged",
+  "model_missing_tumor": "unchanged",
+  "bilaterally_ambiguous": "unchanged",
+  "transient_wrong_label": "unchanged",
+  "reversed_acquisition": "equal",
+  "manual_barrier": "unchanged",
+  "cancel": "propagated"
+}

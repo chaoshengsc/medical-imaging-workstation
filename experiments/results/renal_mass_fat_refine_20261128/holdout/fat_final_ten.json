@@ -1,0 +1,159 @@
+{
+  "primary_261_265": "fat_261_265_cold_receipt.json",
+  "last_five": "fat_final_266_270/final_cohort_cold_receipt.json",
+  "final_ids": [
+    266,
+    267,
+    268,
+    269,
+    271
+  ],
+  "last_preplanned_count": 5,
+  "patients": 10,
+  "wins": 0,
+  "losses": 0,
+  "ties": 10,
+  "all_modes_bit_identical": true,
+  "combined": {
+    "all": {
+      "soft_vs_v9soft": {
+        "reference": 163620,
+        "old_tp": 160749,
+        "new_tp": 160749,
+        "old_fp": 4033,
+        "new_fp": 4033,
+        "old_fn": 2871,
+        "new_fn": 2871,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      },
+      "default_vs_v9default": {
+        "reference": 163620,
+        "old_tp": 160749,
+        "new_tp": 160749,
+        "old_fp": 4408,
+        "new_fp": 4408,
+        "old_fn": 2871,
+        "new_fn": 2871,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      }
+    },
+    "deep": {
+      "soft_vs_v9soft": {
+        "reference": 163516,
+        "old_tp": 160713,
+        "new_tp": 160713,
+        "old_fp": 2484,
+        "new_fp": 2484,
+        "old_fn": 2803,
+        "new_fn": 2803,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      },
+      "default_vs_v9default": {
+        "reference": 163516,
+        "old_tp": 160713,
+        "new_tp": 160713,
+        "old_fp": 2708,
+        "new_fp": 2708,
+        "old_fn": 2803,
+        "new_fn": 2803,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      }
+    },
+    "skin_air": {
+      "soft_vs_v9soft": {
+        "reference": 104,
+        "old_tp": 36,
+        "new_tp": 36,
+        "old_fp": 1542,
+        "new_fp": 1542,
+        "old_fn": 68,
+        "new_fn": 68,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      },
+      "default_vs_v9default": {
+        "reference": 104,
+        "old_tp": 36,
+        "new_tp": 36,
+        "old_fp": 1557,
+        "new_fp": 1557,
+        "old_fn": 68,
+        "new_fn": 68,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      }
+    },
+    "cavity_air": {
+      "soft_vs_v9soft": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 7,
+        "new_fp": 7,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      },
+      "default_vs_v9default": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 143,
+        "new_fp": 143,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      }
+    },
+    "outside_body_proxy_over3mm": {
+      "soft_vs_v9soft": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 22,
+        "new_fp": 22,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      },
+      "default_vs_v9default": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 22,
+        "new_fp": 22,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_added": 0,
+        "fp_removed": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0
+      }
+    }
+  }
+}

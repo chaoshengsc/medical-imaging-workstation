@@ -1,0 +1,1371 @@
+[
+  {
+    "case": "case_00030",
+    "side": "right",
+    "seed_fraction": 0.5,
+    "seed_1based": 17,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9557102465910311,
+    "new_full_dice": 0.9557102465910311,
+    "reference_end_1based": 26,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 1384,
+      "fp": 0,
+      "renal_tp": 1384,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 1384,
+      "fp": 0,
+      "renal_tp": 1384,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 493,
+      "old_tp": 314,
+      "new_tp": 314,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 53407,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00030",
+    "side": "right",
+    "seed_fraction": 0.25,
+    "seed_1based": 12,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9601461933299293,
+    "new_full_dice": 0.9601461933299293,
+    "reference_end_1based": 26,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 1427,
+      "fp": 1,
+      "renal_tp": 1427,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 1427,
+      "fp": 1,
+      "renal_tp": 1427,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 493,
+      "old_tp": 328,
+      "new_tp": 328,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 53592,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00030",
+    "side": "right",
+    "seed_fraction": 0.75,
+    "seed_1based": 21,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9458454132706088,
+    "new_full_dice": 0.9458454132706088,
+    "reference_end_1based": 26,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 1423,
+      "fp": 0,
+      "renal_tp": 1423,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 1423,
+      "fp": 0,
+      "renal_tp": 1423,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 493,
+      "old_tp": 339,
+      "new_tp": 339,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 51873,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00030",
+    "side": "left",
+    "seed_fraction": 0.5,
+    "seed_1based": 18,
+    "prior_used_before": false,
+    "changed_planes_1based": [
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38
+    ],
+    "review_1based": [
+      35
+    ],
+    "old_full_dice": 0.9170106281279874,
+    "new_full_dice": 0.963098784079115,
+    "reference_end_1based": 34,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 33293,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 63,
+      "fp": 59637,
+      "renal_tp": 63,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 2682,
+      "fp": 19732,
+      "renal_tp": 632,
+      "tumor_tp": 2050,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 2682,
+      "fp": 3948,
+      "renal_tp": 632,
+      "tumor_tp": 2050,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 601,
+      "old_tp": 561,
+      "new_tp": 561,
+      "gt_tumor": 489,
+      "new_tumor_tp": 457
+    },
+    "reference_top_tumor": 2089,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 5.0,
+    "all_optional_upper_fp": 1323,
+    "optional_planes": [
+      {
+        "source_1based": 35,
+        "tp": 0,
+        "fp": 1323
+      }
+    ],
+    "full_reference_tumor": 542374,
+    "candidate_tumor_tp": 536320,
+    "candidate_renal_tp": 34130,
+    "candidate_cyst_tp": 239
+  },
+  {
+    "case": "case_00030",
+    "side": "left",
+    "seed_fraction": 0.25,
+    "seed_1based": 10,
+    "prior_used_before": false,
+    "changed_planes_1based": [
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38
+    ],
+    "review_1based": [
+      35
+    ],
+    "old_full_dice": 0.927780348098804,
+    "new_full_dice": 0.9625967793464888,
+    "reference_end_1based": 34,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 23775,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 63,
+      "fp": 44238,
+      "renal_tp": 63,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 2579,
+      "fp": 15163,
+      "renal_tp": 560,
+      "tumor_tp": 2019,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 2579,
+      "fp": 3351,
+      "renal_tp": 560,
+      "tumor_tp": 2019,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 601,
+      "old_tp": 530,
+      "new_tp": 530,
+      "gt_tumor": 489,
+      "new_tumor_tp": 430
+    },
+    "reference_top_tumor": 2089,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 5.0,
+    "all_optional_upper_fp": 1119,
+    "optional_planes": [
+      {
+        "source_1based": 35,
+        "tp": 0,
+        "fp": 1119
+      }
+    ],
+    "full_reference_tumor": 542374,
+    "candidate_tumor_tp": 533590,
+    "candidate_renal_tp": 32623,
+    "candidate_cyst_tp": 229
+  },
+  {
+    "case": "case_00030",
+    "side": "left",
+    "seed_fraction": 0.75,
+    "seed_1based": 26,
+    "prior_used_before": false,
+    "changed_planes_1based": [
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38
+    ],
+    "review_1based": [
+      35
+    ],
+    "old_full_dice": 0.9059305462336724,
+    "new_full_dice": 0.9559834528227512,
+    "reference_end_1based": 34,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 36151,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 63,
+      "fp": 64972,
+      "renal_tp": 63,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 2542,
+      "fp": 21294,
+      "renal_tp": 556,
+      "tumor_tp": 1986,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 2542,
+      "fp": 4066,
+      "renal_tp": 556,
+      "tumor_tp": 1986,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 601,
+      "old_tp": 493,
+      "new_tp": 493,
+      "gt_tumor": 489,
+      "new_tumor_tp": 399
+    },
+    "reference_top_tumor": 2089,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 5.0,
+    "all_optional_upper_fp": 1205,
+    "optional_planes": [
+      {
+        "source_1based": 35,
+        "tp": 0,
+        "fp": 1205
+      }
+    ],
+    "full_reference_tumor": 542374,
+    "candidate_tumor_tp": 531268,
+    "candidate_renal_tp": 29948,
+    "candidate_cyst_tp": 224
+  },
+  {
+    "case": "case_00032",
+    "side": "right",
+    "seed_fraction": 0.5,
+    "seed_1based": 122,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9593454051210102,
+    "new_full_dice": 0.9593454051210102,
+    "reference_end_1based": 141,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 536,
+      "fp": 0,
+      "renal_tp": 536,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 536,
+      "fp": 0,
+      "renal_tp": 536,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 330,
+      "old_tp": 28,
+      "new_tp": 28,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 172,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 6079,
+    "candidate_tumor_tp": 5127,
+    "candidate_renal_tp": 82396,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00032",
+    "side": "right",
+    "seed_fraction": 0.25,
+    "seed_1based": 113,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9561002418113871,
+    "new_full_dice": 0.9561002418113871,
+    "reference_end_1based": 141,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 534,
+      "fp": 0,
+      "renal_tp": 534,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 534,
+      "fp": 0,
+      "renal_tp": 534,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 330,
+      "old_tp": 28,
+      "new_tp": 28,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 172,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 6079,
+    "candidate_tumor_tp": 5126,
+    "candidate_renal_tp": 81860,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00032",
+    "side": "right",
+    "seed_fraction": 0.75,
+    "seed_1based": 131,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9599289964169488,
+    "new_full_dice": 0.9599289964169488,
+    "reference_end_1based": 141,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 534,
+      "fp": 0,
+      "renal_tp": 534,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 534,
+      "fp": 0,
+      "renal_tp": 534,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 330,
+      "old_tp": 28,
+      "new_tp": 28,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 172,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 6079,
+    "candidate_tumor_tp": 5333,
+    "candidate_renal_tp": 82273,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00032",
+    "side": "left",
+    "seed_fraction": 0.5,
+    "seed_1based": 132,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [
+      153
+    ],
+    "old_full_dice": 0.9577795587613259,
+    "new_full_dice": 0.9577795587613259,
+    "reference_end_1based": 153,
+    "default_endpoint_error_mm": -2.5,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 266,
+      "fp": 0,
+      "renal_tp": 266,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 266,
+      "fp": 0,
+      "renal_tp": 266,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 8,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [
+      {
+        "source_1based": 153,
+        "tp": 8,
+        "fp": 1
+      }
+    ],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 85448,
+    "candidate_cyst_tp": 597
+  },
+  {
+    "case": "case_00032",
+    "side": "left",
+    "seed_fraction": 0.25,
+    "seed_1based": 121,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [
+      153
+    ],
+    "old_full_dice": 0.9517144778126401,
+    "new_full_dice": 0.9517144778126401,
+    "reference_end_1based": 153,
+    "default_endpoint_error_mm": -2.5,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 266,
+      "fp": 0,
+      "renal_tp": 266,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 266,
+      "fp": 0,
+      "renal_tp": 266,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 8,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [
+      {
+        "source_1based": 153,
+        "tp": 8,
+        "fp": 1
+      }
+    ],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 84334,
+    "candidate_cyst_tp": 597
+  },
+  {
+    "case": "case_00032",
+    "side": "left",
+    "seed_fraction": 0.75,
+    "seed_1based": 143,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [
+      153
+    ],
+    "old_full_dice": 0.950327706949183,
+    "new_full_dice": 0.950327706949183,
+    "reference_end_1based": 153,
+    "default_endpoint_error_mm": -2.5,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 269,
+      "fp": 0,
+      "renal_tp": 269,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 269,
+      "fp": 0,
+      "renal_tp": 269,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 8,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [
+      {
+        "source_1based": 153,
+        "tp": 8,
+        "fp": 1
+      }
+    ],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 84036,
+    "candidate_cyst_tp": 642
+  },
+  {
+    "case": "case_00041",
+    "side": "right",
+    "seed_fraction": 0.5,
+    "seed_1based": 29,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9643496845985445,
+    "new_full_dice": 0.9643496845985445,
+    "reference_end_1based": 46,
+    "default_endpoint_error_mm": -3.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 467,
+      "fp": 3,
+      "renal_tp": 467,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 467,
+      "fp": 3,
+      "renal_tp": 467,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 221,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": -3.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 9252,
+    "candidate_tumor_tp": 8732,
+    "candidate_renal_tp": 102715,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00041",
+    "side": "right",
+    "seed_fraction": 0.25,
+    "seed_1based": 20,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9588647167238171,
+    "new_full_dice": 0.9588647167238171,
+    "reference_end_1based": 46,
+    "default_endpoint_error_mm": -3.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 452,
+      "fp": 4,
+      "renal_tp": 452,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 452,
+      "fp": 4,
+      "renal_tp": 452,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 221,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": -3.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 9252,
+    "candidate_tumor_tp": 8541,
+    "candidate_renal_tp": 101494,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00041",
+    "side": "right",
+    "seed_fraction": 0.75,
+    "seed_1based": 38,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9606280025064402,
+    "new_full_dice": 0.9606280025064402,
+    "reference_end_1based": 46,
+    "default_endpoint_error_mm": -3.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 475,
+      "fp": 3,
+      "renal_tp": 475,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 475,
+      "fp": 3,
+      "renal_tp": 475,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 221,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": -3.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 9252,
+    "candidate_tumor_tp": 8556,
+    "candidate_renal_tp": 101824,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00041",
+    "side": "left",
+    "seed_fraction": 0.5,
+    "seed_1based": 24,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9656899235298099,
+    "new_full_dice": 0.9656899235298099,
+    "reference_end_1based": 45,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 435,
+      "fp": 0,
+      "renal_tp": 5,
+      "tumor_tp": 430,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 435,
+      "fp": 0,
+      "renal_tp": 5,
+      "tumor_tp": 430,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 217,
+      "old_tp": 97,
+      "new_tp": 97,
+      "gt_tumor": 212,
+      "new_tumor_tp": 97
+    },
+    "reference_top_tumor": 698,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 16849,
+    "candidate_tumor_tp": 15561,
+    "candidate_renal_tp": 112869,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00041",
+    "side": "left",
+    "seed_fraction": 0.25,
+    "seed_1based": 13,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [
+      45
+    ],
+    "old_full_dice": 0.9671054367036851,
+    "new_full_dice": 0.9671054367036851,
+    "reference_end_1based": 45,
+    "default_endpoint_error_mm": -3.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 301,
+      "fp": 0,
+      "renal_tp": 3,
+      "tumor_tp": 298,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 301,
+      "fp": 0,
+      "renal_tp": 3,
+      "tumor_tp": 298,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 217,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 212,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 698,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [
+      {
+        "source_1based": 45,
+        "tp": 189,
+        "fp": 3
+      }
+    ],
+    "full_reference_tumor": 16849,
+    "candidate_tumor_tp": 15256,
+    "candidate_renal_tp": 113061,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00041",
+    "side": "left",
+    "seed_fraction": 0.75,
+    "seed_1based": 35,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [
+      45
+    ],
+    "old_full_dice": 0.9634098577970596,
+    "new_full_dice": 0.9634098577970596,
+    "reference_end_1based": 45,
+    "default_endpoint_error_mm": -3.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 301,
+      "fp": 0,
+      "renal_tp": 3,
+      "tumor_tp": 298,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 301,
+      "fp": 0,
+      "renal_tp": 3,
+      "tumor_tp": 298,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 217,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 212,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 698,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [
+      {
+        "source_1based": 45,
+        "tp": 189,
+        "fp": 3
+      }
+    ],
+    "full_reference_tumor": 16849,
+    "candidate_tumor_tp": 15667,
+    "candidate_renal_tp": 112243,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00044",
+    "side": "right",
+    "seed_fraction": 0.5,
+    "seed_1based": 64,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9518989103116005,
+    "new_full_dice": 0.9518989103116005,
+    "reference_end_1based": 76,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 962,
+      "fp": 0,
+      "renal_tp": 962,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 962,
+      "fp": 0,
+      "renal_tp": 962,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 294,
+      "old_tp": 140,
+      "new_tp": 140,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 54728,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00044",
+    "side": "right",
+    "seed_fraction": 0.25,
+    "seed_1based": 58,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9350396513538616,
+    "new_full_dice": 0.9350396513538616,
+    "reference_end_1based": 76,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 841,
+      "fp": 0,
+      "renal_tp": 841,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 841,
+      "fp": 0,
+      "renal_tp": 841,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 294,
+      "old_tp": 140,
+      "new_tp": 140,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 52351,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00044",
+    "side": "right",
+    "seed_fraction": 0.75,
+    "seed_1based": 70,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [],
+    "old_full_dice": 0.9366571165912478,
+    "new_full_dice": 0.9366571165912478,
+    "reference_end_1based": 76,
+    "default_endpoint_error_mm": 0.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 1040,
+      "fp": 0,
+      "renal_tp": 1040,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 1040,
+      "fp": 0,
+      "renal_tp": 1040,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 294,
+      "old_tp": 179,
+      "new_tp": 179,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 0,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [],
+    "full_reference_tumor": 0,
+    "candidate_tumor_tp": 0,
+    "candidate_renal_tp": 52472,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00044",
+    "side": "left",
+    "seed_fraction": 0.5,
+    "seed_1based": 62,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [
+      50
+    ],
+    "old_full_dice": 0.9490467897632255,
+    "new_full_dice": 0.9490467897632255,
+    "reference_end_1based": 75,
+    "default_endpoint_error_mm": -5.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 403,
+      "fp": 0,
+      "renal_tp": 403,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 403,
+      "fp": 0,
+      "renal_tp": 403,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 89,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 200,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": -5.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [
+      {
+        "source_1based": 50,
+        "tp": 42,
+        "fp": 0
+      }
+    ],
+    "full_reference_tumor": 29758,
+    "candidate_tumor_tp": 26932,
+    "candidate_renal_tp": 55357,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00044",
+    "side": "left",
+    "seed_fraction": 0.25,
+    "seed_1based": 56,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [
+      50,
+      75
+    ],
+    "old_full_dice": 0.9210861009790747,
+    "new_full_dice": 0.9210861009790747,
+    "reference_end_1based": 75,
+    "default_endpoint_error_mm": -5.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 418,
+      "fp": 0,
+      "renal_tp": 418,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 418,
+      "fp": 0,
+      "renal_tp": 418,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 89,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 200,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": 0.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [
+      {
+        "source_1based": 50,
+        "tp": 36,
+        "fp": 0
+      },
+      {
+        "source_1based": 75,
+        "tp": 41,
+        "fp": 0
+      }
+    ],
+    "full_reference_tumor": 29758,
+    "candidate_tumor_tp": 24788,
+    "candidate_renal_tp": 51979,
+    "candidate_cyst_tp": 0
+  },
+  {
+    "case": "case_00044",
+    "side": "left",
+    "seed_fraction": 0.75,
+    "seed_1based": 69,
+    "prior_used_before": true,
+    "changed_planes_1based": [],
+    "review_1based": [
+      50
+    ],
+    "old_full_dice": 0.9490994068774654,
+    "new_full_dice": 0.9490994068774654,
+    "reference_end_1based": 75,
+    "default_endpoint_error_mm": -5.0,
+    "upper_fp_before": 0,
+    "upper_fp_after": 0,
+    "lost_full": {
+      "tp": 0,
+      "fp": 0,
+      "renal_tp": 0,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "old_top_two": {
+      "tp": 403,
+      "fp": 0,
+      "renal_tp": 403,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "new_top_two": {
+      "tp": 403,
+      "fp": 0,
+      "renal_tp": 403,
+      "tumor_tp": 0,
+      "cyst_tp": 0
+    },
+    "last_plane": {
+      "gt": 89,
+      "old_tp": 0,
+      "new_tp": 0,
+      "gt_tumor": 0,
+      "new_tumor_tp": 0
+    },
+    "reference_top_tumor": 200,
+    "new_voxels_added": 0,
+    "all_optional_endpoint_error_mm": -5.0,
+    "all_optional_upper_fp": 0,
+    "optional_planes": [
+      {
+        "source_1based": 50,
+        "tp": 40,
+        "fp": 0
+      }
+    ],
+    "full_reference_tumor": 29758,
+    "candidate_tumor_tp": 28583,
+    "candidate_renal_tp": 54066,
+    "candidate_cyst_tp": 0
+  }
+]

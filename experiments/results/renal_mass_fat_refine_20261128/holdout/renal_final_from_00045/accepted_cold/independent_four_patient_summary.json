@@ -1,0 +1,149 @@
+{
+  "unit": "Patient independent. Each has a positive manual upper-pole kidney and a contralateral reference, three prespecified starts and both default and all-optional modes. Arms are within-patient repeated observations.",
+  "cases": {
+    "case_00055": {
+      "case": "case_00055",
+      "affected_side": "right",
+      "native_pixel_reference_top_two": 2527,
+      "mid_fraction_gt_tumor_hit": 1008,
+      "mid_upper_two_fp": 0,
+      "per_25_50_75": [
+        {
+          "percent": 25.0,
+          "top2_tumor": 1008,
+          "top2_extra": 0,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        },
+        {
+          "percent": 50.0,
+          "top2_tumor": 1008,
+          "top2_extra": 0,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        },
+        {
+          "percent": 75.0,
+          "top2_tumor": 1601,
+          "top2_extra": 38,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        }
+      ]
+    },
+    "case_00056": {
+      "case": "case_00056",
+      "affected_side": "right",
+      "native_pixel_reference_top_two": 9549,
+      "mid_fraction_gt_tumor_hit": 9541,
+      "mid_upper_two_fp": 24073,
+      "per_25_50_75": [
+        {
+          "percent": 25.0,
+          "top2_tumor": 0,
+          "top2_extra": 0,
+          "upper_short_mm": 20.0,
+          "upper_over_mm": 0.0
+        },
+        {
+          "percent": 50.0,
+          "top2_tumor": 9541,
+          "top2_extra": 24073,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 40.0
+        },
+        {
+          "percent": 75.0,
+          "top2_tumor": 9547,
+          "top2_extra": 9306,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        }
+      ]
+    },
+    "case_00058": {
+      "case": "case_00058",
+      "affected_side": "right",
+      "native_pixel_reference_top_two": 1986,
+      "mid_fraction_gt_tumor_hit": 0,
+      "mid_upper_two_fp": 0,
+      "per_25_50_75": [
+        {
+          "percent": 25.0,
+          "top2_tumor": 0,
+          "top2_extra": 0,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        },
+        {
+          "percent": 50.0,
+          "top2_tumor": 0,
+          "top2_extra": 0,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        },
+        {
+          "percent": 75.0,
+          "top2_tumor": 0,
+          "top2_extra": 58,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        }
+      ]
+    },
+    "case_00069": {
+      "case": "case_00069",
+      "affected_side": "right",
+      "native_pixel_reference_top_two": 5122,
+      "mid_fraction_gt_tumor_hit": 4459,
+      "mid_upper_two_fp": 374,
+      "per_25_50_75": [
+        {
+          "percent": 25.0,
+          "top2_tumor": 3983,
+          "top2_extra": 118,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        },
+        {
+          "percent": 50.0,
+          "top2_tumor": 4459,
+          "top2_extra": 374,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        },
+        {
+          "percent": 75.0,
+          "top2_tumor": 4320,
+          "top2_extra": 321,
+          "upper_short_mm": 0.0,
+          "upper_over_mm": 0.0
+        }
+      ]
+    }
+  },
+  "independent_target_patients_better_worse_unchanged": [
+    0,
+    0,
+    4
+  ],
+  "affected_comparisons": 12,
+  "contralateral_comparisons": 12,
+  "modes": [
+    "default",
+    "all_optional"
+  ],
+  "whole_volume_changed_targets": 0,
+  "registered_enrichment_limit": "All four next eligible cases happened to have right-sided superior tumor and 5 mm source spacing; externally generalizable correction is not established.",
+  "first_disclosed_group": "../../../holdout/renal_disclosed_accepted",
+  "top2_snapshots": "recorded_midpoint_tip_masks.json",
+  "evidence_sha256": {
+    "renal_release.json": "45e03d5bebbdcf4ce8e4767117df58ee7a6deb8c00deef55d62b4d69c7c10b77",
+    "renal_baseline.csv": "b7be8f2b53eb2e97529ddf378d2236c2bce69c8214a892871eda7e9ea3de3907",
+    "renal_candidate.csv": "a7c9e4b913258104cde94a3c86fa18604e59027ed52d2c085eb51ff1ef0fede3",
+    "renal_changed_voxels.csv": "076518e8d39eff54ab916fd793b8a66766289741280154f5c61d0616549bea13",
+    "renal_candidate_branch.csv": "e3df22dd0e552f919a1f7bcdbb24010a4f8708b628354bd809d67e6ce581590d",
+    "retest_each_origin_paired.csv": "82a02a92987cd108aec25550cc4a41726848c069c9bccad8904623a077ebf8e1",
+    "recorded_midpoint_tip_masks.json": "219192421965d61ddb1a5f2e981f9bced22a6300f8153825e1ed6ad4cbefc375"
+  }
+}

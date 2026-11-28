@@ -1,0 +1,21 @@
+{
+  "stable_core": 61,
+  "no_current_lobe": 0,
+  "other_organ": 0,
+  "other_side": 0,
+  "no_earlier_support": 0,
+  "no_prior_anchor": 0,
+  "persistent_neighbor": 0,
+  "no_fat_ring": 0,
+  "missing_entire_plane": 0,
+  "protected": 0,
+  "unstable_input": 0,
+  "coarse": 0,
+  "cropped": 0,
+  "normal_parenchyma_taper": 0,
+  "unoccupied_proximal_projection": 0,
+  "bright_competing_handoff": 0,
+  "single_bright_slice": 61,
+  "bright_without_organ_prior": 61,
+  "truncated_distal_context": 0
+}

@@ -716,6 +716,7 @@ class RenalModelProposal:
     terminal_review: tuple[dict, ...] = ()
     optional_cap_planes: tuple[tuple[int, np.ndarray], ...] = ()
     default_branch_slices: tuple[int, ...] = ()
+    used_competing_organ_trim: bool = False
 
 
 def renal_model_spacing(affine):
@@ -1014,4 +1015,5 @@ def propose_renal_with_reference(volume, working, z, *, affine, organ_labels, pr
         evidence.get("terminal_review", ()),
         tuple(optional),
         evidence.get("ct_branch_default_z0", ()),
+        bool(evidence.get("ct_competing_organ_trim_z0")),
     )

@@ -1,0 +1,16 @@
+{
+  "entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+  "files_sha256": {
+    "workstation_ui/renal_refinement.py": "42228d7c83cd2b52364c2be3f71ca3c1e69734bc8a94008c30548146507ba3ea",
+    "workstation_ui/renal_tracking.py": "3cb67fdb5397fb1615ae8f82337b9ff8d5b8ac5bbf7d64196774ea2bbce8feaa",
+    "workstation_ui/renal_visible_section.py": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6",
+    "workstation_ui/renal_terminal_lobe.py": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091",
+    "workstation_ui/renal_terminal_branch.py": "af37daa4365521a438c8864a9f9dda83b750b2821dc65db5967551460abebc23",
+    "workstation_ui/object_tools.py": "9c2d804441bec6e05fbad19bfbbfb38e0bcb0eca7c47883ed4c272c880f90ff6",
+    "workstation_ui/object_masks.py": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e",
+    "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+    "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27"
+  },
+  "supersedes": "lobe_context_source_release.json",
+  "guarded_ipsilateral_lobe_source_sha256": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091"
+}

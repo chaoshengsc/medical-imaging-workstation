@@ -1,0 +1,220 @@
+{
+  "frozen_product_source_release": "three_repair_final_source_release.json",
+  "disclosed_development_cases_real_qt": {
+    "case_00030": {
+      "side": "left",
+      "seed_source_1based": 18,
+      "drawn_seed_iou": 0.9960725506998,
+      "result_by_acceptance": {
+        "default": {
+          "optional_before": [
+            [
+              35,
+              false,
+              true
+            ]
+          ],
+          "review_jump_1based": 35,
+          "last_source_1based": 34,
+          "reference_last_1based": 34,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 2050,
+          "upper_two_tumor_reference": 2089,
+          "upper_two_reference_overlap": 2682,
+          "upper_two_reference_outside": 3925,
+          "history": "Propagate kidney using local tracking with model-assisted neighboring-organ trim",
+          "upper_two_added_tumor_against_cached_reference_run": 0,
+          "upper_two_added_outside_against_cached_reference_run": 0
+        },
+        "all_optional": {
+          "optional_before": [
+            [
+              35,
+              false,
+              true
+            ]
+          ],
+          "review_jump_1based": 35,
+          "optional_explicitly_enabled": [
+            35
+          ],
+          "last_source_1based": 35,
+          "reference_last_1based": 34,
+          "superior_extra_voxels": 1323,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 2050,
+          "upper_two_tumor_reference": 2089,
+          "upper_two_reference_overlap": 2682,
+          "upper_two_reference_outside": 3925,
+          "history": "Propagate kidney using local tracking with model-assisted neighboring-organ trim · Confirmed terminal source slices 35",
+          "upper_two_added_tumor_against_cached_reference_run": 0,
+          "upper_two_added_outside_against_cached_reference_run": 0
+        }
+      },
+      "cancel_and_undo_restore_original_seed": true
+    },
+    "case_00032": {
+      "side": "right",
+      "seed_source_1based": 122,
+      "drawn_seed_iou": 0.991779020059191,
+      "result_by_acceptance": {
+        "default": {
+          "optional_before": [],
+          "review_jump_1based": 136,
+          "last_source_1based": 141,
+          "reference_last_1based": 141,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 94,
+          "upper_two_tumor_reference": 172,
+          "upper_two_reference_overlap": 630,
+          "upper_two_reference_outside": 0,
+          "history": "Propagate kidney using model-assisted",
+          "upper_two_added_tumor_against_cached_reference_run": 94,
+          "upper_two_added_outside_against_cached_reference_run": 0
+        },
+        "all_optional": {
+          "optional_before": [],
+          "review_jump_1based": 136,
+          "optional_explicitly_enabled": [],
+          "last_source_1based": 141,
+          "reference_last_1based": 141,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 94,
+          "upper_two_tumor_reference": 172,
+          "upper_two_reference_overlap": 630,
+          "upper_two_reference_outside": 0,
+          "history": "Propagate kidney using model-assisted",
+          "upper_two_added_tumor_against_cached_reference_run": 94,
+          "upper_two_added_outside_against_cached_reference_run": 0
+        }
+      },
+      "cancel_and_undo_restore_original_seed": true
+    },
+    "case_00041": {
+      "side": "left",
+      "seed_source_1based": 24,
+      "drawn_seed_iou": 0.9905722429291822,
+      "result_by_acceptance": {
+        "default": {
+          "optional_before": [],
+          "review_jump_1based": 40,
+          "last_source_1based": 45,
+          "reference_last_1based": 45,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 473,
+          "upper_two_tumor_reference": 698,
+          "upper_two_reference_overlap": 478,
+          "upper_two_reference_outside": 0,
+          "history": "Propagate kidney using model-assisted",
+          "upper_two_added_tumor_against_cached_reference_run": 43,
+          "upper_two_added_outside_against_cached_reference_run": 0
+        },
+        "all_optional": {
+          "optional_before": [],
+          "review_jump_1based": 40,
+          "optional_explicitly_enabled": [],
+          "last_source_1based": 45,
+          "reference_last_1based": 45,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 473,
+          "upper_two_tumor_reference": 698,
+          "upper_two_reference_overlap": 478,
+          "upper_two_reference_outside": 0,
+          "history": "Propagate kidney using model-assisted",
+          "upper_two_added_tumor_against_cached_reference_run": 43,
+          "upper_two_added_outside_against_cached_reference_run": 0
+        }
+      },
+      "cancel_and_undo_restore_original_seed": true
+    },
+    "case_00044": {
+      "side": "left",
+      "seed_source_1based": 62,
+      "drawn_seed_iou": 0.976605504587156,
+      "result_by_acceptance": {
+        "default": {
+          "optional_before": [
+            [
+              50,
+              false,
+              true
+            ]
+          ],
+          "review_jump_1based": 75,
+          "last_source_1based": 74,
+          "reference_last_1based": 75,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 198,
+          "upper_two_tumor_reference": 200,
+          "upper_two_reference_overlap": 704,
+          "upper_two_reference_outside": 51,
+          "history": "Propagate kidney using model-assisted",
+          "upper_two_added_tumor_against_cached_reference_run": 198,
+          "upper_two_added_outside_against_cached_reference_run": 51
+        },
+        "all_optional": {
+          "optional_before": [
+            [
+              50,
+              false,
+              true
+            ]
+          ],
+          "review_jump_1based": 75,
+          "optional_explicitly_enabled": [
+            50
+          ],
+          "last_source_1based": 74,
+          "reference_last_1based": 75,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 198,
+          "upper_two_tumor_reference": 200,
+          "upper_two_reference_overlap": 704,
+          "upper_two_reference_outside": 51,
+          "history": "Propagate kidney using model-assisted · Confirmed terminal source slices 50",
+          "upper_two_added_tumor_against_cached_reference_run": 198,
+          "upper_two_added_outside_against_cached_reference_run": 51
+        }
+      },
+      "cancel_and_undo_restore_original_seed": true
+    }
+  },
+  "known_00012_upper_two": {
+    "tp": 977,
+    "fp": 163,
+    "fn": 147,
+    "fixture_result_matches_previous": true
+  },
+  "scoring_boundary": "The four renal-tip tumor cases were disclosed after the first cold test. The QT seed is entered using a trace of the reference contour; tumor additions compare with cached prior masks.",
+  "controls": {
+    "bright_core_with_two_distal_fades": {
+      "added_true": 92,
+      "added_false": 0
+    },
+    "same_hu_on_both_or_fading_on_one_distal_plane": "unchanged",
+    "isolated_lobe_keeps_original_z_extent": true,
+    "manual_planes_and_opposite_organ_protected": true,
+    "trim_pure_acquisition_reversal_equivalent": true,
+    "normal_model_orientation_gate_still_applies": true
+  },
+  "regression": {
+    "focused": "102/102",
+    "offscreen_gui": "1693/1693",
+    "repository": "171/171"
+  },
+  "verified_packaging": {
+    "name": "medical_imaging_workstation-1.1.0-py3-none-any.whl",
+    "members": 114,
+    "sha256": "bf3f17887203b3de05a0b28b983eace850e3e644b3e4c9f3e396b79c64cec97e",
+    "all_runtime_files_listed_in_source_receipt_byte_identical": true
+  },
+  "test_sha256": "de3fbeda6afba021d92202b193ac7884126da74442ef42c7aed592905bb6d7ac",
+  "repository_contract_sha256": "1a12a7b407d903d79e5c1e3c92f9288103c1356413a5f658f186254bd5eb16d3"
+}

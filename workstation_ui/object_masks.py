@@ -350,6 +350,92 @@ def _exterior_ramp_mask(fat, plane, valid, spacing_yx):
     return fat & ~coherent
 
 
+def _surface_profile_votes(image, observed, outside, y, x, normal, spacing):
+    """Sample the exterior-to-interior attenuation along a native physical normal."""
+    sy, sx = spacing
+    ny, nx = normal
+    offsets = np.arange(-5.0, 8.0, 0.5)
+    cy = y[None, :] + offsets[:, None] * ny / sy
+    cx = x[None, :] + offsets[:, None] * nx / sx
+    coordinates = np.stack((cy, cx))
+    hu = ndimage.map_coordinates(image, coordinates, order=1, mode="constant", cval=0, prefilter=False)
+    # Interpolation alone can fabricate an intermediate value across a hard air/fat step.
+    native = ndimage.map_coordinates(image, coordinates, order=0, mode="constant", cval=0)
+    acquired = ndimage.map_coordinates(observed, coordinates, order=0, mode="constant", cval=0)
+    exterior = ndimage.map_coordinates(outside, coordinates, order=0, mode="constant", cval=0)
+    center = 10
+    outward, inward = hu[:center + 1][::-1], hu[center:]
+    air_hit = (outward[1:] < -700) & exterior[:center][::-1]
+    backing = (inward[1:] > 5) & acquired[center + 1:]
+    cap = backing[:-2] & backing[1:-1] & backing[2:]
+    air_step, cap_step = air_hit.argmax(axis=0) + 1, cap.argmax(axis=0) + 1
+    outer = np.arange(len(outward))[:, None] <= air_step
+    inner = np.arange(len(inward))[:, None] <= cap_step
+    through_cap = np.arange(len(inward))[:, None] <= cap_step + 2
+    return (
+        air_hit.any(axis=0) & cap.any(axis=0) & (air_step >= 2)
+        & ((air_step + cap_step) * .5 <= 7)
+        & ((native[:center + 1][::-1] < -190) & (native[:center + 1][::-1] > -600) & outer).any(axis=0)
+        & (~outer | (native[:center + 1][::-1] <= -30)).all(axis=0)
+        & (~outer | acquired[:center + 1][::-1]).all(axis=0)
+        & (~through_cap | acquired[center:]).all(axis=0)
+        & (~outer[1:] | (-np.diff(outward, axis=0) >= 1)).all(axis=0)
+        & (~inner[1:] | (np.diff(inward, axis=0) >= 0)).all(axis=0)
+        & (inward[1] - outward[1] >= 35)
+        & (inward[0] - outward[1] > 10) & (inward[1] - inward[0] > 10)
+        & ((inward >= 20) & (native[center:] >= 20) & through_cap).any(axis=0)
+    )
+
+
+def _exclude_coherent_skin_ramps(fat, plane, valid, spacing_yx):
+    """Exclude long exterior air/dermis transitions with no local fat plateau on the normal."""
+    if not fat.any() or min(plane.shape) < 15 or min(spacing_yx) < .25 or max(spacing_yx) > 1.05:
+        return fat
+    exterior_air = valid & (plane < -650)
+    traversable = exterior_air | ~valid
+    border = np.zeros_like(valid)
+    border[[0, -1], :] = traversable[[0, -1], :]
+    border[:, [0, -1]] = traversable[:, [0, -1]]
+    outside = ndimage.binary_propagation(border, mask=traversable) & exterior_air
+    if not outside.any():
+        return fat
+    sy, sx = spacing_yx
+    distance = ndimage.distance_transform_edt(~outside, sampling=spacing_yx)
+    # Measure continuity on the acquired HU image, including neighbours already
+    # excluded by other rules. Only current fat pixels can change in the output.
+    eligible = valid & (plane >= -190) & (plane <= -30) & (distance < 7)
+    if not (fat & eligible).any():
+        return fat
+    eligible[[0, -1], :] = False
+    eligible[:, [0, -1]] = False
+    y, x = np.where(eligible)
+    distance = ndimage.gaussian_filter(distance, (1.1 / sy, 1.1 / sx))
+    ny = (distance[y + 1, x] - distance[y - 1, x]) / (2 * sy)
+    nx = (distance[y, x + 1] - distance[y, x - 1]) / (2 * sx)
+    norm = np.maximum(np.hypot(ny, nx), 1e-4)
+    ny, nx = ny / norm, nx / norm
+    # The full interpolation stencil must contain only acquired pixels.
+    observed = ndimage.binary_erosion(valid, structure=np.ones((3, 3), bool))
+    image = np.asarray(plane, dtype=np.float32)
+    votes = np.zeros_like(fat)
+    for start in range(0, len(y), 4096):
+        sl = slice(start, start + 4096)
+        keep = _surface_profile_votes(image, observed, outside, y[sl], x[sl], (ny[sl], nx[sl]), spacing_yx)
+        votes[y[sl][keep], x[sl][keep]] = True
+    labels, count = ndimage.label(votes, structure=np.ones((3, 3), bool))
+    drop = np.zeros(count + 1, dtype=bool)
+    # Require at least 35 mm of connected native surface evidence. Small true
+    # depots and short contacts cannot independently trigger this rule.
+    for index, box in enumerate(ndimage.find_objects(labels), 1):
+        span = np.asarray([s.stop - s.start - 1 for s in box]) * spacing_yx
+        if np.hypot(*span) < 35:
+            continue
+        points = np.argwhere(labels[box] == index) * spacing_yx
+        _, axes = np.linalg.eigh(np.cov(points.T))
+        drop[index] = np.ptp(points @ axes[:, -1]) >= 35
+    return fat & ~drop[labels]
+
+
 def _exclude_supported_marrow(fat, plane, valid, spacing_yx):
     """Soft-tissue measurement only: exclude narrow marrow spaces with closed mineralized walls."""
     if not fat.any():
@@ -422,6 +508,7 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None, soft_tissue_only=F
                 fat = _exclude_supported_marrow(fat, plane, valid, spacing_yx)
                 fat = _exclude_internal_gas_rims(fat, plane, valid, spacing_yx)
                 fat = _exterior_ramp_mask(fat, plane, valid, spacing_yx)
+                fat = _exclude_coherent_skin_ramps(fat, plane, valid, spacing_yx)
             mask[z] = fat
     if progress is not None:
         progress(len(mask))

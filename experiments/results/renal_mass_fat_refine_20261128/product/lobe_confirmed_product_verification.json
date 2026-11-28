@@ -1,0 +1,140 @@
+{
+  "source_release": "lobe_confirmed_source_release.json",
+  "supersedes_source_release": "lobe_context_source_release.json",
+  "known_development_ablation": [
+    {
+      "case": "case_00002",
+      "side": "right",
+      "seed_fraction": 0.25,
+      "previous_additional_errors": 33,
+      "locked_additional_errors": 0
+    },
+    {
+      "case": "case_00002",
+      "side": "right",
+      "seed_fraction": 0.5,
+      "previous_additional_errors": 33,
+      "locked_additional_errors": 0
+    },
+    {
+      "case": "case_00002",
+      "side": "right",
+      "seed_fraction": 0.75,
+      "previous_additional_errors": 33,
+      "locked_additional_errors": 0
+    },
+    {
+      "case": "case_00021",
+      "side": "left",
+      "seed_fraction": 0.25,
+      "previous_additional_errors": 90,
+      "locked_additional_errors": 0
+    }
+  ],
+  "product_qt_retest": {
+    "case_00032": {
+      "side": "right",
+      "seed_source_1based": 122,
+      "result_by_acceptance": {
+        "default": {
+          "optional_before": [],
+          "review_jump_1based": 136,
+          "last_source_1based": 141,
+          "reference_last_1based": 141,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 94,
+          "upper_two_tumor_reference": 172,
+          "upper_two_reference_overlap": 630,
+          "upper_two_reference_outside": 0,
+          "upper_two_added_tumor_against_cached_reference_run": 94,
+          "upper_two_added_outside_against_cached_reference_run": 0
+        },
+        "all_optional": {
+          "optional_before": [],
+          "review_jump_1based": 136,
+          "optional_explicitly_enabled": [],
+          "last_source_1based": 141,
+          "reference_last_1based": 141,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 94,
+          "upper_two_tumor_reference": 172,
+          "upper_two_reference_overlap": 630,
+          "upper_two_reference_outside": 0,
+          "upper_two_added_tumor_against_cached_reference_run": 94,
+          "upper_two_added_outside_against_cached_reference_run": 0
+        }
+      },
+      "cancel_and_undo_restored_seed": true
+    },
+    "case_00044": {
+      "side": "left",
+      "seed_source_1based": 62,
+      "result_by_acceptance": {
+        "default": {
+          "optional_before": [
+            [
+              50,
+              false,
+              true
+            ]
+          ],
+          "review_jump_1based": 75,
+          "last_source_1based": 74,
+          "reference_last_1based": 75,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 198,
+          "upper_two_tumor_reference": 200,
+          "upper_two_reference_overlap": 704,
+          "upper_two_reference_outside": 51,
+          "upper_two_added_tumor_against_cached_reference_run": 198,
+          "upper_two_added_outside_against_cached_reference_run": 51
+        },
+        "all_optional": {
+          "optional_before": [
+            [
+              50,
+              false,
+              true
+            ]
+          ],
+          "review_jump_1based": 75,
+          "optional_explicitly_enabled": [
+            50
+          ],
+          "last_source_1based": 74,
+          "reference_last_1based": 75,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0,
+          "upper_two_tumor_overlap": 198,
+          "upper_two_tumor_reference": 200,
+          "upper_two_reference_overlap": 704,
+          "upper_two_reference_outside": 51,
+          "upper_two_added_tumor_against_cached_reference_run": 198,
+          "upper_two_added_outside_against_cached_reference_run": 51
+        }
+      },
+      "cancel_and_undo_restored_seed": true
+    }
+  },
+  "synthetic_negative_controls_only_failed_with_previous_candidate": [
+    "background_fat_in_proximal_projection",
+    "missing_proximal_label",
+    "mismatched_proximal_support"
+  ],
+  "verification_gate": {
+    "targeted_unit_tests": "102/102",
+    "offscreen_gui": "1693/1693",
+    "repository": "171/171"
+  },
+  "verified_wheel": {
+    "name": "medical_imaging_workstation-1.1.0-py3-none-any.whl",
+    "members": 114,
+    "sha256": "f0c662ebc686c3e207cafbb9806bd352b38fbaaf71db27e8b02e64df52b6aca9",
+    "all_signed_runtime_files_match": true
+  },
+  "regression_test_sha256": "e15c47d28242bd2906fea521edb63258ce3919a435b745a290899c11ae6a93a3",
+  "independence_boundary": "Only already disclosed Qt cases were used. The last independent group remains assigned to the reviewer."
+}

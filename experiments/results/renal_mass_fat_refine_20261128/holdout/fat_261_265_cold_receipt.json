@@ -1,0 +1,105 @@
+{
+  "wins": 0,
+  "losses": 0,
+  "ties": 5,
+  "patients": [
+    {
+      "subject": 261,
+      "mask_changed_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "all_fp": 353,
+      "all_fn": 0,
+      "deep_fp": 349,
+      "deep_fn": 0,
+      "far_deep_fp": 112,
+      "native_reference": 16306,
+      "lost_true": 0,
+      "recovered_true": 0
+    },
+    {
+      "subject": 262,
+      "mask_changed_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "all_fp": 335,
+      "all_fn": 48,
+      "deep_fp": 313,
+      "deep_fn": 0,
+      "far_deep_fp": 46,
+      "native_reference": 13613,
+      "lost_true": 0,
+      "recovered_true": 0
+    },
+    {
+      "subject": 263,
+      "mask_changed_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "all_fp": 195,
+      "all_fn": 0,
+      "deep_fp": 156,
+      "deep_fn": 0,
+      "far_deep_fp": 33,
+      "native_reference": 21720,
+      "lost_true": 0,
+      "recovered_true": 0
+    },
+    {
+      "subject": 264,
+      "mask_changed_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "all_fp": 238,
+      "all_fn": 20,
+      "deep_fp": 168,
+      "deep_fn": 0,
+      "far_deep_fp": 40,
+      "native_reference": 5995,
+      "lost_true": 0,
+      "recovered_true": 0
+    },
+    {
+      "subject": 265,
+      "mask_changed_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "all_fp": 248,
+      "all_fn": 0,
+      "deep_fp": 237,
+      "deep_fn": 0,
+      "far_deep_fp": 35,
+      "native_reference": 9905,
+      "lost_true": 0,
+      "recovered_true": 0
+    }
+  ],
+  "sums": {
+    "all_fp": 1369,
+    "all_fn": 68,
+    "deep_fp": 1223,
+    "deep_fn": 0,
+    "far_deep_fp": 266,
+    "native_reference": 67539,
+    "lost_true": 0,
+    "recovered_true": 0
+  },
+  "algorithm_bytes": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e"
+    }
+  },
+  "scope": "Wahid C3 one native CT slice per patient; new patients first opened following v10 signature. Persisted binary masks were explicitly checked for exact array equality."
+}

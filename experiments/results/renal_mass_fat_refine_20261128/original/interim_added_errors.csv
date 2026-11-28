@@ -1,0 +1,9 @@
+case,side,seed_fraction,method,seed_1based,delta_tp,delta_fp,delta_fn,delta_upper_two_fp,delta_missed_superior_mm,delta_extra_superior_mm
+case_00002,right,0.5,assisted,155,0.0,33.0,0.0,0.0,0.0,0.0
+case_00002,right,0.5,all_optional,155,0.0,33.0,0.0,0.0,0.0,0.0
+case_00002,right,0.25,assisted,124,0.0,33.0,0.0,0.0,0.0,0.0
+case_00002,right,0.25,all_optional,124,0.0,33.0,0.0,0.0,0.0,0.0
+case_00002,right,0.75,assisted,185,0.0,33.0,0.0,0.0,0.0,0.0
+case_00002,right,0.75,all_optional,185,0.0,33.0,0.0,0.0,0.0,0.0
+case_00021,left,0.25,assisted,10,0.0,90.0,0.0,90.0,0.0,0.0
+case_00021,left,0.25,all_optional,10,0.0,90.0,0.0,90.0,0.0,0.0

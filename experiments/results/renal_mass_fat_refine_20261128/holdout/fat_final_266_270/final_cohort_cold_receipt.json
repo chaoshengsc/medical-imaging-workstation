@@ -1,0 +1,719 @@
+{
+  "previous": "v9",
+  "new": "v10",
+  "number_of_unique_patients": 5,
+  "native_default_bit_identical": true,
+  "patients": [
+    {
+      "public_id": 266,
+      "changed_native_mask_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "regions": {
+        "all": {
+          "reference": 13156,
+          "old_tp": 13156,
+          "new_tp": 13156,
+          "old_fp": 282,
+          "new_fp": 282,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep": {
+          "reference": 13153,
+          "old_tp": 13153,
+          "new_tp": 13153,
+          "old_fp": 46,
+          "new_fp": 46,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "skin_air": {
+          "reference": 3,
+          "old_tp": 3,
+          "new_tp": 3,
+          "old_fp": 236,
+          "new_fp": 236,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "cavity_air": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 0,
+          "new_fp": 0,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "outside_body_proxy_over3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 0,
+          "new_fp": 0,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_within_1mm": {
+          "reference": 13153,
+          "old_tp": 13153,
+          "new_tp": 13153,
+          "old_fp": 23,
+          "new_fp": 23,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_1_to_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 10,
+          "new_fp": 10,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_over_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 13,
+          "new_fp": 13,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        }
+      }
+    },
+    {
+      "public_id": 267,
+      "changed_native_mask_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "regions": {
+        "all": {
+          "reference": 25015,
+          "old_tp": 25015,
+          "new_tp": 25015,
+          "old_fp": 319,
+          "new_fp": 319,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep": {
+          "reference": 25015,
+          "old_tp": 25015,
+          "new_tp": 25015,
+          "old_fp": 277,
+          "new_fp": 277,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "skin_air": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 42,
+          "new_fp": 42,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "cavity_air": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 0,
+          "new_fp": 0,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "outside_body_proxy_over3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 1,
+          "new_fp": 1,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_within_1mm": {
+          "reference": 25015,
+          "old_tp": 25015,
+          "new_tp": 25015,
+          "old_fp": 9,
+          "new_fp": 9,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_1_to_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 47,
+          "new_fp": 47,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_over_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 221,
+          "new_fp": 221,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        }
+      }
+    },
+    {
+      "public_id": 268,
+      "changed_native_mask_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "regions": {
+        "all": {
+          "reference": 31408,
+          "old_tp": 31408,
+          "new_tp": 31408,
+          "old_fp": 1837,
+          "new_fp": 1837,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep": {
+          "reference": 31375,
+          "old_tp": 31375,
+          "new_tp": 31375,
+          "old_fp": 720,
+          "new_fp": 720,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "skin_air": {
+          "reference": 33,
+          "old_tp": 33,
+          "new_tp": 33,
+          "old_fp": 1115,
+          "new_fp": 1115,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "cavity_air": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 2,
+          "new_fp": 2,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "outside_body_proxy_over3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 0,
+          "new_fp": 0,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_within_1mm": {
+          "reference": 31375,
+          "old_tp": 31375,
+          "new_tp": 31375,
+          "old_fp": 438,
+          "new_fp": 438,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_1_to_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 130,
+          "new_fp": 130,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_over_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 152,
+          "new_fp": 152,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        }
+      }
+    },
+    {
+      "public_id": 269,
+      "changed_native_mask_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "regions": {
+        "all": {
+          "reference": 2998,
+          "old_tp": 195,
+          "new_tp": 195,
+          "old_fp": 63,
+          "new_fp": 63,
+          "old_fn": 2803,
+          "new_fn": 2803,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep": {
+          "reference": 2998,
+          "old_tp": 195,
+          "new_tp": 195,
+          "old_fp": 58,
+          "new_fp": 58,
+          "old_fn": 2803,
+          "new_fn": 2803,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "skin_air": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 4,
+          "new_fp": 4,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "cavity_air": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 1,
+          "new_fp": 1,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "outside_body_proxy_over3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 0,
+          "new_fp": 0,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_within_1mm": {
+          "reference": 2998,
+          "old_tp": 195,
+          "new_tp": 195,
+          "old_fp": 0,
+          "new_fp": 0,
+          "old_fn": 2803,
+          "new_fn": 2803,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_1_to_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 0,
+          "new_fp": 0,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_over_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 58,
+          "new_fp": 58,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        }
+      }
+    },
+    {
+      "public_id": 271,
+      "changed_native_mask_voxels": {
+        "default": 0,
+        "soft": 0
+      },
+      "regions": {
+        "all": {
+          "reference": 23504,
+          "old_tp": 23504,
+          "new_tp": 23504,
+          "old_fp": 163,
+          "new_fp": 163,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep": {
+          "reference": 23504,
+          "old_tp": 23504,
+          "new_tp": 23504,
+          "old_fp": 160,
+          "new_fp": 160,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "skin_air": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 3,
+          "new_fp": 3,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "cavity_air": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 0,
+          "new_fp": 0,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "outside_body_proxy_over3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 2,
+          "new_fp": 2,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_within_1mm": {
+          "reference": 23504,
+          "old_tp": 23504,
+          "new_tp": 23504,
+          "old_fp": 25,
+          "new_fp": 25,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_1_to_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 39,
+          "new_fp": 39,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "deep_manual_over_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 96,
+          "new_fp": 96,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        }
+      }
+    }
+  ],
+  "total": {
+    "all": {
+      "reference": 96081,
+      "old_tp": 93278,
+      "new_tp": 93278,
+      "old_fp": 2664,
+      "new_fp": 2664,
+      "old_fn": 2803,
+      "new_fn": 2803,
+      "fp_removed": 0,
+      "fp_added": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "lower_fp_patient_counts": {
+        "better": 0,
+        "worse": 0,
+        "same": 5
+      }
+    },
+    "deep": {
+      "reference": 96045,
+      "old_tp": 93242,
+      "new_tp": 93242,
+      "old_fp": 1261,
+      "new_fp": 1261,
+      "old_fn": 2803,
+      "new_fn": 2803,
+      "fp_removed": 0,
+      "fp_added": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "lower_fp_patient_counts": {
+        "better": 0,
+        "worse": 0,
+        "same": 5
+      }
+    },
+    "skin_air": {
+      "reference": 36,
+      "old_tp": 36,
+      "new_tp": 36,
+      "old_fp": 1400,
+      "new_fp": 1400,
+      "old_fn": 0,
+      "new_fn": 0,
+      "fp_removed": 0,
+      "fp_added": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "lower_fp_patient_counts": {
+        "better": 0,
+        "worse": 0,
+        "same": 5
+      }
+    },
+    "cavity_air": {
+      "reference": 0,
+      "old_tp": 0,
+      "new_tp": 0,
+      "old_fp": 3,
+      "new_fp": 3,
+      "old_fn": 0,
+      "new_fn": 0,
+      "fp_removed": 0,
+      "fp_added": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "lower_fp_patient_counts": {
+        "better": 0,
+        "worse": 0,
+        "same": 5
+      }
+    },
+    "outside_body_proxy_over3mm": {
+      "reference": 0,
+      "old_tp": 0,
+      "new_tp": 0,
+      "old_fp": 3,
+      "new_fp": 3,
+      "old_fn": 0,
+      "new_fn": 0,
+      "fp_removed": 0,
+      "fp_added": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "lower_fp_patient_counts": {
+        "better": 0,
+        "worse": 0,
+        "same": 5
+      }
+    },
+    "deep_manual_within_1mm": {
+      "reference": 96045,
+      "old_tp": 93242,
+      "new_tp": 93242,
+      "old_fp": 495,
+      "new_fp": 495,
+      "old_fn": 2803,
+      "new_fn": 2803,
+      "fp_removed": 0,
+      "fp_added": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "lower_fp_patient_counts": {
+        "better": 0,
+        "worse": 0,
+        "same": 5
+      }
+    },
+    "deep_manual_1_to_3mm": {
+      "reference": 0,
+      "old_tp": 0,
+      "new_tp": 0,
+      "old_fp": 226,
+      "new_fp": 226,
+      "old_fn": 0,
+      "new_fn": 0,
+      "fp_removed": 0,
+      "fp_added": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "lower_fp_patient_counts": {
+        "better": 0,
+        "worse": 0,
+        "same": 5
+      }
+    },
+    "deep_manual_over_3mm": {
+      "reference": 0,
+      "old_tp": 0,
+      "new_tp": 0,
+      "old_fp": 540,
+      "new_fp": 540,
+      "old_fn": 0,
+      "new_fn": 0,
+      "fp_removed": 0,
+      "fp_added": 0,
+      "gt_lost": 0,
+      "gt_recovered": 0,
+      "lower_fp_patient_counts": {
+        "better": 0,
+        "worse": 0,
+        "same": 5
+      }
+    }
+  }
+}

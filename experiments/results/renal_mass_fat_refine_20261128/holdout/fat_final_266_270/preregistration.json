@@ -1,0 +1,20 @@
+{
+  "fat": {
+    "available_ids_from": 266,
+    "planned": [
+      266,
+      267,
+      268,
+      269,
+      270
+    ],
+    "previous_release_max": 265,
+    "order": "Consecutive available 266 through 270, first five new three-source matched identities in numeric order, save exclusions if any and use next eligible only for missing/unmatched. No additional sampling based on observed performance.",
+    "outcomes": "Whole field, body-exterior/near-air/deep and near/far from manual fat, old-only and new-only true fat and FP, source native pixel grids, bitwise-default preservation. No score before fat release."
+  },
+  "known_disclosed_through": 265,
+  "previous_patient_study_sop_count": 46,
+  "decision": "One final untouched batch fixed before candidate is known; score v9/v10 if only v10 remains, otherwise evaluate v9/v10/v11 only after reported disclosed retest and final signature.",
+  "primary_contrast": "soft-tissue full image and >1.5mm-to-air deep masks with exact retained/lost/recovered manual TAG5, and deep >3mm from manual. Same default as protection check.",
+  "previous_first_holdout_table_digest": "1d82a071aea0c9c5c96008a75091454f1036d6dacd943b3d3bd7b5392bdf7014"
+}

@@ -924,7 +924,14 @@ class ObjectToolsMixin:
             return
 
         method_note = ""
-        if model_used:
+        if model_used and model_proposal.used_competing_organ_trim:
+            method_note = (
+                "\nLocal tracking was checked against neighboring-organ model labels. "
+                "Review the trimmed end on the original CT."
+                if self.is_english else
+                "\n使用邻近器官模型标签复核并修剪局部跟踪结果。请对照原片检查修剪末端。"
+            )
+        elif model_used:
             added, trimmed = len(model_proposal.added_slices), len(model_proposal.trimmed_slices)
             method_note = (f"\nLocal model: extended {added} slices and omitted {trimmed} tail slices."
                            if self.is_english else f"\n本机模型辅助续接 {added} 层，排除末端 {trimmed} 层。")
@@ -948,6 +955,8 @@ class ObjectToolsMixin:
                 description = "Propagate object"
                 if model_used:
                     mode = "local tracking" if local_selected else "model-assisted"
+                    if not local_selected and model_proposal.used_competing_organ_trim:
+                        mode = "local tracking with model-assisted neighboring-organ trim"
                     description = f"Propagate kidney using {mode}"
                     reviewed = _source_slice_labels(_source_slice_runs(np.flatnonzero(included & optional)))
                     if reviewed:
@@ -1063,11 +1072,11 @@ class ObjectToolsMixin:
         details = {
             "method": (
                 "CT body contour HU threshold with partial-volume suppression at air–soft tissue interfaces"
-                " including enclosed gas rims and broad surface ramps, excluding identifiable marrow (research candidate)"
+                " including enclosed gas rims and coherent skin ramps, excluding identifiable marrow (research candidate)"
                 if soft_tissue else
                 "CT body contour HU threshold with air–soft tissue partial-volume suppression, research candidate"
             ),
-            "method_version": "mui-ct-fat-body-threshold-v9" if soft_tissue else "mui-ct-fat-body-threshold-v7",
+            "method_version": "mui-ct-fat-body-threshold-v10" if soft_tissue else "mui-ct-fat-body-threshold-v7",
             "measurement_scope": "soft_tissue_excluding_supported_marrow" if soft_tissue else "all_fat_candidates",
             "lower_hu": -190, "upper_hu": -30, "compartment": "unclassified",
             "review_edits": [],
@@ -1081,11 +1090,11 @@ class ObjectToolsMixin:
         if soft_tissue:
             msg += (
                 "\nSoft-tissue scope. Identifiable marrow is excluded where a narrow closed bone cavity "
-                "has internal mineral evidence. Some partial-volume rims inside enclosed gas pockets and at broad "
-                "body-surface transitions are also excluded. Review thin fat and restore candidates as needed. "
+                "has internal mineral evidence. Some partial-volume rims inside enclosed gas pockets and along continuous "
+                "air-to-soft-tissue transitions at the skin are also excluded. Review thin fat and restore candidates as needed. "
                 "Manual restoration is recorded on export."
                 if self.is_english else
-                "\n软组织口径。排除有内部矿化证据的闭合窄骨腔内候选，以及部分封闭含气腔和体表宽缓过渡的界面混合候选。"
+                "\n软组织口径。排除有内部矿化证据的闭合窄骨腔内候选，以及部分封闭含气腔和长段连续体表空气过渡的界面混合候选。"
                 "请核对薄脂肪。框选恢复会记录在导出清单。"
             )
         else:

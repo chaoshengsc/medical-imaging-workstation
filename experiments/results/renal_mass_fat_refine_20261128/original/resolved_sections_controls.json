@@ -1,0 +1,20 @@
+{
+  "resolved_section": [
+    {
+      "slice_index": 4,
+      "added_true": 276,
+      "added_false": 0
+    }
+  ],
+  "persistent_bright_vessel": [],
+  "contralateral_label": [],
+  "missing_distal_scan": [],
+  "later_manual_slice": [],
+  "reversed_z": [
+    {
+      "slice_index": 4,
+      "added_true": 276,
+      "added_false": 0
+    }
+  ]
+}

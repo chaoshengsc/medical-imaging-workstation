@@ -22,6 +22,8 @@ workstation_ui/object_masks.py    source-grid fat candidates, bidirectional prop
 workstation_ui/renal_tracking.py  source-grid CT kidney contour tracking for reviewed annotation
 workstation_ui/renal_refinement.py  CT-supported renal boundary and endpoint refinement, endpoint review
 workstation_ui/renal_terminal_branch.py  native CT review of a departing renal branch on terminal slices
+workstation_ui/renal_visible_section.py  in-plane recovery of narrow superior renal sections with native CT support
+workstation_ui/renal_terminal_lobe.py  in-plane recovery of a separated ipsilateral lobe on already-tracked slices
 workstation_ui/object_tools.py    object selection, contour editing and slice review dialogs
 workstation_ui/mesh_preview.py    mesh preview dialog, drag rendering and original-mesh export callback
 ai_engine.py       AutoAIEngineThread  background AI inference (sliding window + signal callbacks)

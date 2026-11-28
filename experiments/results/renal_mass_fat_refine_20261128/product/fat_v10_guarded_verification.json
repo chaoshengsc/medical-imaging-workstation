@@ -1,0 +1,115 @@
+{
+  "base_commit": "75a8efb",
+  "product_files_sha256": {
+    "workstation_ui/object_masks.py": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e",
+    "workstation_ui/object_tools.py": "b4d936cafffcd261f5dd32c328cefaba4b714b4f9d035b76dc4d1fa944da5431",
+    "tests/test_object_workflows.py": "83624d2de073bf6166d19ae3afd2c60b8b406f85d1678000f8aa2266245b4292",
+    "docs/manual_zh.md": "722feb57084a1c68cc612f6df54d3b537b4b8412f7546005ee3185fd7b05cfeb",
+    "docs/manual_en.md": "e4dfa6365e8e90fb30237000a429930d6c0f8183054d70ae30124d8b063e1fd3"
+  },
+  "soft_tissue_method": "mui-ct-fat-body-threshold-v10",
+  "all_fat_candidates_method": "mui-ct-fat-body-threshold-v7",
+  "real_qt": {
+    "case": 20,
+    "scored_plane_1_based": 2,
+    "manual_alignment_max_mm": 4.414062459545676e-06,
+    "tag_alignment_max_mm": 0.018066589329484593,
+    "verified_source_hu": true,
+    "method_version": "mui-ct-fat-body-threshold-v10",
+    "measurement_scope": "soft_tissue_excluding_supported_marrow",
+    "restored": 8,
+    "undo_exact": true,
+    "manual_edits": [
+      {
+        "slice_1_based": 2,
+        "action": "restore_hu",
+        "rectangle_yx_half_open": [
+          373,
+          378,
+          387,
+          392
+        ]
+      }
+    ],
+    "v9_bundle_retained_byte_for_byte": true,
+    "export_matches_preview": true,
+    "new_pick_count": 22856,
+    "original_area_only": true,
+    "removed_reference_outside": 159,
+    "removed_reference_inside": 0
+  },
+  "known_c3_deep_by_first_subject": {
+    "246": {
+      "old_fp": 1185,
+      "new_fp": 1069,
+      "old_fn": 2,
+      "new_fn": 2,
+      "gt_lost": 0
+    },
+    "251": {
+      "old_fp": 1086,
+      "new_fp": 820,
+      "old_fn": 0,
+      "new_fn": 0,
+      "gt_lost": 0
+    },
+    "256": {
+      "old_fp": 1457,
+      "new_fp": 1293,
+      "old_fn": 0,
+      "new_fn": 0,
+      "gt_lost": 0
+    }
+  },
+  "known_c3_default_masks_equal_v9_and_no_new_reference_loss": 35,
+  "saros_sampled_slices": 45,
+  "saros_subcut_removed_since_v9": 0,
+  "saros_deep_subcut_removed_since_v9": 0,
+  "hard_edge_control": {
+    "native_pixel_spacing_mm": [
+      [
+        0.65,
+        0.65
+      ],
+      [
+        0.8,
+        0.8
+      ],
+      [
+        0.9,
+        0.9
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        1.05,
+        1.05
+      ],
+      [
+        0.9,
+        0.5
+      ]
+    ],
+    "previous_candidate_removed": [
+      0,
+      0,
+      178,
+      178,
+      178,
+      178
+    ],
+    "guarded_candidate_removed": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "focused_regression": "32/32",
+  "superseded_product_verification": "fat_v10_verification.json",
+  "measurement_boundary": "C3 labeled slice area and sampled SAROS subcutaneous boundaries; no whole-volume validation."
+}

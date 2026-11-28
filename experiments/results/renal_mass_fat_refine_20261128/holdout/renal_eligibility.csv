@@ -1,0 +1,31 @@
+case,patient_selected,source_spacing_z_mm,cohort_reason,side,eligible,top2_sources_1based,top2_gt_voxels,top2_tumor_voxels,top2_tumor_area_mm2_sum,top2_tumor_fraction,tumor_tip_to_kidney_tip_mm
+case_00030,True,5.0,qualifying ipsilateral tumor at renal tip,right,False,"[25, 26]","[1318, 493]","[0, 0]",0.0,0.0,
+case_00030,True,5.0,qualifying ipsilateral tumor at renal tip,left,True,"[33, 34]","[2201, 601]","[1600, 489]",1114.658218383789,0.7455389007851535,0.0
+case_00031,False,3.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[95, 96]","[1484, 591]","[0, 0]",0.0,0.0,
+case_00031,False,3.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[100, 101]","[1340, 640]","[0, 0]",0.0,0.0,66.0
+case_00032,True,2.5,qualifying ipsilateral tumor at renal tip,right,True,"[140, 141]","[891, 330]","[172, 0]",104.45625449158496,0.14086814086814087,2.5
+case_00032,True,2.5,qualifying ipsilateral tumor at renal tip,left,False,"[152, 153]","[458, 8]","[0, 0]",0.0,0.0,
+case_00033,False,1.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[331, 332]","[204, 51]","[0, 0]",0.0,0.0,8.0
+case_00033,False,1.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[320, 321]","[273, 78]","[0, 0]",0.0,0.0,
+case_00034,False,5.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[77, 78]","[1064, 194]","[0, 0]",0.0,0.0,55.0
+case_00034,False,5.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[79, 80]","[896, 82]","[0, 0]",0.0,0.0,
+case_00035,False,5.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[65, 66]","[976, 409]","[0, 0]",0.0,0.0,
+case_00035,False,5.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[69, 70]","[753, 49]","[0, 0]",0.0,0.0,40.0
+case_00036,False,3.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[129, 130]","[602, 140]","[0, 0]",0.0,0.0,
+case_00036,False,3.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[134, 135]","[778, 158]","[0, 0]",0.0,0.0,45.0
+case_00037,False,5.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[74, 75]","[1640, 757]","[0, 0]",0.0,0.0,
+case_00037,False,5.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[77, 78]","[505, 20]","[0, 0]",0.0,0.0,70.0
+case_00038,False,5.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[26, 27]","[1449, 454]","[0, 0]",0.0,0.0,65.0
+case_00038,False,5.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[27, 28]","[992, 11]","[0, 0]",0.0,0.0,
+case_00039,False,5.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[64, 65]","[1760, 633]","[0, 0]",0.0,0.0,
+case_00039,False,5.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[71, 72]","[1901, 493]","[0, 0]",0.0,0.0,75.0
+case_00040,False,2.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[110, 111]","[419, 100]","[0, 0]",0.0,0.0,
+case_00040,False,2.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[162, 163]","[585, 132]","[0, 0]",0.0,0.0,32.0
+case_00041,True,3.0,qualifying ipsilateral tumor at renal tip,right,False,"[45, 46]","[610, 221]","[0, 0]",0.0,0.0,36.0
+case_00041,True,3.0,qualifying ipsilateral tumor at renal tip,left,True,"[44, 45]","[550, 217]","[486, 212]",320.60807037353516,0.910039113428944,0.0
+case_00042,False,1.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[173, 174]","[213, 60]","[0, 0]",0.0,0.0,
+case_00042,False,1.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[181, 182]","[173, 49]","[0, 0]",0.0,0.0,21.0
+case_00043,False,3.0,neither kidney meets both prespecified area and tumor fraction,right,False,"[125, 126]","[826, 98]","[0, 0]",0.0,0.0,93.0
+case_00043,False,3.0,neither kidney meets both prespecified area and tumor fraction,left,False,"[128, 129]","[1472, 826]","[0, 0]",0.0,0.0,
+case_00044,True,5.0,qualifying ipsilateral tumor at renal tip,right,False,"[75, 76]","[1049, 294]","[0, 0]",0.0,0.0,
+case_00044,True,5.0,qualifying ipsilateral tumor at renal tip,left,True,"[74, 75]","[934, 89]","[200, 0]",186.93923950195312,0.19550342130987292,5.0

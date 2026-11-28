@@ -1,0 +1,26 @@
+{
+  "baseline_commit": "75a8efb941f9f69b69d4ec1d5e87b02e0666cd59",
+  "baseline_signed_files": {
+    "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+    "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+    "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+    "workstation_ui/renal_terminal_branch.py": "c2d6f52564ce2e778ea77838f579b6d0fcaf1355abc42e022bfb5e2a09985966"
+  },
+  "modality_release_required": true,
+  "kits_label_revision": "c1088353084c17b8882a11db71429e7c022b7785",
+  "kits_image_revision": "65f1f295873a326230153c7e1de0c7dba10f0b29",
+  "kidney": {
+    "known_ineligible": "00000\u201300044 inclusive; 00030/00032/00041/00044 explicitly disclosed and now eligible for development only",
+    "order": "Start case_00045, increase by one, include first four unique patients with at least one eligible side; 4th qualifying patient ends search. Always retain full screen log. Acquisition thickness never affects eligibility. No candidate output used. Check official patient identifier and repeat image digests, confirm manual kidney instance identities on selected cases before CT evaluation.",
+    "reference": "KiTS23 official consensus label2 tumor and ipsilateral whole kidney union labels 1/2/3 in native LPS. Sides by label-free sagittal gap between organs; if ambiguous, use kidney instance readers and nearest physical seed/component for side assignment without changing eligibility. Flag ambiguity, never quietly skip.",
+    "top": "Highest two distinct reference-present native axial sections of the same kidney (increasing anatomical superior coordinate, not array index assumed). Sum tumor voxels there * in-plane pixel area >=25 mm^2 and tumor voxels / reference kidney voxels there >=0.10, both inclusive. Record each plane, both numerator/denominator, study spacing, distance to highest any label2. Show eligible and control side separately, both eligible if bilateral; absence as NA.",
+    "origin": "Middle/25%/75% nearest rounded sorted occupied native slice indices. All eligible sides and contralateral present; keep paired patient-labelled outcomes, independent statistical unit patient.",
+    "metrics": "Old/new default and all-optional masks: at least superior top two and last plane total and tumor-only TP/FP/FN, upper miss/over mm, nonseed whole-kidney and tumor recall, per-voxel gains/losses, changed layers, other-kidney intersection. Record 4 cases even if no change or harm.",
+    "decision": "Fixed final four anchor-positive patients regardless of outcomes, no additional rounds."
+  },
+  "cache": "Local public data only, no upload. Initially screen labels only; download raw CT only for included patients. Reuse fixed CPU prior or compute once using matched source; never train.",
+  "previous_cold_observation": "All 4 affected kidneys unchanged under first signed version, preserved separately.",
+  "freeze_before_any_new_predictions": true
+}

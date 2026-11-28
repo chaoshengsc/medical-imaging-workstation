@@ -334,11 +334,11 @@ class ObjectWorkflowTests(unittest.TestCase):
         np.testing.assert_array_equal(soft, saved)
         manifest = json.loads((bundle / "manifest.json").read_text())
         self.assertEqual(manifest["measurement_scope"], "soft_tissue_excluding_supported_marrow")
-        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v9")
+        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v10")
         self.assertEqual(manifest["review_edits"][0]["action"], "restore_hu")
         with (bundle / "measurements.csv").open(encoding="utf-8-sig") as stream:
             rows = list(csv.DictReader(stream))
-        self.assertEqual({row["method_version"] for row in rows}, {"mui-ct-fat-body-threshold-v9"})
+        self.assertEqual({row["method_version"] for row in rows}, {"mui-ct-fat-body-threshold-v10"})
         self.assertEqual({row["measurement_scope"] for row in rows}, {"soft_tissue_excluding_supported_marrow"})
         self.assertEqual(int(rows[1]["voxels"]), np.count_nonzero(saved[1]))
         with Image.open(bundle / "slices" / "00002.png") as png:
@@ -472,6 +472,48 @@ class ObjectWorkflowTests(unittest.TestCase):
                 spacing = (1.2, .6)
             with self.subTest(condition=condition):
                 self.assertTrue(measured(image, acquired, spacing)[point])
+
+    def test_coherent_skin_ramp_requires_acquired_long_surface_evidence(self):
+        from workstation_ui.object_masks import _exclude_coherent_skin_ramps
+
+        plane = np.full((140, 120), 45, np.float32)
+        plane[:, :45] = -1000
+        plane[:, 45:56] = [-720, -613, -510, -415, -320, -220, -150, -70, 0, 22, 40]
+        for case in ("continuous_ramp", "short_ramp", "padding", "thin_fat", "fat_plateau", "coarse"):
+            with self.subTest(case=case):
+                hu = plane.copy()
+                valid = np.ones(hu.shape, dtype=bool)
+                spacing = (1.2, .5) if case == "coarse" else (.5, .5)
+                if case == "short_ramp":
+                    hu[:45, 51:53] = 50
+                    hu[95:, 51:53] = 50
+                elif case == "padding":
+                    valid[:, 49] = False
+                elif case == "thin_fat":
+                    hu[:, 45:51] = -1000
+                elif case == "fat_plateau":
+                    hu[:, 49:57] = -100
+                raw = valid & (hu >= -190) & (hu <= -30)
+                self.assertTrue(raw[70, 51:53].all())
+                result = _exclude_coherent_skin_ramps(raw, hu, valid, spacing)
+                if case == "continuous_ramp":
+                    self.assertFalse(result[70, 51:53].any())
+                    self.assertGreater(np.count_nonzero(raw & ~result), 250)
+                else:
+                    np.testing.assert_array_equal(result, raw)
+
+    def test_coherent_skin_ramps_do_not_invent_native_hu_across_a_hard_boundary(self):
+        from workstation_ui.object_masks import _exclude_coherent_skin_ramps
+
+        plane = np.full((120, 180), 40, np.float32)
+        plane[:49] = -900
+        plane[49] = -100
+        valid = np.ones(plane.shape, dtype=bool)
+        raw = (plane >= -190) & (plane <= -30)
+        for spacing in ((.65, .65), (.8, .8), (.9, .9), (1., 1.), (1.05, 1.05), (.9, .5)):
+            with self.subTest(spacing=spacing):
+                updated = _exclude_coherent_skin_ramps(raw, plane, valid, spacing)
+                np.testing.assert_array_equal(updated, raw)
 
     def test_excluded_air_transition_can_be_restored_in_preview(self):
         from workstation_ui.object_tools import FatReviewImage

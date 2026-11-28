@@ -1,0 +1,47 @@
+{
+  "status": "rejected; retain v10",
+  "reason": "The predefined SAROS subcutaneous HU threshold-candidate preservation gate failed. No post-hoc threshold tuning. No held-out cases beyond public subject 260 accessed.",
+  "candidate_sandbox_only_sha256": "6d4aa12d9b0e06b6d77e36aa965b8f64363a15727f3a97ba4d354c8a64f01852",
+  "baseline_v10_sha256": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e",
+  "c3": {
+    "cases": 35,
+    "dice_improved": 3,
+    "unchanged": 32,
+    "worse": 0,
+    "additional_reference_outside_pixels_removed": 41,
+    "additional_deep_removed": 37,
+    "all_37_deep_more_than_3mm_from_manual": true,
+    "added_or_lost_C3_reference_pixels": 0,
+    "generic_output_matches": true
+  },
+  "saros": {
+    "patients": 3,
+    "planes": 45,
+    "old_selected_subcutaneous": 2347374,
+    "new_selected_subcutaneous": 2347371,
+    "removed_in_subcutaneous": 3,
+    "removed_in_subcutaneous_deeper_than_2mm": 0,
+    "removed_overall": 1248,
+    "removed_in_abdominal_cavity": 706,
+    "affected_plane": [
+      [
+        "SAROS-3",
+        6,
+        3
+      ]
+    ],
+    "meaning": "SAROS is a subcutaneous compartment control including skin; no voxelwise fat truth for the whole abdomen. Counts do not establish tissue identity."
+  },
+  "synthetic": {
+    "positive_graded_internal_ray_removed": 140,
+    "extra_removed_on_sharp_fat": 0,
+    "extra_removed_on_flat_thin_fat": 0,
+    "extra_removed_across_soft_tissue_septum": 0,
+    "extra_removed_through_padding_or_invalid_backing": 0,
+    "extra_removed_on_external_or_coarse_grid": 0,
+    "diagonal_exterior_escape": {
+      "initial_4_connected_removed": 140,
+      "final_8_connected_removed": 0
+    }
+  }
+}
