@@ -1,0 +1,15 @@
+{
+  "cohort": "C3 supplementary external support morphology",
+  "ordered_range": [
+    294,
+    313
+  ],
+  "maximum_eligible": 2,
+  "stopping_rule": "Ascending published numbers. Stop after first two eligible or after 313. Record every examined number, absent records and exclusion reason.",
+  "source": "Previously verified Wahid C3 Figshare article 18480917; DICOM calibrated CT, native sliceOmatic TAG5 and derived reference NIfTI checked for same source and patient-space.",
+  "historical_exclusion": "Exclude all previously examined subjects, study and SOP through 293. Do not disclose visual eligibility to development team before frozen product evaluation.",
+  "eligibility": "Require strict pairing and native geometry, and BOTH (A) recognizable independent external supports on each of patient left and right with their own visible contour and (B) a posterior external object separated from the patient's posterior skin by visible air. A plain flat table alone does not fulfil A. Record left, right, posterior and uncertainty separately; uncertainty does not qualify.",
+  "visual_procedure": "Inspect unsegmented original calibrated CT only, native axial orientation, windows [-1000,350] and [-300,250] HU; no fat mask, predicted labels, truth overlay, model output or threshold-based anatomy classifier for selection. Human reference availability and registration verified separately. No selection on algorithm results.",
+  "planned_reporting": "Report this targeted convenience group separately from both unselected five-patient groups, including all exclusions and null result if quota unmet.",
+  "status": "Registered before inspecting any image from 294–313 and before v12 new-case scoring."
+}

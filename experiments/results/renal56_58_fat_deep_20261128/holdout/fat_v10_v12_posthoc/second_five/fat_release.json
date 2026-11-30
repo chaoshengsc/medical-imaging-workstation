@@ -1,0 +1,51 @@
+{
+  "modality": "fat",
+  "old_case_retest_complete": true,
+  "labels": {
+    "baseline": "v10",
+    "candidate": "v12"
+  },
+  "native_geometry_sha256": "f18da931a297d5acb3592c1b7eeb5b08b80db5976b4020d06e4b20b17414c675",
+  "packages": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "0eea6ac20037bf8d3328bda6529ab5fca8e6c4e7b57dfb66d3b99a4a4234075b"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "04fc5c0afd6a9511eca409d3272b828bbf09bd4fe1dd61b32268526a845e3410"
+    }
+  },
+  "fat_mode_parameters": {
+    "baseline": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    },
+    "candidate": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    }
+  },
+  "prediction_dirs": {
+    "baseline": "experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/fat_v12_284/second_five/fat_posthoc_v10_native",
+    "candidate": "experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/fat_v12_284/second_five/fat_native_candidate"
+  },
+  "retested_source_checksums": {
+    "final_disclosed55.csv": "aa30ac0caf7fac399f709f90558486dcb7b499e930eaef109368dd49c6b549d5",
+    "final_whole_saros45.csv": "9109cb19de0d753c9ae32cfe0f289b141526c044652e755e7e502c59b6df43d8"
+  },
+  "posthoc_no_change_to_version_selection": true,
+  "v12_mask_digests_reused": {
+    "289.npz": "2978744e4d62dcf64fe34c02e74a710e7fdaee5ce5d2933d10a606a23bb2b813",
+    "293.npz": "3912a49c6a788361b4cc79f88a4ed68c62b41f6367a1e20ac2500d42ac7e45ec",
+    "292.npz": "d63f29b88c59361e1e0c23aaea4a5a6d8716ce7da362cfd4a06f0e20f5c1ecb8",
+    "290.npz": "65830da3f8ed988218e69075661b201d2d4f58ff216a856d00c4f5f4d0404f87",
+    "291.npz": "ad04b5429bd368fda101b3c6b4307289f0645fff48fcfaf91f0f72629772504d"
+  }
+}

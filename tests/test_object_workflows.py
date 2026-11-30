@@ -10,6 +10,7 @@ from unittest.mock import patch
 import numpy as np
 import SimpleITK as sitk
 from PIL import Image
+from pydicom import dcmread
 from pydicom.uid import generate_uid
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
@@ -339,11 +340,11 @@ class ObjectWorkflowTests(unittest.TestCase):
         np.testing.assert_array_equal(soft, saved)
         manifest = json.loads((bundle / "manifest.json").read_text())
         self.assertEqual(manifest["measurement_scope"], "soft_tissue_excluding_supported_marrow")
-        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v10")
+        self.assertEqual(manifest["method_version"], "mui-ct-fat-body-threshold-v12")
         self.assertEqual(manifest["review_edits"][0]["action"], "restore_hu")
         with (bundle / "measurements.csv").open(encoding="utf-8-sig") as stream:
             rows = list(csv.DictReader(stream))
-        self.assertEqual({row["method_version"] for row in rows}, {"mui-ct-fat-body-threshold-v10"})
+        self.assertEqual({row["method_version"] for row in rows}, {"mui-ct-fat-body-threshold-v12"})
         self.assertEqual({row["measurement_scope"] for row in rows}, {"soft_tissue_excluding_supported_marrow"})
         self.assertEqual(int(rows[1]["voxels"]), np.count_nonzero(saved[1]))
         with Image.open(bundle / "slices" / "00002.png") as png:
@@ -411,6 +412,195 @@ class ObjectWorkflowTests(unittest.TestCase):
                     hu[27, 22:40] = -500
                 filtered = _exclude_internal_gas_rims(raw, hu, acquired, spacing)
                 np.testing.assert_array_equal(filtered, raw)
+
+    def test_small_gas_rim_requires_acquired_enclosure_and_preserves_fat(self):
+        yy, xx = np.ogrid[:129, :129]
+        gas = (yy - 64) ** 2 + (xx - 46) ** 2 <= 8 ** 2
+        center_distance = (yy - 64) ** 2 + (xx - 67) ** 2
+        plane = np.full((129, 129), -1000, np.int16)
+        plane[9:-9, 9:-9] = 55
+        plane[gas] = -925
+        plane[center_distance <= 2.7 ** 2] = -100
+        plane[63:65, 66:68] = -285
+        plane[74:82, 65:76] = -102
+
+        expected_rim = plane == -100
+        expected_depot = plane == -102
+        cases = ("enclosed", "open", "neighbor_open", "cropped", "padding", "coarse", "one_low_sample", "resolved_fat")
+        for case in cases:
+            with self.subTest(case=case):
+                hu = plane.copy()
+                spacing = (0.5, 0.5)
+                template = expected_rim
+                depot = expected_depot
+                if case == "open":
+                    hu[64, :46] = -925
+                elif case == "cropped":
+                    hu = hu[:, 58:]
+                    template, depot = template[:, 58:], depot[:, 58:]
+                elif case == "padding":
+                    hu[64, 68] = -2999
+                elif case == "coarse":
+                    spacing = (0.5, 1.4)
+                elif case == "one_low_sample":
+                    hu[63:65, 66:68] = 55
+                    hu[64, 67] = -285
+                elif case == "resolved_fat":
+                    hu[(center_distance <= 6 ** 2) & (hu == 55)] = -100
+
+                folder = self.root / f"small_gas_{case}"
+                folder.mkdir()
+                series = generate_uid()
+                for z in range(3):
+                    path = folder / f"{z}.dcm"
+                    acquired = hu
+                    if case == "neighbor_open" and z == 1:
+                        acquired = hu.copy()
+                        acquired[64, :46] = -925
+                    _write_min_dcm(
+                        str(path), acquired.shape, series, z + 1, z + 1, pixels=acquired,
+                        intercept=0, rescale_type="HU", pixel_spacing=spacing,
+                    )
+                    if case == "padding":
+                        dataset = dcmread(path)
+                        dataset.add_new((0x0028, 0x0120), "SS", -2999)
+                        dataset.save_as(path)
+                self.v.load_data(str(folder))
+                source = self.v._active_source
+                broad = fat_mask(source)[0].astype(bool)
+                soft = fat_mask(source, soft_tissue_only=True)[0].astype(bool)
+                self.assertTrue(broad[template & (hu != -2999)].all())
+                self.assertTrue(soft[depot].all())
+                if case == "enclosed":
+                    np.testing.assert_array_equal(broad & ~soft, template)
+                    custom_broad = fat_mask(source, -350, -30)
+                    custom = fat_mask(source, -350, -30, soft_tissue_only=True)
+                    np.testing.assert_array_equal(custom, custom_broad)
+                    self.assertTrue((custom[0, 63:65, 66:68] != 0).all())
+                else:
+                    self.assertTrue(soft[template & (hu != -2999)].all())
+
+    def test_dense_trabecular_marrow_needs_closed_wall_and_multiple_foci(self):
+        yy, xx = np.ogrid[:81, :81]
+        radius = np.hypot(yy - 40, xx - 40)
+        marrow = (yy - 39) ** 2 + (xx - 39) ** 2 <= 2
+        exterior_fat = (radius > 11) & (radius < 15) & (xx > 40)
+        first = (yy - 43) ** 2 + (xx - 39) ** 2 <= 2
+        second = (yy - 37) ** 2 + (xx - 43) ** 2 <= 2
+        plane = np.full((81, 81), 40, np.int16)
+        plane[radius <= 11] = 900
+        plane[radius <= 8] = 330
+        plane[marrow | exterior_fat] = -100
+        plane[first | second] = 780
+
+        for case in ("closed", "one_focus", "diagonal_escape"):
+            with self.subTest(case=case):
+                hu = plane.copy()
+                if case == "one_focus":
+                    hu[second] = 330
+                elif case == "diagonal_escape":
+                    coordinates = np.arange(41, 56)
+                    hu[coordinates, coordinates] = 40
+                folder = self.root / f"dense_marrow_{case}"
+                folder.mkdir()
+                series = generate_uid()
+                for z in range(3):
+                    _write_min_dcm(
+                        str(folder / f"{z}.dcm"), hu.shape, series, z + 1, z + 1, pixels=hu,
+                        intercept=0, rescale_type="HU", pixel_spacing=(0.5, 0.5),
+                    )
+                self.v.load_data(str(folder))
+                source = self.v._active_source
+                broad = fat_mask(source)[0].astype(bool)
+                soft = fat_mask(source, soft_tissue_only=True)[0].astype(bool)
+                self.assertTrue(broad[marrow].all())
+                self.assertTrue(soft[exterior_fat & (hu == -100)].all())
+                if case == "closed":
+                    np.testing.assert_array_equal(broad & ~soft, marrow)
+                    custom = fat_mask(source, -191, -30, soft_tissue_only=True)[0].astype(bool)
+                    np.testing.assert_array_equal(custom, broad)
+                else:
+                    self.assertTrue(soft[marrow].all())
+
+    def test_soft_tissue_filters_only_detached_aerated_support_bracketed_by_two_rails(self):
+        y, x = np.ogrid[:180, :220]
+        body = ((y - 72) / 30) ** 2 + ((x - 108) / 49) ** 2 <= 1
+        true_fat = (y - 66) ** 2 + (x - 122) ** 2 <= 10 ** 2
+        bone = (y - 77) ** 2 + (x - 91) ** 2 <= 9 ** 2
+        object_area = ((y - 131) / 15) ** 2 + ((x - 105) / 20) ** 2 <= 1
+        object_fat = (y - 131) ** 2 + (x - 105) ** 2 <= 10 ** 2
+        first_pore = (y - 131) ** 2 + (x - 101) ** 2 <= 2 ** 2
+        second_pore = (y - 131) ** 2 + (x - 109) ** 2 <= 2 ** 2
+        pore = first_pore | second_pore
+        object_pixels = object_fat & ~pore
+        plane = np.full((180, 220), -950, np.int16)
+        plane[body] = 48
+        plane[true_fat] = -100
+        plane[bone] = 580
+        plane[34:133, 27:30] = 250
+        plane[34:133, 186:189] = 250
+        plane[object_area] = 8
+        plane[object_fat] = -108
+        plane[pore] = -290
+        cases = (
+            "detached_support", "one_rail", "no_pore", "tissue_connection",
+            "cropped", "padding", "neighbor_tissue", "neighbor_padding", "single_pore", "solid_core",
+        )
+        for case in cases:
+            with self.subTest(case=case):
+                hu = plane.copy()
+                available = true_fat
+                candidate = object_pixels
+                if case == "one_rail":
+                    hu[34:133, 186:189] = -950
+                elif case == "no_pore":
+                    hu[pore] = -108
+                elif case == "single_pore":
+                    hu[second_pore] = -108
+                elif case == "solid_core":
+                    hu[object_area & ((y - 130) ** 2 + (x - 120) ** 2 <= 4 ** 2)] = 45
+                elif case == "tissue_connection":
+                    hu[96:120, 103:108] = -90
+                elif case == "cropped":
+                    hu, available, candidate = hu[:144], available[:144], candidate[:144]
+                elif case == "padding":
+                    hu[131, 126] = -2999
+
+                directory = self.root / f"end_support_{case}"
+                directory.mkdir()
+                series = generate_uid()
+                for z in range(3):
+                    path = directory / f"{z}.dcm"
+                    acquired = hu
+                    has_padding = case == "padding"
+                    if z == 2 and case in ("neighbor_tissue", "neighbor_padding"):
+                        acquired = hu.copy()
+                        if case == "neighbor_tissue":
+                            acquired[96:120, 103:108] = -90
+                        else:
+                            acquired[131, 125] = -2999
+                            has_padding = True
+                    _write_min_dcm(
+                        str(path), acquired.shape, series, z + 1, z + 1, pixels=acquired,
+                        intercept=0, rescale_type="HU", pixel_spacing=(1., 1.),
+                    )
+                    if has_padding:
+                        dataset = dcmread(path)
+                        dataset.add_new((0x0028, 0x0120), "SS", -2999)
+                        dataset.save_as(path)
+
+                self.v.load_data(str(directory))
+                source = self.v._active_source
+                whole = fat_mask(source)[1].astype(bool)
+                soft = fat_mask(source, soft_tissue_only=True)[1].astype(bool)
+                self.assertTrue(whole[candidate].all())
+                self.assertTrue(soft[available].all())
+                if case == "detached_support":
+                    np.testing.assert_array_equal(whole & ~soft, candidate)
+                    custom = fat_mask(source, -191, -30, soft_tissue_only=True)[1].astype(bool)
+                    np.testing.assert_array_equal(custom, whole)
+                else:
+                    self.assertTrue(soft[candidate].all())
 
     def test_surface_ramp_filter_preserves_thin_and_broad_fat_without_acquired_ramp(self):
         from workstation_ui.object_masks import _exclude_air_transitions, _exclude_native_ray_ramps

@@ -1,0 +1,49 @@
+{
+  "modality": "fat",
+  "old_case_retest_complete": true,
+  "packages": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/renal_tracking.py": "4fb8f38a8da979540bd9698999cafa793848559e970ad94b471c33c424e8e9d9",
+      "workstation_ui/renal_refinement.py": "f1e4e85704a131bdc81e3d058d037743d173e7013bbe6860774a59d36027761d",
+      "workstation_ui/object_masks.py": "f6171dcd784384214a115eb890bc9051f7d4e986e01d1b24482dbf344e0991d4",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1"
+    }
+  },
+  "fat_mode_parameters": {
+    "baseline": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    },
+    "candidate": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    }
+  },
+  "prediction_dirs": {
+    "baseline": "/Users/sc/01_Projects/MUI/experiments/.seg3d_cache/real_reference_mass_fat_20261128/fat_v9_256_260/masks_v7",
+    "candidate": "/Users/sc/01_Projects/MUI/experiments/.seg3d_cache/real_reference_mass_fat_20261128/fat_v9_256_260/masks_v9"
+  },
+  "subjects": [
+    256,
+    257,
+    258,
+    259,
+    260
+  ],
+  "labels": {
+    "baseline": "v7",
+    "candidate": "v9"
+  },
+  "registered_after_eligibility_receipt_sha256": "9bfdc610685b6c4794ab446eee651876c58032998a49228671f365cf286f9e6f",
+  "utc": "2026-11-28T08:30:21.976726+00:00"
+}

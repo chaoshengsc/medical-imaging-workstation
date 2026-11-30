@@ -1,0 +1,34 @@
+{
+  "case": 56,
+  "source": {
+    "imaging.nii.gz": "bceeed3355ab099678d5ef009cb8a0258eac51fb6fc2530017fe702434c46140",
+    "kidney_instance-1_annotation-1.nii.gz": "f62ea8276b27e0c85be1751f9efac2c77c5d3ec046ff421da9609c0dddd97a47",
+    "kidney_instance-1_annotation-2.nii.gz": "e61514a56273d0093e49add85fcbfd6408274d6d7379408ea6c7e05bd977de03",
+    "kidney_instance-1_annotation-3.nii.gz": "8a64216e144c9ff4beddb2a6206a3ce0bdd245e09c6c6bc0d4b044bbcd66dad7",
+    "kidney_instance-2_annotation-1.nii.gz": "a89aa9fd4617a188bf4cdcded12a5e9928cfc182789b6da9e5aec7b42ced07da",
+    "kidney_instance-2_annotation-2.nii.gz": "6912b1e2da10408a4321ebb90963e3ce98c964a8ea96fd9c44f4f2230bebae9c",
+    "kidney_instance-2_annotation-3.nii.gz": "f38f2ae639e0113f04ef3f95ea79a71574d32aa3e6a6a65305c78c6a33c1e390",
+    "segmentation.nii.gz": "b6f46c33a82ea097e0bc06fe53320419c189a3fcf8bed341f90d60ead6ac7d14"
+  },
+  "native_shape_zyx": [
+    90,
+    512,
+    512
+  ],
+  "native_spacing_xyz": [
+    0.78125,
+    0.78125,
+    5.0
+  ],
+  "source_modules": {
+    "renal_terminal_texture": "ce78a2d79cc93269da1075f7b54a70cda7542e987eef3124a8dde4d0a3eb0faa",
+    "renal_refinement": "d5f483ed80899a8f8673a1d2b9f9c89050b27a92dd90f098a7ec386f14fd7f73",
+    "renal_tracking": "b36fa994bd0eebdf61d12345b09c1907667c7337e8ff080f5e8aca334e097c4b",
+    "renal_hypodense_lobe": "78d13a90f6470fe9fb182441ff4387300344d77f14f9bfdce187c5ef0942f673",
+    "renal_prior_switch": "d45183243a99dc9a988c32e31719fbd979d933a8c926e472b09bac715781ca37",
+    "renal_terminal_branch": "ea592a378be5afc48a55c0f9083e86b98d50722decc1c568838f7dc0df3c7789",
+    "renal_visible_section": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6",
+    "renal_terminal_lobe": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091"
+  },
+  "binding": "paired_replay.load_case verified CT/manual affine and source hashes, and organ prior origin"
+}

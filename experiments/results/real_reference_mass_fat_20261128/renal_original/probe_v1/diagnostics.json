@@ -1,0 +1,125 @@
+[
+  {
+    "fraction": 0.5,
+    "diagnostics": {
+      "terminal_review": [
+        {
+          "direction": 1,
+          "reason": "local_model_divergence",
+          "first_z0": 69,
+          "last_z0": 72,
+          "last_accepted_z0": 70,
+          "focus_z0": 71
+        }
+      ],
+      "ct_branch_optional_z0": [
+        71
+      ],
+      "ct_branch_diagnostics": [
+        {
+          "pivot_z0": 63,
+          "model_shift_mm": 48.205376434765206,
+          "anchor_yx": [
+            270.3492063492063,
+            359.0
+          ],
+          "radius_mm": 33.62836606786793,
+          "planes": [
+            [
+              71,
+              161.0,
+              0.63,
+              0.012,
+              [
+                274.7371828990237,
+                354.02636822787196
+              ]
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "fraction": 0.25,
+    "diagnostics": {
+      "terminal_review": [
+        {
+          "direction": 1,
+          "reason": "abrupt_terminal_section",
+          "first_z0": 70,
+          "last_z0": 72,
+          "last_accepted_z0": 70,
+          "focus_z0": 71
+        }
+      ],
+      "ct_branch_optional_z0": [
+        71
+      ],
+      "ct_branch_diagnostics": [
+        {
+          "pivot_z0": 63,
+          "model_shift_mm": 48.205376434765206,
+          "anchor_yx": [
+            270.3492063492063,
+            359.0
+          ],
+          "radius_mm": 33.62836606786793,
+          "planes": [
+            [
+              71,
+              161.0,
+              0.63,
+              0.012,
+              [
+                274.7371828990237,
+                354.02636822787196
+              ]
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "fraction": 0.75,
+    "diagnostics": {
+      "terminal_review": [
+        {
+          "direction": 1,
+          "reason": "abrupt_terminal_section",
+          "first_z0": 70,
+          "last_z0": 72,
+          "last_accepted_z0": 70,
+          "focus_z0": 71
+        }
+      ],
+      "ct_branch_optional_z0": [
+        71
+      ],
+      "ct_branch_diagnostics": [
+        {
+          "pivot_z0": 63,
+          "model_shift_mm": 48.205376434765206,
+          "anchor_yx": [
+            270.3492063492063,
+            359.0
+          ],
+          "radius_mm": 33.62836606786793,
+          "planes": [
+            [
+              71,
+              161.0,
+              0.63,
+              0.012,
+              [
+                274.7371828990237,
+                354.02636822787196
+              ]
+            ]
+          ]
+        }
+      ]
+    }
+  }
+]

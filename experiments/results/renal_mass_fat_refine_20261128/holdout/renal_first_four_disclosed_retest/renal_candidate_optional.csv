@@ -1,0 +1,13 @@
+case,side,seed_fraction,seed_1based,variant,source_1based,relative_to_last_ref,added_tp,added_fp,added_tumor_tp,added_cyst_tp,outside_any_reference_plane,contralateral_intersection
+case_00030,left,0.5,18,candidate,35,1,0,1323,0,0,True,0
+case_00030,left,0.25,10,candidate,35,1,0,1119,0,0,True,0
+case_00030,left,0.75,26,candidate,35,1,0,1205,0,0,True,0
+case_00032,left,0.5,132,candidate,153,0,8,1,0,0,False,0
+case_00032,left,0.25,121,candidate,153,0,8,1,0,0,False,0
+case_00032,left,0.75,143,candidate,153,0,8,1,0,0,False,0
+case_00041,left,0.25,13,candidate,45,0,189,3,187,0,False,0
+case_00041,left,0.75,35,candidate,45,0,189,3,187,0,False,0
+case_00044,left,0.5,62,candidate,50,-25,42,0,0,0,False,0
+case_00044,left,0.25,56,candidate,50,-25,36,0,0,0,False,0
+case_00044,left,0.25,56,candidate,75,0,41,0,0,0,False,0
+case_00044,left,0.75,69,candidate,50,-25,40,0,0,0,False,0

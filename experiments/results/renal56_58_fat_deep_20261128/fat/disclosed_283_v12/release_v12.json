@@ -1,0 +1,356 @@
+{
+  "state": "frozen v12 passed all disclosed replays; eligible for an independent unopened cohort",
+  "baseline_object_masks_sha256": "a17195caf7226b5eb5827d37b6ab2bf3680f454561f4f74410922911e4b2f273",
+  "candidate_object_masks_sha256": "04fc5c0afd6a9511eca409d3272b828bbf09bd4fe1dd61b32268526a845e3410",
+  "v11_evidence_retained_sha256": "575b098da26676eed0682752347c8c6fac712d5a05d0f2744332b06b8d7a81f4",
+  "clinical_scope": "Post-disclosure engineering retest on 55 C3 single-plane references and 45 SAROS compartment planes. Case 283 motivated this change and is not independent evidence for v12.",
+  "official_data_protocol": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9346108/",
+  "source_dataset": "https://doi.org/10.6084/m9.figshare.18480917.v1",
+  "functional_controls": {
+    "generic_presets_unchanged": 55,
+    "custom_soft_presets_unchanged": 110,
+    "custom_hu_ranges": [
+      [
+        -190,
+        -40
+      ],
+      [
+        -220,
+        -30
+      ]
+    ],
+    "strong_positive_volume": {
+      "skin_supported_object_on_native_283_fp_removed": 2898,
+      "two_independent_mineral_foci_target_removed": 12,
+      "closed_air_target_removed_per_layer": [
+        17,
+        17,
+        17,
+        17,
+        17
+      ]
+    },
+    "independent_protections": {
+      "case283_four_slice_remote_reconnection_retained_voxels_in_furthest_slice": 2898,
+      "native_3d_air_opening_retained_per_layer": [
+        17,
+        17,
+        17,
+        17,
+        17
+      ],
+      "joined_single_mineral_focus_retained": 12,
+      "unaffected_adjacent_bone_fat_retained": 140,
+      "nine_appendage_crop_padding_controls_passed": true
+    }
+  },
+  "c3": {
+    "older45": {
+      "all": {
+        "reference": 793716,
+        "old_tp": 790749,
+        "new_tp": 790749,
+        "old_fp": 19710,
+        "new_fp": 19710,
+        "old_fn": 2967,
+        "new_fn": 2967,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 0,
+        "fp_added": 0
+      },
+      "deep": {
+        "reference": 793335,
+        "old_tp": 790514,
+        "new_tp": 790514,
+        "old_fp": 13908,
+        "new_fp": 13908,
+        "old_fn": 2821,
+        "new_fn": 2821,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 0,
+        "fp_added": 0
+      },
+      "far_deep": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 4110,
+        "new_fp": 4110,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 0,
+        "fp_added": 0
+      },
+      "internal5_deep": {
+        "reference": 658774,
+        "old_tp": 656270,
+        "new_tp": 656270,
+        "old_fp": 7811,
+        "new_fp": 7811,
+        "old_fn": 2504,
+        "new_fn": 2504,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 0,
+        "fp_added": 0
+      },
+      "far_internal5_deep": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 3187,
+        "new_fp": 3187,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 0,
+        "fp_added": 0
+      },
+      "changed_subjects": []
+    },
+    "recent10": {
+      "all": {
+        "reference": 154278,
+        "old_tp": 154270,
+        "new_tp": 154270,
+        "old_fp": 5531,
+        "new_fp": 2633,
+        "old_fn": 8,
+        "new_fn": 8,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2898,
+        "fp_added": 0
+      },
+      "deep": {
+        "reference": 154267,
+        "old_tp": 154265,
+        "new_tp": 154265,
+        "old_fp": 4943,
+        "new_fp": 2083,
+        "old_fn": 2,
+        "new_fn": 2,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2860,
+        "fp_added": 0
+      },
+      "far_deep": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 4185,
+        "new_fp": 1325,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2860,
+        "fp_added": 0
+      },
+      "internal5_deep": {
+        "reference": 127794,
+        "old_tp": 127794,
+        "new_tp": 127794,
+        "old_fp": 3601,
+        "new_fp": 1161,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2440,
+        "fp_added": 0
+      },
+      "far_internal5_deep": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 3157,
+        "new_fp": 717,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2440,
+        "fp_added": 0
+      },
+      "changed_subjects": [
+        283
+      ]
+    },
+    "failure283": {
+      "all": {
+        "reference": 19935,
+        "old_tp": 19935,
+        "new_tp": 19935,
+        "old_fp": 3307,
+        "new_fp": 409,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2898,
+        "fp_added": 0
+      },
+      "deep": {
+        "reference": 19932,
+        "old_tp": 19932,
+        "new_tp": 19932,
+        "old_fp": 3077,
+        "new_fp": 217,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2860,
+        "fp_added": 0
+      },
+      "far_deep": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 2882,
+        "new_fp": 22,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2860,
+        "fp_added": 0
+      },
+      "internal5_deep": {
+        "reference": 16113,
+        "old_tp": 16113,
+        "new_tp": 16113,
+        "old_fp": 2574,
+        "new_fp": 134,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2440,
+        "fp_added": 0
+      },
+      "far_internal5_deep": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 2450,
+        "new_fp": 10,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2440,
+        "fp_added": 0
+      },
+      "changed_subjects": [
+        283
+      ]
+    },
+    "all55": {
+      "all": {
+        "reference": 947994,
+        "old_tp": 945019,
+        "new_tp": 945019,
+        "old_fp": 25241,
+        "new_fp": 22343,
+        "old_fn": 2975,
+        "new_fn": 2975,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2898,
+        "fp_added": 0
+      },
+      "deep": {
+        "reference": 947602,
+        "old_tp": 944779,
+        "new_tp": 944779,
+        "old_fp": 18851,
+        "new_fp": 15991,
+        "old_fn": 2823,
+        "new_fn": 2823,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2860,
+        "fp_added": 0
+      },
+      "far_deep": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 8295,
+        "new_fp": 5435,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2860,
+        "fp_added": 0
+      },
+      "internal5_deep": {
+        "reference": 786568,
+        "old_tp": 784064,
+        "new_tp": 784064,
+        "old_fp": 11412,
+        "new_fp": 8972,
+        "old_fn": 2504,
+        "new_fn": 2504,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2440,
+        "fp_added": 0
+      },
+      "far_internal5_deep": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 6344,
+        "new_fp": 3904,
+        "old_fn": 0,
+        "new_fn": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "fp_removed": 2440,
+        "fp_added": 0
+      },
+      "changed_subjects": [
+        283
+      ]
+    }
+  },
+  "saros": {
+    "old_selected": 3646001,
+    "old_selected_subcut": 2347374,
+    "old_selected_deeper_subcut": 2181656,
+    "new_selected": 3646001,
+    "new_selected_subcut": 2347374,
+    "new_selected_deeper_subcut": 2181656,
+    "removed_total": 0,
+    "removed_in_subcut": 0,
+    "removed_in_deeper_subcut": 0,
+    "removed_in_abdominal_cavity": 0,
+    "added_total": 0,
+    "added_in_subcut": 0,
+    "added_in_deeper_subcut": 0,
+    "added_in_abdominal_cavity": 0
+  },
+  "saros_full_volume_lengths": {
+    "SAROS-1": 97,
+    "SAROS-2": 50,
+    "SAROS-3": 90
+  },
+  "saros_limit": "Whole native volumes entered v12; manual compartments exist on 45 selected layers. Compartment masks do not provide voxelwise total abdominal adipose truth.",
+  "result_sha256": {
+    "native_283.json": "b7f18d0c751188d772be52d574f334498abb330e22e068d801bc7815af752775",
+    "final_disclosed55.csv": "aa30ac0caf7fac399f709f90558486dcb7b499e930eaef109368dd49c6b549d5",
+    "final_whole_saros45.csv": "9109cb19de0d753c9ae32cfe0f289b141526c044652e755e7e502c59b6df43d8",
+    "diagnose_283.py": "b2ebdd2b7e813c16af4de54b2c87f5c8a8ce3438db49a76cf343f81172bcdca1",
+    "replay_v12.py": "ab917e7dfe9a0cbf190ee03040938d6ff72b9ebc25b3a26541198e95584c3a4a"
+  }
+}

@@ -1,0 +1,5 @@
+case,side,seed_fraction,seed_1based,parenchyma_reference,parenchyma_old_tp,parenchyma_old_fn,parenchyma_new_tp,parenchyma_new_fn,parenchyma_gained_tp,parenchyma_lost_tp,tumor_reference,tumor_old_tp,tumor_old_fn,tumor_new_tp,tumor_new_fn,tumor_gained_tp,tumor_lost_tp,cyst_reference,cyst_old_tp,cyst_old_fn,cyst_new_tp,cyst_new_fn,cyst_gained_tp,cyst_lost_tp,mode,source_1based,reference_voxels,new_tp,new_fp,new_fn,old_tp,old_fp,old_fn,gained_tp,lost_tp,added_fp,removed_fp,gained_tumor,lost_tumor
+case_00092,right,0.75,70,141,65,76,0,141,0,65,13175,12750,425,4471,8704,0,8279,0,0,0,0,0,0,0,default,71,13316,4471,0,8845,12815,285,501,0,8344,0,285,0,8279
+case_00092,right,0.75,70,63,4,59,0,63,0,4,11387,10974,413,4242,7145,0,6732,0,0,0,0,0,0,0,default,72,11450,4242,0,7208,10978,2087,472,0,6736,0,2087,0,6732
+case_00092,right,0.75,70,141,65,76,0,141,0,65,13175,12750,425,4471,8704,0,8279,0,0,0,0,0,0,0,all_optional,71,13316,4471,0,8845,12815,285,501,0,8344,0,285,0,8279
+case_00092,right,0.75,70,63,4,59,0,63,0,4,11387,10974,413,4242,7145,0,6732,0,0,0,0,0,0,0,all_optional,72,11450,4242,0,7208,10978,2087,472,0,6736,0,2087,0,6732

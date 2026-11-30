@@ -1,0 +1,9 @@
+case,side,source_1based,distinct_tumor_instances,distinct_public_delineations_per_instance,reference_semantic_tumor,unanimous_voxels,majority_voxels,any_voxels,disagreement_voxels,released_semantic_xor_majority
+case_00070,right,36,1,3,1080,0,1080,1809,1809,0
+case_00070,right,37,1,3,0,0,0,0,0,0
+case_00078,left,192,1,3,30,22,30,44,22,0
+case_00078,left,193,1,3,0,0,0,0,0,0
+case_00079,left,68,1,3,4313,4155,4313,4572,417,0
+case_00079,left,69,1,3,0,0,0,0,0,0
+case_00084,right,227,1,3,189,179,189,203,24,0
+case_00084,right,228,1,3,57,0,57,58,58,0

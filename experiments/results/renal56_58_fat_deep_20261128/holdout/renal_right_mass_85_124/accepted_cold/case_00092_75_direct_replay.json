@@ -1,0 +1,54 @@
+{
+  "case": "case_00092",
+  "side": "right",
+  "fraction": 0.75,
+  "seed_1based": 70,
+  "case_source_sha256": "0e5beede1e2deec31a4bf8f6c0cd51c47e053c3a4644341a4178678be59131f4",
+  "candidate_manifest_sha256": "eff963f7034f36e76230a71652e34188836aeba4cdad4a20548d0c5ead692a4a",
+  "observed_fresh_product_call": {
+    "ct_branch_default_z0": [],
+    "ct_branch_optional_z0": [],
+    "ct_resolved_section_z0": [],
+    "ct_terminal_lobe_z0": [],
+    "ct_competing_organ_trim_z0": [],
+    "ct_retagged_mass_z0": [],
+    "ct_attached_low_density_lobe_z0": [
+      70,
+      71
+    ],
+    "branch_probe_count": 0,
+    "observed_calls": {
+      "dark_renal_lobe": 1
+    },
+    "fusion_reason": "low_or_ambiguous_seed_overlap"
+  },
+  "roundtrip_matches_original_scored_deltas": true,
+  "layers": [
+    {
+      "source1": 71,
+      "old": 13100,
+      "new": 4471,
+      "tumor_lost_tp": 8279,
+      "parenchyma_lost_tp": 65,
+      "removed_fp": 285,
+      "added_fp": 0,
+      "gained_tp": 0,
+      "lost_tp": 8344
+    },
+    {
+      "source1": 72,
+      "old": 13065,
+      "new": 4242,
+      "tumor_lost_tp": 6732,
+      "parenchyma_lost_tp": 4,
+      "removed_fp": 2087,
+      "added_fp": 0,
+      "gained_tp": 0,
+      "lost_tp": 6736
+    }
+  ],
+  "arrays_path": "/Users/sc/01_Projects/MUI/experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/renal_right_mass_85_124/triggered_review/case_00092_75/native_arrays.npz",
+  "arrays_sha256": "69b3ca1b66eb64946cde1fff247ac7246765ff95ca58bb28f4317845de739a67",
+  "figure_path": "/Users/sc/01_Projects/MUI/experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/renal_right_mass_85_124/triggered_review/case_00092_75/paired_native_planes.png",
+  "figure_sha256": "e3c46a7c6a8bbdf57dca4de3aafcf81705d53fe4dd4baa8738c90140c751bcc8"
+}

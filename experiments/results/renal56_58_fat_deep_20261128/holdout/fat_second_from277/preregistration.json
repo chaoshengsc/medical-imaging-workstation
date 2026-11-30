@@ -1,0 +1,21 @@
+{
+  "fat": {
+    "available_ids_from": 277,
+    "planned": [
+      277,
+      278,
+      279,
+      280,
+      281
+    ],
+    "previous_release_max": 276,
+    "order": "First five complete eligible distinct subjects with DICOM/TAG5/same-source NIfTI from public 277 ascending; include every missing or rejected ordinal in the receipt. Compare to all previous 56 patient/study/SOP source keys. One fixed second group regardless of the results from 272\u2013276.",
+    "outcomes": "Whole native plane; deep >1.5mm from air; distance from manual fat; near-air/exterior. Additions/removals of FP and annotated true fat by default and soft mode. Report all FN, lost/recovered tissue within calibrated [-190,-30] HU, below, above and invalid including native pixel padding. Never score prior to release."
+  },
+  "baseline_commit": "452c3a1f65e774366ec08614132c708453bc7aa2",
+  "first_group_independent": true,
+  "planned_before_any_new_case_prediction": true,
+  "score_both_groups_with_same_final_candidate": true,
+  "report": "Single first 5, distinct second 5, then combined patient count and per-patient benefits/harms.",
+  "reused_supplemental_depth5mm_criterion": "90c61fee47340a968492622ea9c75bfd3f46e874b6e5f94e5d006a9794f58244"
+}

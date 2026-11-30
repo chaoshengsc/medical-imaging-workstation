@@ -1,0 +1,3 @@
+case,side,fraction,mode,seed_1based,seed_locked,source_manifest_sha256,model_used,optional_planes,nonseed_tp,nonseed_fp,nonseed_fn,nonseed_dice,superior_miss_mm,superior_over_mm,inferior_miss_mm,inferior_over_mm,fp_above,opposite_intersection,upper2_tp,upper2_fp,upper2_fn,upper2_tumor_ref,upper2_tumor_tp,whole_tp,whole_fp,whole_fn,whole_tumor_tp,whole_tumor_fn
+case_00015,left,0.25,default,17,True,dd3a339e29f6ea8cd5cbf7dc66c2959e4f2099393505060b2ab9b3422e8ea539,True,0,128784,1281,14535,0.9421473092792556,6.0,0.0,3.0,0.0,0,0,0,0,72,0,0,134183,1281,14535,10940,742
+case_00015,left,0.25,all_optional,17,True,dd3a339e29f6ea8cd5cbf7dc66c2959e4f2099393505060b2ab9b3422e8ea539,True,0,128784,1281,14535,0.9421473092792556,6.0,0.0,3.0,0.0,0,0,0,0,72,0,0,134183,1281,14535,10940,742

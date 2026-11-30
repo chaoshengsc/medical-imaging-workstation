@@ -1,0 +1,20 @@
+{
+  "reason": "Final product added a native resolved-section module with a function-local import. This adds module hash + runtime source binding and records the returned evidence layer numbers. Every original mask score and eligibility threshold remains as preregistered.",
+  "product_signatures": {
+    "renal_visible_section": "302d153428c16450aac34c5dc26af1ab459bfea0fc1d9b68325d0260605b2df4",
+    "renal_terminal_branch": "af37daa4365521a438c8864a9f9dda83b750b2821dc65db5967551460abebc23",
+    "object_masks": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1",
+    "object_bundle": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+    "renal_tracking": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "__init__": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+    "renal_refinement": "32c86e618b8137619dc8c49d7c6ec1d24039f4b2c2d41f09878ac03c4bdda8bc"
+  },
+  "late_adapter_sha256": {
+    "score_renal_package.py": "e0604b4ef01d3477b05f987d3bf059b97c153b3145823c0acc9bee3a7048b08b",
+    "frozen_renal_import.py": "6c9738ad26e797ecfe0f1a30298e6381c4b204702127e67e2cc44362ac2a3c5c",
+    "renal_voxel_changes.py": "ad92ddb016f6336badf7bbb82335200b4da6c514a6e3dbeddf40ed90f530b9f3",
+    "tumor_cap_counts.py": "5b65c448752cc28e5a72af695e80f163b7f0273f3e50dcf8487b882a0badbbc2",
+    "summarize_target_renal.py": "0f462c3724ac8fb9bccaf2f647b28354043da1ef65d5ccf3c0f5d481a5e2c82b"
+  },
+  "new_kidney_scoring_has_started": false
+}

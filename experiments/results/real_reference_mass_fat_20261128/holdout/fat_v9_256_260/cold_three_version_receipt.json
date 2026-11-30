@@ -1,0 +1,276 @@
+{
+  "patients": [
+    256,
+    257,
+    258,
+    259,
+    260
+  ],
+  "scope": "Strictly paired distinct C3 patients, single-plane. Each version scored once per image; original immutable masks reused for all three pairings.",
+  "contrasts": {
+    "v7_to_v8": {
+      "all": {
+        "reference": 73764,
+        "old_tp": 73763,
+        "new_tp": 73763,
+        "old_fp": 2441,
+        "new_fp": 2301,
+        "old_fn": 1,
+        "new_fn": 1,
+        "fp_removed": 140,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.9813677470441681,
+        "new_dice": 0.9827575114156699,
+        "old_area_bias_cm2": 0.94867479843512,
+        "new_area_bias_cm2": 0.8937141998638001
+      },
+      "deep": {
+        "reference": 73676,
+        "old_tp": 73676,
+        "new_tp": 73676,
+        "old_fp": 1695,
+        "new_fp": 1628,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 67,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.9847150570146349,
+        "new_dice": 0.9854188942610107,
+        "old_area_bias_cm2": 0.67683023995251,
+        "new_area_bias_cm2": 0.6489972534925361
+      },
+      "skin_air": {
+        "reference": 88,
+        "old_tp": 87,
+        "new_tp": 87,
+        "old_fp": 654,
+        "new_fp": 654,
+        "old_fn": 1,
+        "new_fn": 1,
+        "fp_removed": 0,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.04922206506364922,
+        "new_dice": 0.04922206506364922,
+        "old_area_bias_cm2": 0.23826326091178604,
+        "new_area_bias_cm2": 0.23826326091178604
+      },
+      "cavity_air": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 92,
+        "new_fp": 19,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 73,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.0,
+        "new_dice": 0.0,
+        "old_area_bias_cm2": 0.033581297570824,
+        "new_area_bias_cm2": 0.006453685459478001
+      },
+      "far_gt3mm": {
+        "old_fp": 825,
+        "new_fp": 758,
+        "fp_removed": 67,
+        "fp_added": 0
+      },
+      "all_5_defaults_bitwise_equal": true,
+      "csv_sha256": "be76c02fb8960c022f5de74819d7826a220670fda64735347965cff385d3d7f7",
+      "distance_csv_sha256": "d22e514a2981897ab8ea8bde652d791413721de1f1c32d19be748d92da564272"
+    },
+    "v8_to_v9": {
+      "all": {
+        "reference": 73764,
+        "old_tp": 73763,
+        "new_tp": 73763,
+        "old_fp": 2301,
+        "new_fp": 1977,
+        "old_fn": 1,
+        "new_fn": 1,
+        "fp_removed": 324,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.9827575114156699,
+        "new_dice": 0.9837177444926902,
+        "old_area_bias_cm2": 0.8937141998638001,
+        "new_area_bias_cm2": 0.7796839779862721
+      },
+      "deep": {
+        "reference": 73676,
+        "old_tp": 73676,
+        "new_tp": 73676,
+        "old_fp": 1628,
+        "new_fp": 1457,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 171,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.9854188942610107,
+        "new_dice": 0.9859284328782351,
+        "old_area_bias_cm2": 0.6489972534925361,
+        "new_area_bias_cm2": 0.589268056187314
+      },
+      "skin_air": {
+        "reference": 88,
+        "old_tp": 87,
+        "new_tp": 87,
+        "old_fp": 654,
+        "new_fp": 501,
+        "old_fn": 1,
+        "new_fn": 1,
+        "fp_removed": 153,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.04922206506364922,
+        "new_dice": 0.06094570928196147,
+        "old_area_bias_cm2": 0.23826326091178604,
+        "new_area_bias_cm2": 0.18396223633948
+      },
+      "cavity_air": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 19,
+        "new_fp": 19,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 0,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.0,
+        "new_dice": 0.0,
+        "old_area_bias_cm2": 0.006453685459478001,
+        "new_area_bias_cm2": 0.006453685459478001
+      },
+      "far_gt3mm": {
+        "old_fp": 758,
+        "new_fp": 590,
+        "fp_removed": 168,
+        "fp_added": 0
+      },
+      "all_5_defaults_bitwise_equal": true,
+      "csv_sha256": "77033c51ecca3cc92159a4fd9d5d99451d552cdbadbd747ee9dcf751502b475d",
+      "distance_csv_sha256": "e30b3d712c88a2935025d2728a756007168d1e034ea233103d1c89b0f7d894ac"
+    },
+    "v7_to_v9": {
+      "all": {
+        "reference": 73764,
+        "old_tp": 73763,
+        "new_tp": 73763,
+        "old_fp": 2441,
+        "new_fp": 1977,
+        "old_fn": 1,
+        "new_fn": 1,
+        "fp_removed": 464,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.9813677470441681,
+        "new_dice": 0.9837177444926902,
+        "old_area_bias_cm2": 0.94867479843512,
+        "new_area_bias_cm2": 0.7796839779862721
+      },
+      "deep": {
+        "reference": 73676,
+        "old_tp": 73676,
+        "new_tp": 73676,
+        "old_fp": 1695,
+        "new_fp": 1457,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 238,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.9847150570146349,
+        "new_dice": 0.9859284328782351,
+        "old_area_bias_cm2": 0.67683023995251,
+        "new_area_bias_cm2": 0.589268056187314
+      },
+      "skin_air": {
+        "reference": 88,
+        "old_tp": 87,
+        "new_tp": 87,
+        "old_fp": 654,
+        "new_fp": 501,
+        "old_fn": 1,
+        "new_fn": 1,
+        "fp_removed": 153,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.04922206506364922,
+        "new_dice": 0.06094570928196147,
+        "old_area_bias_cm2": 0.23826326091178604,
+        "new_area_bias_cm2": 0.18396223633948
+      },
+      "cavity_air": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 92,
+        "new_fp": 19,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 73,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "old_dice": 0.0,
+        "new_dice": 0.0,
+        "old_area_bias_cm2": 0.033581297570824,
+        "new_area_bias_cm2": 0.006453685459478001
+      },
+      "far_gt3mm": {
+        "old_fp": 825,
+        "new_fp": 590,
+        "fp_removed": 235,
+        "fp_added": 0
+      },
+      "all_5_defaults_bitwise_equal": true,
+      "csv_sha256": "c5af928c307576786d9fbdd2acfca79f6832893ad6ac3f93155049b3617db750",
+      "distance_csv_sha256": "54ad5ea0e772d18e2a0746d42efb1908083254305cf962146c4fa7733bd275eb"
+    }
+  },
+  "soft_mask_sha256": {
+    "256": {
+      "v7": "07e45cc23bd31a52cfbcba25722fc8885bd8e6a1791e0b58c44fa05fff51214b",
+      "v8": "50f2c31ef89be1385d0fd7b4a97fcdcaa2a1b098c1c7ef8d17e4434e7af7f7bc",
+      "v9": "50f2c31ef89be1385d0fd7b4a97fcdcaa2a1b098c1c7ef8d17e4434e7af7f7bc"
+    },
+    "257": {
+      "v7": "9fbc2e4947ac634f47065904b15022b55b1fed8472746f9406e69088004c11b9",
+      "v8": "438c5e8ba3523ab73b81375b404b13e56fb2b84861d28e6e34e1dc634bc3bf08",
+      "v9": "1344e716ca1299bfeff18d021eb4bba05ade3b551e86fc95b78d7b0b02ce8441"
+    },
+    "258": {
+      "v7": "16602f645f4a917187b0eb3320554e57f787dfaccdf6ac1dfeb9d15f49cecd3d",
+      "v8": "2a7f928dfc4152df242cbe65cff33f34140594b122fc8b7237cad76228723378",
+      "v9": "2a7f928dfc4152df242cbe65cff33f34140594b122fc8b7237cad76228723378"
+    },
+    "259": {
+      "v7": "c678c1f7bc9a78b1eb50b7c3297cbd4765f8b89457455d12e92d3d5f663ba1d3",
+      "v8": "48cb5d447f61175b7f1b549bcdc26a267268b313852a9187bec337e49080798d",
+      "v9": "48cb5d447f61175b7f1b549bcdc26a267268b313852a9187bec337e49080798d"
+    },
+    "260": {
+      "v7": "d804f7c4edd825cfc6317d27edefa66482e2a4db073417f78a26e8f1248484c6",
+      "v8": "c2e214c0601609cc4658a3a1ca3c1eddd4c73f3d724ba1a13c037f9a527be033",
+      "v9": "17db343f6b2de6732c8e9b23ad309fdd8411c9b585c0ec2c55959bca9d4b5814"
+    }
+  }
+}

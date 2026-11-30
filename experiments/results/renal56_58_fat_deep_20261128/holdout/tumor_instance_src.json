@@ -1,0 +1,74 @@
+[
+  {
+    "case": "case_00070",
+    "file": "tumor_instance-1_annotation-1.nii.gz",
+    "git_blob": "f069d7babc62ccceaea404dc29ed52f74051f9f3",
+    "sha256": "b36e94af91cdf2819b0e66ef7edb148886b4b48e95dddb97b477ddac2a47db5f"
+  },
+  {
+    "case": "case_00070",
+    "file": "tumor_instance-1_annotation-2.nii.gz",
+    "git_blob": "6a8c5c14ffd08222d0e000cf7a417022a914474d",
+    "sha256": "2f935dee25117864682b45576767e5e7a96268aba92de21aefb8483c6bacb836"
+  },
+  {
+    "case": "case_00070",
+    "file": "tumor_instance-1_annotation-3.nii.gz",
+    "git_blob": "955b86deddb97ff72af169b21b399e0281709790",
+    "sha256": "7e10768a15385162d6209519c05c3b98be53429970729856dc576af6064bfcff"
+  },
+  {
+    "case": "case_00078",
+    "file": "tumor_instance-1_annotation-1.nii.gz",
+    "git_blob": "ecd63f3bfe7aa34ca58e62a3ec4fbf210f1b705a",
+    "sha256": "8101a7a1502652647229fe346734f97e5b9244dd4827a88d36a899ce7be787dc"
+  },
+  {
+    "case": "case_00078",
+    "file": "tumor_instance-1_annotation-2.nii.gz",
+    "git_blob": "34e9e2e41130ccc424920580ef5feed2a74974f4",
+    "sha256": "84e249ac86bf42df4fe2126b7c1b4db760510d38208e1ef6814cf3f292c9818e"
+  },
+  {
+    "case": "case_00078",
+    "file": "tumor_instance-1_annotation-3.nii.gz",
+    "git_blob": "3ce3d06458d29e321be4971fa3b120d2a31ecb6b",
+    "sha256": "0b8a72c3387f258944526bd68cdbc2e63229b1538ebda5f16f7a473649094ac1"
+  },
+  {
+    "case": "case_00079",
+    "file": "tumor_instance-1_annotation-1.nii.gz",
+    "git_blob": "feef9706e082f92c5d7247cb66097c5ca6219c46",
+    "sha256": "58657a459e61a11c0ca0ca9156b71d2136ce599a26b9299a6089702ce234264a"
+  },
+  {
+    "case": "case_00079",
+    "file": "tumor_instance-1_annotation-2.nii.gz",
+    "git_blob": "ec709fd4fba714964c223d2ab90275dad4d52912",
+    "sha256": "537444a3c03dd483c039bef02c48422071d9b139f7114c4e16d58b65f06f41da"
+  },
+  {
+    "case": "case_00079",
+    "file": "tumor_instance-1_annotation-3.nii.gz",
+    "git_blob": "65aa2aa3c67742367e7b19cd701b4b614fab6285",
+    "sha256": "1a35e24b4a466e5f5124e1c53fc1644111aeed8d36383ecfb8ac4c7d7e9e168c"
+  },
+  {
+    "case": "case_00084",
+    "file": "tumor_instance-1_annotation-1.nii.gz",
+    "git_blob": "e80b355a6d42391bb78b60bccf28b349e7388e8f",
+    "sha256": "b7f42382b0bb6e207f08adc8b2ab22d0f7d7d3a6e37310a5702dd034507c56ec"
+  },
+  {
+    "case": "case_00084",
+    "file": "tumor_instance-1_annotation-2.nii.gz",
+    "git_blob": "22333f128d73b1b2032f49809af91e66922fa48f",
+    "sha256": "a7da19a1da3ee9611b142c49a14054bfd99135d30b93104b4637a0bf6f4a1dbf"
+  },
+  {
+    "case": "case_00084",
+    "file": "tumor_instance-1_annotation-3.nii.gz",
+    "git_blob": "6b925f7fa7edf01c1da5b7957e028b662c23c2ba",
+    "sha256": "4007545562771fb34c50781c8ba12239b0a780e8e90792bbf2119d2a0e2a4cf7"
+  }
+]

@@ -1,0 +1,51 @@
+{
+  "modality": "fat",
+  "old_case_retest_complete": true,
+  "labels": {
+    "baseline": "v10",
+    "candidate": "v12"
+  },
+  "native_geometry_sha256": "10a423faff276bf5e27535125b16407a6f257a91caf12caaace37b2a7448b41d",
+  "packages": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "0eea6ac20037bf8d3328bda6529ab5fca8e6c4e7b57dfb66d3b99a4a4234075b"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "04fc5c0afd6a9511eca409d3272b828bbf09bd4fe1dd61b32268526a845e3410"
+    }
+  },
+  "fat_mode_parameters": {
+    "baseline": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    },
+    "candidate": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    }
+  },
+  "prediction_dirs": {
+    "baseline": "experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/fat_v12_284/first_five/fat_posthoc_v10_native",
+    "candidate": "experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/fat_v12_284/first_five/fat_native_candidate"
+  },
+  "retested_source_checksums": {
+    "final_disclosed55.csv": "aa30ac0caf7fac399f709f90558486dcb7b499e930eaef109368dd49c6b549d5",
+    "final_whole_saros45.csv": "9109cb19de0d753c9ae32cfe0f289b141526c044652e755e7e502c59b6df43d8"
+  },
+  "posthoc_no_change_to_version_selection": true,
+  "v12_mask_digests_reused": {
+    "288.npz": "60b6eb34f0cba891cbcf3b02623ec659543f42c1144a20fed06974749581aaad",
+    "287.npz": "a6de5b258dbbdb216ed50eb1dfdc49727d02ca9f21e48c62103d39fdc775fc1d",
+    "286.npz": "afceaac1a045f9f4b2034992fdaa1d62b25bb3f414f3eb925397955de4f6e513",
+    "284.npz": "bb0fe3285c388deeb3a0e689e9b635b7d964263bc002d9f1d3a2151694b897ef",
+    "285.npz": "2b1e614de183a9f0d49941f0f2a75aaeb67aa0eecd00d55839a50c197535414b"
+  }
+}

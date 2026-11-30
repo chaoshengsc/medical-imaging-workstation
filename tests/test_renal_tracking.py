@@ -523,6 +523,40 @@ class RenalTrackingTests(unittest.TestCase):
             absent_worker.assert_not_called()
             self.assertIn("Local tracking" if viewer.is_english else "局部跟踪", fallback_preview.call_args.args[4])
 
+            def open_fallback_for_outline(*args, **kwargs):
+                def interact():
+                    dialog = QApplication.activeModalWidget()
+                    outline = dialog.findChild(QPushButton, "renalOutlineReviewSlice")
+                    if outline is None:
+                        dialog.reject()
+                        return
+                    rendered_notes.extend(label.text() for label in dialog.findChildren(QLabel))
+                    dialog.findChild(QSlider).setValue(13)
+                    outline.click()
+
+                QTimer.singleShot(0, interact)
+                return preview(*args, **kwargs)
+
+            rendered_notes.clear()
+            fallback_revision = doc.revision
+            reference = _BoundRenalReference.from_worker(record.source, np.zeros_like(before))
+            with (
+                patch.object(viewer, "_renal_reference_for_source", return_value=(reference, "")),
+                patch("workstation_ui.object_tools.propose_renal_with_reference", return_value=RenalModelProposal(touching)),
+                patch.object(viewer, "_preview_volume", side_effect=open_fallback_for_outline),
+            ):
+                viewer.btn_track_renal_with_model.click()
+            unmatched = (
+                "The verified organ labels could not reliably support model assistance for this outline."
+                if viewer.is_english else "已核验的器官标签不足以为此起始轮廓提供可靠的模型辅助。"
+            )
+            self.assertTrue(any(unmatched in note for note in rendered_notes))
+            self.assertEqual(viewer.slider_slice.value(), 13)
+            self.assertTrue(viewer.btn_outline_object.isChecked())
+            self.assertEqual(doc.revision, fallback_revision)
+            np.testing.assert_array_equal(layer.mask, before)
+            viewer.slider_slice.setValue(11)
+
             started = []
             class WaitingWorker:
                 def __init__(self, *args, **kwargs):

@@ -1,0 +1,40 @@
+{
+  "modality": "fat",
+  "labels": {
+    "baseline": "v9",
+    "candidate": "v10"
+  },
+  "old_case_retest_complete": true,
+  "preceding_patient_count": 35,
+  "saros_disclosed_planes": 45,
+  "packages": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e"
+    }
+  },
+  "prediction_dirs": {
+    "baseline": "experiments/.seg3d_cache/renal_mass_fat_refine_20261128/fat_predictions_v9",
+    "candidate": "experiments/.seg3d_cache/renal_mass_fat_refine_20261128/fat_predictions_v10"
+  },
+  "fat_mode_parameters": {
+    "baseline": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    },
+    "candidate": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    }
+  }
+}

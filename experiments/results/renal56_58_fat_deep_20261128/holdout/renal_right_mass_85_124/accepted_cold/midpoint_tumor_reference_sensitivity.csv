@@ -1,0 +1,17 @@
+case,side,source_1based,stratum,reference_voxels,old_covered,new_covered,newly_covered,newly_lost
+case_00092,right,75,published_majority,3138,0,0,0,0
+case_00092,right,75,all_three_agree,3009,0,0,0,0
+case_00092,right,75,any_delineation,3284,0,0,0,0
+case_00092,right,75,reader_disagreement,275,0,0,0,0
+case_00092,right,76,published_majority,1060,0,0,0,0
+case_00092,right,76,all_three_agree,978,0,0,0,0
+case_00092,right,76,any_delineation,1149,0,0,0,0
+case_00092,right,76,reader_disagreement,171,0,0,0,0
+case_00099,right,81,published_majority,2440,1941,1941,0,0
+case_00099,right,81,all_three_agree,2169,1888,1888,0,0
+case_00099,right,81,any_delineation,2544,1941,1941,0,0
+case_00099,right,81,reader_disagreement,375,53,53,0,0
+case_00099,right,82,published_majority,2045,0,0,0,0
+case_00099,right,82,all_three_agree,1853,0,0,0,0
+case_00099,right,82,any_delineation,2164,0,0,0,0
+case_00099,right,82,reader_disagreement,311,0,0,0,0

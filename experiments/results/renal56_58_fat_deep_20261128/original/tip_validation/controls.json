@@ -1,0 +1,24 @@
+{
+  "measured_source": [
+    [
+      75,
+      855
+    ],
+    [
+      76,
+      64
+    ]
+  ],
+  "left_renal_object": [],
+  "manual_on_proposed_plane_1": [],
+  "manual_on_proposed_plane_2": [],
+  "truncated_at_first_optional_plane": [],
+  "only_two_superior_reference_slices": [],
+  "cropped_through_inplane_context": [],
+  "invalid_inplane_spacing": [],
+  "nonfinite_ct": [],
+  "homogeneous_superior_liver": [],
+  "isolated_enhancing_point_after_kidney": [],
+  "cortical_bone_after_kidney": [],
+  "smooth_liver_edge_gradient": []
+}

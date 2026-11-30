@@ -1,0 +1,20 @@
+{
+  "references_and_CT_priors_ready": true,
+  "individual_cohort_scores_not_generated": true,
+  "preceding_first_cold_target_unchanged_for_four_patients": true,
+  "sha256": {
+    "preregistration.json": "3326314835bcd6a106656012c95989c0e370042de2047123d87624527dbc674c",
+    "renal_label_selection.json": "217540152e789cfe54bf753f4014a2e5266e7a88a4cc23b74f41217230547e26",
+    "renal_eligibility.csv": "aeb25ebf47854aa9ff2a9c933375535adf69f17da69d3d8594a7b4c2548ef18a",
+    "renal_target_native_geometry.json": "98024c0b3ee6c399b4718be36a2a0cdf77cf586aac20cc0605622565ff43fa56",
+    "renal_source_identity.json": "2c25e7f46e626b3dc24bda7c507061898f79f109ef054346f68b9da9453a06c0",
+    "cpu_prior_plan.json": "6417f356e6305cbdaeeb65fe7e2221ae316bcde3d0a1602e1bb9ef6ad7585bfa",
+    "fixed_model_cache.json": "bd6f727b37988fb69925fafa17c4f14e2441140462edd5b4b312c8d9efa95f41"
+  },
+  "score_protocol_script_hashes": {
+    "score_renal_package.py": "e0604b4ef01d3477b05f987d3bf059b97c153b3145823c0acc9bee3a7048b08b",
+    "summarize_target_renal.py": "0f462c3724ac8fb9bccaf2f647b28354043da1ef65d5ccf3c0f5d481a5e2c82b",
+    "tumor_cap_counts.py": "5b65c448752cc28e5a72af695e80f163b7f0273f3e50dcf8487b882a0badbbc2",
+    "renal_voxel_changes.py": "18104536bc00d19d2280a6e8111dc9696a308a28c905a60ddd9fe04c937b520e"
+  }
+}

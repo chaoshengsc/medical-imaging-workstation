@@ -1,0 +1,12 @@
+{
+  "range": [
+    100,
+    139
+  ],
+  "bound": "First two qualifying previously unused patients; ascending numbers; stop after second or at 139. Do not revisit previous exclusions through 99. Screen only official reference before eligible CT retrieval; no product masks or outcome access prior to signed release.",
+  "criteria": "On right patient-space kidney union of KiTS23 labels 1,2,3, combine its two highest axial slices. Tumor label2 sum requires >=500 mm2 AND >=80 percent of right whole-kidney pixels. If kidney missing or acquisition/space cannot be verified, record explicit exclusion. Select on reference only; left kidney is contemporaneous control. Exclude anyone enrolled, trained or evaluated historically based on known IDs and source/case identities.",
+  "reference_protocol_sha256": "8b729c6f254f7a66f4e3296bbf15f30898a5253732513c9818eb0b959b5d0d0f",
+  "models": "Preserve all candidate2 earlier results. Compare eventual frozen revision through actual product. Require confirmation after old group incl case92/99 and primary4 retested; baseline/candidate versions to be named at modality-specific release. CPU source-only signed model precomputation once only if needed.",
+  "native_checks": "Match same locked official KiTS23 revisions, 3 manual kidney instances per side, 3 tumor delineations, distinct patient identities, CT/ref affine and source hashes, fixed model prior native affine and source. No source CT used for tuning.",
+  "endpoints": "Both kidneys, each 25/50/75% manual seed, default vs all options; native volume whole kidney and semantic tumor true/false additions and losses, two terminal slices, superior/inferior excess and missing distance as well as contralateral intersection; report each patient regardless of model outcome."
+}

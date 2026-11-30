@@ -1,0 +1,11 @@
+{
+  "previous_product_release": "renal_product_source_release.json",
+  "terminal_margin_patch_sha256": "563b3aeebcf56da845e92b7685667ab0602818428d2f99ce0141565e68c99680",
+  "product_files_sha256": {
+    "workstation_ui/renal_terminal_branch.py": "0727bfb42ff4b9d7ec0f7ba1f91f5cd229f078758d7cb9c9157bb394ef7d7a85",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043"
+  },
+  "array_entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+  "fusion_entry": "workstation_ui.renal_refinement.fuse_renal_arrays"
+}

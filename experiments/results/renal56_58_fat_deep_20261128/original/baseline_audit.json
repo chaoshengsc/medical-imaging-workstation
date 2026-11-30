@@ -1,0 +1,33 @@
+{
+  "source": "dd3a339e29f6ea8cd5cbf7dc66c2959e4f2099393505060b2ab9b3422e8ea539",
+  "baseline": "452c3a1f65e774366ec08614132c708453bc7aa2",
+  "patients": 38,
+  "seeds": 220,
+  "scored_rows": 440,
+  "checked_matching_historical_rows_per_metric": {
+    "seed_1based": 440,
+    "nonseed_tp": 440,
+    "nonseed_fp": 440,
+    "nonseed_fn": 440,
+    "upper2_tp": 440,
+    "upper2_fp": 440,
+    "upper2_fn": 440,
+    "superior_miss_mm": 440,
+    "superior_over_mm": 440,
+    "inferior_miss_mm": 440,
+    "inferior_over_mm": 440,
+    "fp_above": 440,
+    "opposite_intersection": 434,
+    "model_used": 440,
+    "optional_planes": 440,
+    "upper2_tumor_ref": 96,
+    "upper2_tumor_tp": 96,
+    "whole_tumor_tp": 96,
+    "whole_tumor_fn": 96
+  },
+  "unassessable_contralateral": "00005, three starts and two modes",
+  "mode_rows": {
+    "default": 220,
+    "all_optional": 220
+  }
+}

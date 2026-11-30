@@ -1,0 +1,36 @@
+{
+  "candidate_lobe_sha256": "78d13a90f6470fe9fb182441ff4387300344d77f14f9bfdce187c5ef0942f673",
+  "baseline_git_commit": "452c3a1f65e774366ec08614132c708453bc7aa2",
+  "candidate2_product_manifest_sha256": "eff963f7034f36e76230a71652e34188836aeba4cdad4a20548d0c5ead692a4a",
+  "baseline_product_manifest_sha256": "dd3a339e29f6ea8cd5cbf7dc66c2959e4f2099393505060b2ab9b3422e8ea539",
+  "fusion_sha256": "3e067f3bc265292a2c7b9b4c0a4f1795634b4d7aa3f7528d95fa0e9047754f72",
+  "candidate2_lobe_sha256": "118c65106f485987bbd75380d7fa5d1bcd6667e0c7e9e7d425b141d0179ce227",
+  "original_guard_receipt_sha256": "5c05da0a8c2b1d73aab1e1a8a55b3062860e36d4f5472ad8663d2d4bc3feafcf",
+  "original_guard_artifacts_sha256": {
+    "renal_hypodense_lobe.py": "78d13a90f6470fe9fb182441ff4387300344d77f14f9bfdce187c5ef0942f673",
+    "score.py": "9f078a48a4a362ab84f717b929b0c4e399be1bdaea1344223fcc8f2df2f5664c",
+    "case_report.py": "9b3887dd554a12992d32014da8a73bfaf6855789ebb14a96a450a238f93bfe69",
+    "confirm_controls_78d13a90.py": "9b1d6b87c05d1bc314eaa263030388d491c22459752c5cddde592f36ab438bfc",
+    "final_78d13a90_controls.json": "f3bd68a4b5691bfe80b8fd93c173058d5f4e5f8cf9e07d23487913e62e35b69c",
+    "final_78d13a90_case_56.json": "b261ec8c92c04ead3f77dc8c5173fc02a45e16f08d3fa20a8279565d98a4e56a",
+    "final_78d13a90_case_58.json": "7be0f1117c6216b918e925b8d425d2f310f65f3d99a823566037797100f82901",
+    "final_78d13a90_case_70.json": "72cfac7a4905c75fd343e46c2b08057a763fe7af241bda4119c3c24ae0fa2d0e",
+    "final_78d13a90_case_92.json": "97cf5cc89fbc856d11543a9d80c80e56a5dc034b0f9cb9ded31396c5681b4346"
+  },
+  "archive_sha256": {
+    "cases.csv": "2dec220cacabdcc33e4e93a5c7ec707cff63f2fc141d7762e559ec6d24454d3d",
+    "controls.json": "174179823284fc20ea2c4801f8c77e78732a52df3b2369d8d61bd49a0eae2948",
+    "replay.py": "c08fa0e31d192fbb4b2b9c57447e07d920c5c5f3bfbec2bf338c88b5bd5260a9"
+  },
+  "final_enhancing_guard_sha256": "007670c1e7d798b87614a8c4cb2c5535cfef7e486f5d397250203642f81dd5de",
+  "final_frozen_replay_sha256": {
+    "confirm.py": "33c56508b72708a8d5ace4e20507cf0f6ef71f9539e1629804a4551a96e8bdee",
+    "symmetric_verified.json": "7e2f6bc46fb94377ee2d2690e55c1825650b0d510a0651f3712665fd4b20de64",
+    "bright_geometry.py": "643d234f8662cff27c0bf0952a96586c07446237afda04b395400c45858337df",
+    "bright_geometry.json": "7b8f9f8dee27e0679fd21759fa83c265e6a239a785b085e1c1560981939211ad"
+  },
+  "independent_control_sha256": {
+    "renal_bright_nodule.py": "f13988f987d6dd3f246f22c04dc1109fd1deba27233f9ef10a4992e869d71e8a",
+    "bright_007670c1e7d7.json": "72a3dbf91598de2a302bf3c003e5d137473b576422d4febbad2a8199a8c8e11d"
+  }
+}

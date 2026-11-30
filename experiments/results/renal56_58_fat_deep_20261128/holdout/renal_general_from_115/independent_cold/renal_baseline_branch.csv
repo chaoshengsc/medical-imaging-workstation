@@ -1,0 +1,13 @@
+case,side,seed_fraction,seed_1based,variant,fusion_reason,observed_calls,attached_low_density_lobe,retagged_mass,competing_organ_trim,terminal_lobe,resolved_section,branch_probe_count,branch_default,branch_optional
+case_00122,right,0.5,16,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00122,right,0.25,11,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00122,right,0.75,21,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00122,left,0.5,22,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,1,,
+case_00122,left,0.25,16,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,1,,
+case_00122,left,0.75,27,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,1,,
+case_00144,right,0.5,103,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00144,right,0.25,95,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00144,right,0.75,112,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00144,left,0.5,116,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00144,left,0.25,103,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00144,left,0.75,129,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,

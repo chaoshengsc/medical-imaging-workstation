@@ -1,0 +1,13 @@
+case,fraction,source,consensus_total,consensus_hit,unanimous_total,unanimous_hit,off_kidney,outside_every_reader_and_kidney
+case_00056,0.25,baseline,9549,0,9045,0,0,0
+case_00056,0.25,candidate2,9549,8818,9045,8462,1083,721
+case_00056,0.5,baseline,9549,9541,9045,9045,24073,23335
+case_00056,0.5,candidate2,9549,9436,9045,8969,2716,2110
+case_00056,0.75,baseline,9549,9547,9045,9044,9306,8571
+case_00056,0.75,candidate2,9549,9450,9045,8975,2500,1894
+case_00058,0.25,baseline,1986,0,1821,0,0,0
+case_00058,0.25,candidate2,1986,1573,1821,1545,10,5
+case_00058,0.5,baseline,1986,0,1821,0,0,0
+case_00058,0.5,candidate2,1986,1477,1821,1453,10,5
+case_00058,0.75,baseline,1986,0,1821,0,58,58
+case_00058,0.75,candidate2,1986,1460,1821,1421,61,61

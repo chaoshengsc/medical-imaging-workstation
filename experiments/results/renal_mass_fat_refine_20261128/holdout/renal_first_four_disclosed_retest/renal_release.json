@@ -1,0 +1,26 @@
+{
+  "modality": "renal",
+  "old_case_retest_complete": true,
+  "stage": "disclosed four-patient retest only; final cohort remains sealed",
+  "source_manifest_sha256": "b535c45234fedbeb79999ec649f19e5216477cffd7a08c1d8cc42ce7f0edac75",
+  "packages": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1",
+      "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+      "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+      "workstation_ui/renal_terminal_branch.py": "c2d6f52564ce2e778ea77838f579b6d0fcaf1355abc42e022bfb5e2a09985966"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e",
+      "workstation_ui/renal_refinement.py": "42228d7c83cd2b52364c2be3f71ca3c1e69734bc8a94008c30548146507ba3ea",
+      "workstation_ui/renal_terminal_branch.py": "af37daa4365521a438c8864a9f9dda83b750b2821dc65db5967551460abebc23",
+      "workstation_ui/renal_terminal_lobe.py": "5fa84081b668a04ee04289f574957092eff5c800e814546dad320861e77e9cde",
+      "workstation_ui/renal_tracking.py": "3cb67fdb5397fb1615ae8f82337b9ff8d5b8ac5bbf7d64196774ea2bbce8feaa",
+      "workstation_ui/renal_visible_section.py": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+[
+  {
+    "case": "case_00122",
+    "file": "tumor_instance-1_annotation-1.nii.gz",
+    "git_blob": "00ff760c2c2b176eb96892259890eb19c5e452ca",
+    "sha256": "5961f3430f6158e354dc693e7897471720a3693356610816fcdc51b089df626e"
+  },
+  {
+    "case": "case_00122",
+    "file": "tumor_instance-1_annotation-2.nii.gz",
+    "git_blob": "5e066402c8a2e74c0cb1498e47b3062b26e3aff6",
+    "sha256": "3a6894089ddeba007523e00b1d5030f6d08195ee96758e0a234cd223f2af7b7a"
+  },
+  {
+    "case": "case_00122",
+    "file": "tumor_instance-1_annotation-3.nii.gz",
+    "git_blob": "a9a80e6895ad88cbe5e3dda637fa3599146d230b",
+    "sha256": "41b0780277817f0d746cf6077ba05d78c85aab30d9426ed8c1db3b3ef9fc8453"
+  },
+  {
+    "case": "case_00144",
+    "file": "tumor_instance-1_annotation-1.nii.gz",
+    "git_blob": "842d58107e1b654f33b14c8472fa457a2c952b14",
+    "sha256": "9340ab99c92c5fe8c88832f55eea96c302cf8a88b5bb645f9083f93c3b889eb7"
+  },
+  {
+    "case": "case_00144",
+    "file": "tumor_instance-1_annotation-2.nii.gz",
+    "git_blob": "da21fa7f820f6c8b56b3ae39973075f9a6c92fb4",
+    "sha256": "d4bce2ad1f6c0d20ee992f55b0d00b350f6e8b897b0df68f810b0ac15f4a0506"
+  },
+  {
+    "case": "case_00144",
+    "file": "tumor_instance-1_annotation-3.nii.gz",
+    "git_blob": "8658f9df72cbdf94af7aeba62b1d5262929d099d",
+    "sha256": "e850a858135f003c1dbb22e59ca2d3fc0d3c3d3aed5eacedef2c9e6b44825e22"
+  }
+]

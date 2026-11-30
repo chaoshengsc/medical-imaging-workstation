@@ -1,0 +1,63 @@
+{
+  "product_files_sha256": {
+    "workstation_ui/renal_terminal_branch.py": "0727bfb42ff4b9d7ec0f7ba1f91f5cd229f078758d7cb9c9157bb394ef7d7a85",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+    "workstation_ui/object_tools.py": "177e85b9bf3841b0eb88f3a78c7bbcdcfbb5d3844c8ff9efc91e6c26f85038e9",
+    "workstation_ui/object_masks.py": "2e0c00dc4265d6718a6ee4ffa24a1974d5993dd5af974986415b84802a2872df",
+    "tests/test_renal_tracking.py": "7834d207219914501a328068b8edfc5b8c584b91a7c1946d2cc0ead4209db1fd",
+    "tests/test_renal_ct_poles.py": "944d85fd546d3532dfc26326ed33b19a9623304ea42feede94687a706d7383b6",
+    "tests/test_object_workflows.py": "2e8848d8c3c1b0f611a45946b16063e1b0b8135a6d0f005d0ba0e619c849b7c5",
+    "tests/repository_contracts.py": "d7c5c10d6e3b4f1b7a806b2e5580cff034627cc3f55f65d5deea35aad39d5079",
+    "docs/ARCHITECTURE.md": "ea5bb1a5f520f222f9f31d68a4950fd4e049593da274bf16d8b74b8dcfadb899",
+    "docs/manual_en.md": "e46a7d8a638bbd201f11f082bf9c45330c3c4163711f29c00fd9ce4a362e6aeb",
+    "docs/manual_zh.md": "cf0536f7629b8dfa24bda321f60556b11d4cbc12e98996946253e98b80001bce"
+  },
+  "product_array_release": "renal_margin_product_source_release.json",
+  "previous_product_array_release": "renal_product_source_release.json",
+  "real_qt": {
+    "case": "00012-left",
+    "seed_source_1based": 62,
+    "reference_derived_outline_entered_using_qt_mouse_events": true,
+    "drawn_seed_iou": 0.9928651059085841,
+    "verified_native_ct_and_existing_model_labels_only": true,
+    "review_jump_1based": 72,
+    "review_message": "上端来源层 72–73 的模型辅助候选包含由 CT 支持的续接轮廓。请对照原片核对，若需重画对应层，可先取消勾选。",
+    "source_72": {
+      "voxels": 614,
+      "reference": 704,
+      "overlap": 511
+    },
+    "source_73": {
+      "voxels": 469,
+      "reference": 420,
+      "overlap": 371
+    },
+    "voxels_source_74_and_above": 0,
+    "source_74_through": 89,
+    "optional_source_slices_1based": [],
+    "deselect_source_72_preserved_source_73": true,
+    "one_undo_restored_manual_seed": true,
+    "manual_handoff_and_single_point_did_not_write_mask": true,
+    "history": "Propagate kidney using model-assisted",
+    "upper_two": {
+      "tp": 882,
+      "fp": 201,
+      "fn": 242,
+      "dice": 0.7992750339827821
+    }
+  },
+  "regressions": {
+    "focused": "93/93",
+    "offscreen_gui": "1693/1693",
+    "repository": "171/171"
+  },
+  "wheel": {
+    "name": "medical_imaging_workstation-1.1.0-py3-none-any.whl",
+    "members": 112,
+    "sha256": "8b04bcc6b40982cc772db23466a7d42dd020bb8b366398b69d1024c0bc052abe",
+    "runtime_files_matched_source_bytes": true
+  },
+  "fat_product_verification": "product_fat_v8_verification.json",
+  "scope": "Product behavior and one known-case trace. Independent holdout scoring has its own receipts."
+}

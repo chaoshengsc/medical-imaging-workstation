@@ -1,0 +1,29 @@
+{
+  "fat": {
+    "available_ids_from": 284,
+    "planned": [
+      284,
+      285,
+      286,
+      287,
+      288,
+      289,
+      290,
+      291,
+      292,
+      293
+    ],
+    "previous_release_max": 283,
+    "order": "The first ten numerically available, distinct, valid DICOM HU + original TAG5 + co-spatial derived NIfTI, starting at subject 284. Lock all 10 before inspecting v12 or scoring a new patient. First group = qualifying positions 1\u20135; second = 6\u201310. Keep every absent or ineligible public ordinal through last inclusion. Never select on external objects, image content, or predictions.",
+    "outcomes": "Whole native plane; deep >1.5mm from air; distance from manual fat; near-air/exterior. Additions/removals of FP and annotated true fat by default and soft mode. Report all FN, lost/recovered tissue within calibrated [-190,-30] HU, below, above and invalid including native pixel padding. Never score prior to release.",
+    "prior_sources": 62
+  },
+  "baseline_commit": "452c3a1f65e774366ec08614132c708453bc7aa2",
+  "first_group_independent": true,
+  "planned_before_any_new_case_prediction": true,
+  "score_both_groups_with_same_final_candidate": true,
+  "report": "Single first 5, distinct second 5, then combined patient count and per-patient benefits/harms.",
+  "reused_supplemental_depth5mm_criterion": "90c61fee47340a968492622ea9c75bfd3f46e874b6e5f94e5d006a9794f58244",
+  "primary_pair": "Signed v11 a17195ca versus eventual frozen v12. Keep original 452c3a1 as additional comparator if requested.",
+  "previous_v11_cold_ten_score_sha256": "f8ce22ecef50a2a63fa2681cc7f721151be9fba26d964aba50cf3586cd844b69"
+}

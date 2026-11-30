@@ -1,0 +1,17 @@
+{
+  "sealed": {
+    "preregistration.json": "6a3ba7be8147ab9e02a59277b2ee48783e3992e91beec67df22cbacb3f53d078",
+    "renal_label_selection.json": "17f18d5d70099f83bac8fde49fdb2d35031e7f00fd745548b7085cea7188032f",
+    "renal_eligibility.csv": "83e92edd6bae93c86b93f43d84c88fada3d4aa09986996c6ad99bb88631ea385",
+    "renal_target_native_geometry.json": "05be1892691f767dfee50b08cdbe1988a1d4c4976d9bb3b0f1f7e7cc71d9f130",
+    "renal_source_identity.json": "6513a14704c70989b9b4e2147647726b00c49b5676cdfb6f2ae6da21c25881ad",
+    "fat_native_geometry.json": "3377fe37a90d2fedb25a65b3f59347d4783335f582ca58f30902309a06338e38",
+    "fixed_model_cache.json": "011435277d0d008c7bf7fdfee660b4ad04c8b59c10abeee5f5e43edca253a9a0",
+    "score_renal_package.py": "de919dbc880f7c1eeaabeba429cfe473af69a904cccba65a519b64094fd854eb",
+    "tumor_cap_counts.py": "5b65c448752cc28e5a72af695e80f163b7f0273f3e50dcf8487b882a0badbbc2",
+    "summarize_target_renal.py": "0f462c3724ac8fb9bccaf2f647b28354043da1ef65d5ccf3c0f5d481a5e2c82b",
+    "score_fat_pair.py": "63f0b59535011d540dd3dfaf426ca5ba3f2a1e6d603cbe25a025718bee00c77f"
+  },
+  "real_patient_baseline_or_candidate_scores_generated": false,
+  "fixed_image_only_model_cached_on_cpu": true
+}

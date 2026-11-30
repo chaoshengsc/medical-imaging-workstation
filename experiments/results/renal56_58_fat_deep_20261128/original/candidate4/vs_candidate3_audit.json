@@ -1,0 +1,12 @@
+{
+  "previous": "candidate3",
+  "current": "candidate4",
+  "previous_sha256": "f067a3a1cc6004c092efc590c7bb86fc1d82d5e178074db907bbe127d4b79897",
+  "current_sha256": "57401251bfc43acb85bdbd04fb3bbacc0dfd9685387b035200c3b7e1f0f3d8b8",
+  "checked_patients": 44,
+  "checked_unique_starts": 256,
+  "checked_two_mode_rows": 512,
+  "identical_full_volume_masks": 512,
+  "changed_full_volume_masks": 0,
+  "changes": []
+}

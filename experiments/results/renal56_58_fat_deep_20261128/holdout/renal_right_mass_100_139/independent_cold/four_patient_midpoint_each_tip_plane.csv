@@ -1,0 +1,17 @@
+cohort,case,side,mode,seed_source_1based,source_1based,terminal_plane,old_tumor_ref,old_tumor_tp,old_tumor_fn,old_outside_target_kidney_fp,new_tumor_ref,new_tumor_tp,new_tumor_fn,new_outside_target_kidney_fp
+right_mass,case_00109,right,default,28,44,penult,2060,0,2060,0,2060,0,2060,0
+right_mass,case_00109,right,default,28,45,tip,450,0,450,0,450,0,450,0
+right_mass,case_00109,right,all_optional,28,44,penult,2060,0,2060,0,2060,0,2060,0
+right_mass,case_00109,right,all_optional,28,45,tip,450,0,450,0,450,0,450,0
+right_mass,case_00114,right,default,109,198,penult,674,674,0,17210,674,674,0,17210
+right_mass,case_00114,right,default,109,199,tip,154,154,0,17891,154,154,0,17891
+right_mass,case_00114,right,all_optional,109,198,penult,674,674,0,17210,674,674,0,17210
+right_mass,case_00114,right,all_optional,109,199,tip,154,154,0,17891,154,154,0,17891
+general,case_00122,left,default,22,32,penult,421,0,421,20,421,0,421,20
+general,case_00122,left,default,22,33,tip,0,0,0,77,0,0,0,77
+general,case_00122,left,all_optional,22,32,penult,421,0,421,20,421,0,421,20
+general,case_00122,left,all_optional,22,33,tip,0,0,0,77,0,0,0,77
+general,case_00144,left,default,116,142,penult,167,76,91,10,167,76,91,10
+general,case_00144,left,default,116,143,tip,0,0,0,2,0,0,0,2
+general,case_00144,left,all_optional,116,142,penult,167,76,91,10,167,76,91,10
+general,case_00144,left,all_optional,116,143,tip,0,0,0,2,0,0,0,2

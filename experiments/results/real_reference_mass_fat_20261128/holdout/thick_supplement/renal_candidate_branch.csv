@@ -1,0 +1,13 @@
+case,side,seed_fraction,seed_1based,variant,branch_probe_count,branch_default,branch_optional
+case_00028,right,0.5,62,candidate,0,,
+case_00028,right,0.25,53,candidate,0,,
+case_00028,right,0.75,71,candidate,0,,
+case_00028,left,0.5,57,candidate,0,,
+case_00028,left,0.25,51,candidate,0,,
+case_00028,left,0.75,62,candidate,0,,
+case_00029,right,0.5,61,candidate,1,,
+case_00029,right,0.25,56,candidate,2,,
+case_00029,right,0.75,67,candidate,1,,
+case_00029,left,0.5,60,candidate,2,,
+case_00029,left,0.25,53,candidate,2,,
+case_00029,left,0.75,66,candidate,2,,

@@ -1,0 +1,49 @@
+{
+  "baseline_commit": "452c3a1f65e774366ec08614132c708453bc7aa2",
+  "baseline_signed_files": {
+    "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+    "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+    "workstation_ui/object_masks.py": "0eea6ac20037bf8d3328bda6529ab5fca8e6c4e7b57dfb66d3b99a4a4234075b",
+    "workstation_ui/renal_refinement.py": "42228d7c83cd2b52364c2be3f71ca3c1e69734bc8a94008c30548146507ba3ea",
+    "workstation_ui/renal_terminal_branch.py": "ea592a378be5afc48a55c0f9083e86b98d50722decc1c568838f7dc0df3c7789",
+    "workstation_ui/renal_terminal_lobe.py": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091",
+    "workstation_ui/renal_tracking.py": "3cb67fdb5397fb1615ae8f82337b9ff8d5b8ac5bbf7d64196774ea2bbce8feaa",
+    "workstation_ui/renal_visible_section.py": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6"
+  },
+  "modality_release_required": true,
+  "kits_label_revision": "c1088353084c17b8882a11db71429e7c022b7785",
+  "kits_image_revision": "65f1f295873a326230153c7e1de0c7dba10f0b29",
+  "kidney": {
+    "known_ineligible": "case_00000\u201300069 inclusive, including eight previously graded tumor-top patients.",
+    "order": "Start case_00070, increase by one, include first four unique patients with at least one eligible side; 4th qualifying patient ends search. Always retain full screen log. Acquisition thickness never affects eligibility. No candidate output used. Check official patient identifier and repeat image digests, confirm manual kidney instance identities on selected cases before CT evaluation.",
+    "reference": "KiTS23 official consensus label2 tumor and ipsilateral whole kidney union labels 1/2/3 in native LPS. Sides by label-free sagittal gap between organs; if ambiguous, use kidney instance readers and nearest physical seed/component for side assignment without changing eligibility. Flag ambiguity, never quietly skip.",
+    "top": "Highest two distinct reference-present native axial sections of the same kidney (increasing anatomical superior coordinate, not array index assumed). Sum tumor voxels there * in-plane pixel area >=25 mm^2 and tumor voxels / reference kidney voxels there >=0.10, both inclusive. Record each plane, both numerator/denominator, study spacing, distance to highest any label2. Show eligible and control side separately, both eligible if bilateral; absence as NA.",
+    "origin": "Middle/25%/75% nearest rounded sorted occupied native slice indices. All eligible sides and contralateral present; keep paired patient-labelled outcomes, independent statistical unit patient.",
+    "metrics": "Old/new default and all-optional masks: at least superior top two and last plane total and tumor-only TP/FP/FN, upper miss/over mm, nonseed whole-kidney and tumor recall, per-voxel gains/losses, changed layers, other-kidney intersection. Record 4 cases even if no change or harm.",
+    "quality": "Default and all optional per-origin actual added/removed tumor, parenchyma and cyst, outside-reference additions/removals, upper and lower endpoint errors, contralateral intersection. Four patients maximum, keep all outcomes."
+  },
+  "fat": {
+    "available_ids_from": 272,
+    "planned": [
+      272,
+      273,
+      274,
+      275,
+      276
+    ],
+    "previous_release_max": 271,
+    "order": "First five valid unique DICOM/TAG/NIfTI triples from public 272 in ascending numeric order, documenting unavailable numbers and following the same criteria. Exclude prior 51 distinct patient/study/SOP keys. Do not select on output.",
+    "outcomes": "Whole native plane; deep >1.5mm from air; distance from manual fat; near-air/exterior. Additions/removals of FP and annotated true fat by default and soft mode. Report all FN, lost/recovered tissue within calibrated [-190,-30] HU, below, above and invalid including native pixel padding. Never score prior to release."
+  },
+  "cache": "Local public data only, no upload. Initially screen labels only; download raw CT only for included patients. Reuse fixed CPU prior or compute once using matched source; never train.",
+  "historical_signed_source_sha256": {
+    "__init__": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+    "object_bundle": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+    "object_masks": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e",
+    "renal_refinement": "42228d7c83cd2b52364c2be3f71ca3c1e69734bc8a94008c30548146507ba3ea",
+    "renal_terminal_branch": "af37daa4365521a438c8864a9f9dda83b750b2821dc65db5967551460abebc23",
+    "renal_terminal_lobe": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091",
+    "renal_tracking": "3cb67fdb5397fb1615ae8f82337b9ff8d5b8ac5bbf7d64196774ea2bbce8feaa",
+    "renal_visible_section": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6"
+  }
+}

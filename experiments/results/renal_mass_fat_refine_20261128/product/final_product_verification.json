@@ -1,0 +1,98 @@
+{
+  "base_commit": "75a8efb",
+  "source_release": "final_source_release.json",
+  "validated_source_and_test_sha256": {
+    "workstation_ui/renal_visible_section.py": "302d153428c16450aac34c5dc26af1ab459bfea0fc1d9b68325d0260605b2df4",
+    "workstation_ui/renal_refinement.py": "32c86e618b8137619dc8c49d7c6ec1d24039f4b2c2d41f09878ac03c4bdda8bc",
+    "workstation_ui/renal_terminal_branch.py": "af37daa4365521a438c8864a9f9dda83b750b2821dc65db5967551460abebc23",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/object_masks.py": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e",
+    "workstation_ui/object_tools.py": "b4d936cafffcd261f5dd32c328cefaba4b714b4f9d035b76dc4d1fa944da5431",
+    "tests/test_renal_ct_poles.py": "27dcb94d645691851c7753cd1c376a14166eaeffeeabe7dd7d4635b39e52f0c7",
+    "tests/test_object_workflows.py": "83624d2de073bf6166d19ae3afd2c60b8b406f85d1678000f8aa2266245b4292",
+    "tests/repository_contracts.py": "9818dede3c88745f946da024b5b0824df6fbee45aa15e16803c160f480f912be",
+    "docs/ARCHITECTURE.md": "ed3ebb946dcec67724e089757ba6d2e9bc16a77a082d6dce2fa21d5a261bf11f",
+    "docs/manual_zh.md": "722feb57084a1c68cc612f6df54d3b537b4b8412f7546005ee3185fd7b05cfeb",
+    "docs/manual_en.md": "e4dfa6365e8e90fb30237000a429930d6c0f8183054d70ae30124d8b063e1fd3"
+  },
+  "kidney_real_qt": {
+    "case": "00012-left",
+    "seed_source_1based": 62,
+    "drawn_seed_iou": 0.9928651059085841,
+    "review_jump_source_1based": 72,
+    "source_72": {
+      "voxels": 685,
+      "reference": 704,
+      "overlap": 588
+    },
+    "source_73": {
+      "voxels": 455,
+      "reference": 420,
+      "overlap": 389
+    },
+    "baseline_source_72": {
+      "voxels": 614,
+      "reference": 704,
+      "overlap": 511
+    },
+    "baseline_source_73": {
+      "voxels": 469,
+      "reference": 420,
+      "overlap": 371
+    },
+    "upper_two_tp": 977,
+    "upper_two_fp": 163,
+    "upper_two_fn": 147,
+    "source_74_and_later_default_voxels": 0,
+    "contralateral_reference_overlap": 0,
+    "manual_handoff_and_single_click_preserves_seed": true,
+    "deselect_source_72_preserves_73": true,
+    "one_undo_restores_seed": true,
+    "matched_native_ct_and_verified_cache_used_without_new_inference": true
+  },
+  "fat_real_qt": {
+    "case": 20,
+    "scored_plane_1_based": 2,
+    "manual_alignment_max_mm": 4.414062459545676e-06,
+    "tag_alignment_max_mm": 0.018066589329484593,
+    "verified_source_hu": true,
+    "method_version": "mui-ct-fat-body-threshold-v10",
+    "measurement_scope": "soft_tissue_excluding_supported_marrow",
+    "restored": 8,
+    "undo_exact": true,
+    "manual_edits": [
+      {
+        "slice_1_based": 2,
+        "action": "restore_hu",
+        "rectangle_yx_half_open": [
+          373,
+          378,
+          387,
+          392
+        ]
+      }
+    ],
+    "v9_bundle_retained_byte_for_byte": true,
+    "export_matches_preview": true,
+    "new_pick_count": 22856,
+    "original_area_only": true,
+    "removed_reference_outside": 159,
+    "removed_reference_inside": 0
+  },
+  "fat_guarded_product_verification": "fat_v10_guarded_verification.json",
+  "first_new_c3_group": {
+    "source": "../holdout/fat_261_265_cold_receipt.json",
+    "bitwise_unchanged_cases": 5
+  },
+  "regressions": {
+    "focused": "99/99",
+    "offscreen_gui": "1693/1693",
+    "repository": "171/171"
+  },
+  "wheel": {
+    "name": "medical_imaging_workstation-1.1.0-py3-none-any.whl",
+    "members": 113,
+    "sha256": "cfe0bc4d1adc41cabce6c5e2cec0146885209defc88a7320bed38b4249d541c5",
+    "all_six_verified_runtime_files_match_exactly": true
+  }
+}

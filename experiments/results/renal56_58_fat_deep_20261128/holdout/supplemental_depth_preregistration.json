@@ -1,0 +1,12 @@
+{
+  "registered_before_new_prediction": true,
+  "primary_criteria_unchanged": true,
+  "study_group": "C3 prospective 272 and next four eligible",
+  "suffix": "Supplemental: source plane must be valid, in original deep area (>1.5mm from all valid exterior or internal air), and native in-plane Euclidean distance >=5.0mm from the edge-connected exterior air component(s), where valid air HU<\u2212600. Exclude stored DICOM padding and nonfinite values. A 2D distance proxy; never treated as proof of a histologic source of false positives.",
+  "outcomes": [
+    "paired counts by patient and mode",
+    "newly removed/added FP",
+    "newly lost/recovered GT fat"
+  ],
+  "frozen_script": "a7836d74614f40283a829a0b49caf0cef15028eb0882fcc5e3a478380c0918f0"
+}

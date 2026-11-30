@@ -1,0 +1,112 @@
+{
+  "patients": [
+    {
+      "public_case": 289,
+      "cache_case": "case68",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 15099,
+      "corner_center_nifti_error_mm": 8.296592165967733e-06,
+      "corner_center_original_tag_error_mm": 0.013734842773025802,
+      "source_digests": {
+        "image.dcm": "97a8398af2bbfcc3d55e435a6949ee6db8b739a3a3d53f52022d5d705fdf881e",
+        "ref.nii.gz": "0cd41b1ffa4fde18ef46e4b74972e0664a15318aa14fe4fba362d9c1d21ce808",
+        "ref.tag": "8144bec74ba67237a533497daacf843b79d582c8e36d3fe0aa4c5a037d1fdf13"
+      }
+    },
+    {
+      "public_case": 290,
+      "cache_case": "case69",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.527344,
+        0.527344
+      ],
+      "tag_5_voxels": 26838,
+      "corner_center_nifti_error_mm": 8.406143834546621e-06,
+      "corner_center_original_tag_error_mm": 0.03179505648685237,
+      "source_digests": {
+        "image.dcm": "2e9fcbd60c539ee58c02e49572a7af1d94564814e08cd7aac4f528594660f9a8",
+        "ref.nii.gz": "ed02898e49fcb71805ba02e05de2cae4e6073bcfdec1e63a082ff674900303a1",
+        "ref.tag": "be8bfe41e2647f03d964b69778d4b9b9fe7d09b18083d338744bd0388957b917"
+      }
+    },
+    {
+      "public_case": 291,
+      "cache_case": "case70",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 16205,
+      "corner_center_nifti_error_mm": 8.396281350511496e-06,
+      "corner_center_original_tag_error_mm": 0.013730599768381617,
+      "source_digests": {
+        "image.dcm": "4fd9e3c9fc40752af5059f58738c2dfdb8027bd0410f8fa59b430bf020fae469",
+        "ref.nii.gz": "4466e915008e05c35119f04f1d2ce9ca5ad3bd68bc27b8004c66193f3794e065",
+        "ref.tag": "b0b4d49f02eec4bcc1e66348b00507b27e28575cf1e7dc3875c96ecc3964d9c0"
+      }
+    },
+    {
+      "public_case": 292,
+      "cache_case": "case71",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 8198,
+      "corner_center_nifti_error_mm": 8.332947939341124e-06,
+      "corner_center_original_tag_error_mm": 0.013732720961241953,
+      "source_digests": {
+        "image.dcm": "b5689f6069de5f72a32fade84c45066aa8644eb7a202b31a3c1299e732ae70d2",
+        "ref.nii.gz": "3fbc69ae03ccecbc5bd5b36d8213662336e32f557be330479e27ae26d41bcac3",
+        "ref.tag": "de1afa58c76c802382408a259dd234d823b4ea2c0fc62f699459ad8d866d9602"
+      }
+    },
+    {
+      "public_case": 293,
+      "cache_case": "case72",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 21821,
+      "corner_center_nifti_error_mm": 8.442979757350513e-06,
+      "corner_center_original_tag_error_mm": 0.013726357492037862,
+      "source_digests": {
+        "image.dcm": "856af6d9044218219aee2d130f86e4c4330f0100348d6e013d9fac2481bb16b0",
+        "ref.nii.gz": "39bcd58f0654e83bf5bbde3b592da56d7db0eb56c5cd69f2c4a67d92e10ea753",
+        "ref.tag": "9ce4934bf0aa829b39568fc4af9f864ba24376d38a6d8163337b9b66771187e2"
+      }
+    }
+  ],
+  "prior_distinct_patient_study_sop_count": 62,
+  "all_ten_checked_distinct_before_scoring": true,
+  "selection_sha256": "b3e1c3d41686fb87c33d6411a5f46d805660131415a245a8912fd22c8844121d"
+}

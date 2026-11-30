@@ -1,0 +1,32 @@
+{
+  "baseline_commit": "452c3a1f65e774366ec08614132c708453bc7aa2",
+  "phase": "frozen_candidate4",
+  "source_files_sha256": {
+    "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+    "workstation_ui/candidate_task.py": "0bb25184e96e0b42f80b72eadd9339b3e448b6bd79468c39a0f8759357ff04dd",
+    "workstation_ui/mesh_preview.py": "afaed43216f931be30cdd4f765495455ef98a94c647b91d3b13659ab58b6484b",
+    "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+    "workstation_ui/object_masks.py": "04fc5c0afd6a9511eca409d3272b828bbf09bd4fe1dd61b32268526a845e3410",
+    "workstation_ui/object_tools.py": "6a64f75c3e84e9f5c39f3bb1bbfb5a8fde46345749d9ff6aa9f8661c39a06a70",
+    "workstation_ui/project_save.py": "5f351b0b34f1a81419570144c57ec424c313d696e8fa07991d3282fad98a8f10",
+    "workstation_ui/renal_hypodense_lobe.py": "007670c1e7d798b87614a8c4cb2c5535cfef7e486f5d397250203642f81dd5de",
+    "workstation_ui/renal_prior_switch.py": "d45183243a99dc9a988c32e31719fbd979d933a8c926e472b09bac715781ca37",
+    "workstation_ui/renal_refinement.py": "d5f483ed80899a8f8673a1d2b9f9c89050b27a92dd90f098a7ec386f14fd7f73",
+    "workstation_ui/renal_terminal_branch.py": "ea592a378be5afc48a55c0f9083e86b98d50722decc1c568838f7dc0df3c7789",
+    "workstation_ui/renal_terminal_lobe.py": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091",
+    "workstation_ui/renal_tracking.py": "b36fa994bd0eebdf61d12345b09c1907667c7337e8ff080f5e8aca334e097c4b",
+    "workstation_ui/renal_visible_section.py": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6",
+    "workstation_ui/session_state.py": "9901447a28b4dddc9f3a49fc1b91bc77473b39d71aed495195e0f6d17537441d",
+    "main.py": "52507990b8969523a99a0cf989bfa6690807f242f208222ecdd41c99e1c5d1f4",
+    "pyproject.toml": "50f95fabd8211ac2582a372f40f8b4f30d8995b1aebbecd3b784dbfc6e625cec",
+    "docs/ARCHITECTURE.md": "f0ec2bd3c221bc67064f0cb06d019c98bb3de89024879962c9b52ec169b140c1",
+    "docs/manual_en.md": "ffae651c7413c55eb4f97454642d81a82dd9c3728e298f7a31f8222ade7c0dcc",
+    "docs/manual_zh.md": "f70cad250b4792d106b4ea45eef4d47e122b004afda3b1dd0e607b9f101ae381",
+    "workstation_ui/renal_terminal_texture.py": "ce78a2d79cc93269da1075f7b54a70cda7542e987eef3124a8dde4d0a3eb0faa"
+  },
+  "workstation_ui_package_file_count": 16,
+  "fat_measurement_methods": {
+    "all_fat_candidates": "mui-ct-fat-body-threshold-v7",
+    "soft_tissue_excluding_supported_marrow": "mui-ct-fat-body-threshold-v12"
+  }
+}

@@ -1,0 +1,734 @@
+{
+  "default_all_starts": {
+    "tp": {
+      "n": 172,
+      "before_sum": 32757008.0,
+      "after_sum": 32760127.0,
+      "increased": 12,
+      "decreased": 0,
+      "mean_change": 18.13372093023256
+    },
+    "fp": {
+      "n": 172,
+      "before_sum": 1068930.0,
+      "after_sum": 1068792.0,
+      "increased": 3,
+      "decreased": 3,
+      "mean_change": -0.8023255813953488
+    },
+    "fn": {
+      "n": 172,
+      "before_sum": 3472928.0,
+      "after_sum": 3469809.0,
+      "increased": 0,
+      "decreased": 12,
+      "mean_change": -18.13372093023256
+    },
+    "dice": {
+      "n": 172,
+      "before_sum": 161.93423940305973,
+      "after_sum": 161.94731864705238,
+      "increased": 12,
+      "decreased": 0,
+      "mean_change": 7.604211623624318e-05
+    },
+    "upper_two_tp": {
+      "n": 172,
+      "before_sum": 136162.0,
+      "after_sum": 138368.0,
+      "increased": 9,
+      "decreased": 0,
+      "mean_change": 12.825581395348838
+    },
+    "upper_two_fp": {
+      "n": 172,
+      "before_sum": 12101.0,
+      "after_sum": 11963.0,
+      "increased": 3,
+      "decreased": 3,
+      "mean_change": -0.8023255813953488
+    },
+    "upper_two_fn": {
+      "n": 172,
+      "before_sum": 55877.0,
+      "after_sum": 53671.0,
+      "increased": 0,
+      "decreased": 9,
+      "mean_change": -12.825581395348838
+    },
+    "upper_two_dice": {
+      "n": 172,
+      "before_sum": 113.51583339829587,
+      "after_sum": 115.13370737210111,
+      "increased": 9,
+      "decreased": 0,
+      "mean_change": 0.009406244033751348
+    },
+    "uppermost_tp": {
+      "n": 172,
+      "before_sum": 30815.0,
+      "after_sum": 31001.0,
+      "increased": 5,
+      "decreased": 0,
+      "mean_change": 1.0813953488372092
+    },
+    "uppermost_fp": {
+      "n": 172,
+      "before_sum": 5077.0,
+      "after_sum": 4981.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -0.5581395348837209
+    },
+    "uppermost_fn": {
+      "n": 172,
+      "before_sum": 23284.0,
+      "after_sum": 23098.0,
+      "increased": 0,
+      "decreased": 5,
+      "mean_change": -1.0813953488372092
+    },
+    "missed_superior_mm": {
+      "n": 172,
+      "before_sum": 150.5,
+      "after_sum": 150.5,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_superior_mm": {
+      "n": 172,
+      "before_sum": 26.5,
+      "after_sum": 26.5,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_inferior_mm": {
+      "n": 172,
+      "before_sum": 25.5,
+      "after_sum": 25.5,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "opposite_kidney_voxels": {
+      "n": 169,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    }
+  },
+  "default_known_tumor_side": {
+    "tp": {
+      "n": 21,
+      "before_sum": 3658216.0,
+      "after_sum": 3661227.0,
+      "increased": 10,
+      "decreased": 0,
+      "mean_change": 143.38095238095238
+    },
+    "fp": {
+      "n": 21,
+      "before_sum": 115350.0,
+      "after_sum": 115212.0,
+      "increased": 3,
+      "decreased": 3,
+      "mean_change": -6.571428571428571
+    },
+    "fn": {
+      "n": 21,
+      "before_sum": 649466.0,
+      "after_sum": 646455.0,
+      "increased": 0,
+      "decreased": 10,
+      "mean_change": -143.38095238095238
+    },
+    "dice": {
+      "n": 21,
+      "before_sum": 19.20291010620302,
+      "after_sum": 19.215870732987273,
+      "increased": 10,
+      "decreased": 0,
+      "mean_change": 0.0006171727040121864
+    },
+    "upper_two_tp": {
+      "n": 21,
+      "before_sum": 25195.0,
+      "after_sum": 27401.0,
+      "increased": 9,
+      "decreased": 0,
+      "mean_change": 105.04761904761905
+    },
+    "upper_two_fp": {
+      "n": 21,
+      "before_sum": 4856.0,
+      "after_sum": 4718.0,
+      "increased": 3,
+      "decreased": 3,
+      "mean_change": -6.571428571428571
+    },
+    "upper_two_fn": {
+      "n": 21,
+      "before_sum": 19016.0,
+      "after_sum": 16810.0,
+      "increased": 0,
+      "decreased": 9,
+      "mean_change": -105.04761904761905
+    },
+    "upper_two_dice": {
+      "n": 21,
+      "before_sum": 13.255699903958934,
+      "after_sum": 14.873573877764164,
+      "increased": 9,
+      "decreased": 0,
+      "mean_change": 0.07704161780024914
+    },
+    "uppermost_tp": {
+      "n": 21,
+      "before_sum": 6270.0,
+      "after_sum": 6456.0,
+      "increased": 5,
+      "decreased": 0,
+      "mean_change": 8.857142857142858
+    },
+    "uppermost_fp": {
+      "n": 21,
+      "before_sum": 2468.0,
+      "after_sum": 2372.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -4.571428571428571
+    },
+    "uppermost_fn": {
+      "n": 21,
+      "before_sum": 6912.0,
+      "after_sum": 6726.0,
+      "increased": 0,
+      "decreased": 5,
+      "mean_change": -8.857142857142858
+    },
+    "missed_superior_mm": {
+      "n": 21,
+      "before_sum": 25.0,
+      "after_sum": 25.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_superior_mm": {
+      "n": 21,
+      "before_sum": 18.0,
+      "after_sum": 18.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_inferior_mm": {
+      "n": 21,
+      "before_sum": 15.0,
+      "after_sum": 15.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "opposite_kidney_voxels": {
+      "n": 21,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    }
+  },
+  "default_target_00012": {
+    "tp": {
+      "n": 3,
+      "before_sum": 350653.0,
+      "after_sum": 350956.0,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 101.0
+    },
+    "fp": {
+      "n": 3,
+      "before_sum": 7840.0,
+      "after_sum": 7696.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -48.0
+    },
+    "fn": {
+      "n": 3,
+      "before_sum": 55393.0,
+      "after_sum": 55090.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -101.0
+    },
+    "dice": {
+      "n": 3,
+      "before_sum": 2.7521764320500774,
+      "after_sum": 2.753981775463001,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 0.0006017811376412366
+    },
+    "upper_two_tp": {
+      "n": 3,
+      "before_sum": 2646.0,
+      "after_sum": 2949.0,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 101.0
+    },
+    "upper_two_fp": {
+      "n": 3,
+      "before_sum": 603.0,
+      "after_sum": 459.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -48.0
+    },
+    "upper_two_fn": {
+      "n": 3,
+      "before_sum": 726.0,
+      "after_sum": 423.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -101.0
+    },
+    "upper_two_dice": {
+      "n": 3,
+      "before_sum": 2.3978251019483463,
+      "after_sum": 2.6097345132743364,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 0.07063647044199661
+    },
+    "uppermost_tp": {
+      "n": 3,
+      "before_sum": 1113.0,
+      "after_sum": 1167.0,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 18.0
+    },
+    "uppermost_fp": {
+      "n": 3,
+      "before_sum": 294.0,
+      "after_sum": 198.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -32.0
+    },
+    "uppermost_fn": {
+      "n": 3,
+      "before_sum": 147.0,
+      "after_sum": 93.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -18.0
+    },
+    "missed_superior_mm": {
+      "n": 3,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_superior_mm": {
+      "n": 3,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_inferior_mm": {
+      "n": 3,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "opposite_kidney_voxels": {
+      "n": 3,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    }
+  },
+  "all_optional_all_starts": {
+    "tp": {
+      "n": 172,
+      "before_sum": 32759252.0,
+      "after_sum": 32762371.0,
+      "increased": 12,
+      "decreased": 0,
+      "mean_change": 18.13372093023256
+    },
+    "fp": {
+      "n": 172,
+      "before_sum": 1071262.0,
+      "after_sum": 1071124.0,
+      "increased": 3,
+      "decreased": 3,
+      "mean_change": -0.8023255813953488
+    },
+    "fn": {
+      "n": 172,
+      "before_sum": 3470684.0,
+      "after_sum": 3467565.0,
+      "increased": 0,
+      "decreased": 12,
+      "mean_change": -18.13372093023256
+    },
+    "dice": {
+      "n": 172,
+      "before_sum": 161.9310835095605,
+      "after_sum": 161.94416267045378,
+      "increased": 12,
+      "decreased": 0,
+      "mean_change": 7.604163310053151e-05
+    },
+    "upper_two_tp": {
+      "n": 172,
+      "before_sum": 136626.0,
+      "after_sum": 138832.0,
+      "increased": 9,
+      "decreased": 0,
+      "mean_change": 12.825581395348838
+    },
+    "upper_two_fp": {
+      "n": 172,
+      "before_sum": 12448.0,
+      "after_sum": 12310.0,
+      "increased": 3,
+      "decreased": 3,
+      "mean_change": -0.8023255813953488
+    },
+    "upper_two_fn": {
+      "n": 172,
+      "before_sum": 55413.0,
+      "after_sum": 53207.0,
+      "increased": 0,
+      "decreased": 9,
+      "mean_change": -12.825581395348838
+    },
+    "upper_two_dice": {
+      "n": 172,
+      "before_sum": 114.83941423729645,
+      "after_sum": 116.45014707334437,
+      "increased": 9,
+      "decreased": 0,
+      "mean_change": 0.009364725790976325
+    },
+    "uppermost_tp": {
+      "n": 172,
+      "before_sum": 31163.0,
+      "after_sum": 31349.0,
+      "increased": 5,
+      "decreased": 0,
+      "mean_change": 1.0813953488372092
+    },
+    "uppermost_fp": {
+      "n": 172,
+      "before_sum": 5407.0,
+      "after_sum": 5311.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -0.5581395348837209
+    },
+    "uppermost_fn": {
+      "n": 172,
+      "before_sum": 22936.0,
+      "after_sum": 22750.0,
+      "increased": 0,
+      "decreased": 5,
+      "mean_change": -1.0813953488372092
+    },
+    "missed_superior_mm": {
+      "n": 172,
+      "before_sum": 112.5,
+      "after_sum": 112.5,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_superior_mm": {
+      "n": 172,
+      "before_sum": 86.75,
+      "after_sum": 86.75,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_inferior_mm": {
+      "n": 172,
+      "before_sum": 65.25,
+      "after_sum": 65.25,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "opposite_kidney_voxels": {
+      "n": 169,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    }
+  },
+  "all_optional_known_tumor_side": {
+    "tp": {
+      "n": 21,
+      "before_sum": 3658238.0,
+      "after_sum": 3661249.0,
+      "increased": 10,
+      "decreased": 0,
+      "mean_change": 143.38095238095238
+    },
+    "fp": {
+      "n": 21,
+      "before_sum": 115378.0,
+      "after_sum": 115240.0,
+      "increased": 3,
+      "decreased": 3,
+      "mean_change": -6.571428571428571
+    },
+    "fn": {
+      "n": 21,
+      "before_sum": 649444.0,
+      "after_sum": 646433.0,
+      "increased": 0,
+      "decreased": 10,
+      "mean_change": -143.38095238095238
+    },
+    "dice": {
+      "n": 21,
+      "before_sum": 19.202900385015855,
+      "after_sum": 19.21586094626386,
+      "increased": 10,
+      "decreased": 0,
+      "mean_change": 0.0006171695832382402
+    },
+    "upper_two_tp": {
+      "n": 21,
+      "before_sum": 25217.0,
+      "after_sum": 27423.0,
+      "increased": 9,
+      "decreased": 0,
+      "mean_change": 105.04761904761905
+    },
+    "upper_two_fp": {
+      "n": 21,
+      "before_sum": 4856.0,
+      "after_sum": 4718.0,
+      "increased": 3,
+      "decreased": 3,
+      "mean_change": -6.571428571428571
+    },
+    "upper_two_fn": {
+      "n": 21,
+      "before_sum": 18994.0,
+      "after_sum": 16788.0,
+      "increased": 0,
+      "decreased": 9,
+      "mean_change": -105.04761904761905
+    },
+    "upper_two_dice": {
+      "n": 21,
+      "before_sum": 13.271645313676602,
+      "after_sum": 14.882378149724527,
+      "increased": 9,
+      "decreased": 0,
+      "mean_change": 0.07670156362132989
+    },
+    "uppermost_tp": {
+      "n": 21,
+      "before_sum": 6292.0,
+      "after_sum": 6478.0,
+      "increased": 5,
+      "decreased": 0,
+      "mean_change": 8.857142857142858
+    },
+    "uppermost_fp": {
+      "n": 21,
+      "before_sum": 2468.0,
+      "after_sum": 2372.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -4.571428571428571
+    },
+    "uppermost_fn": {
+      "n": 21,
+      "before_sum": 6890.0,
+      "after_sum": 6704.0,
+      "increased": 0,
+      "decreased": 5,
+      "mean_change": -8.857142857142858
+    },
+    "missed_superior_mm": {
+      "n": 21,
+      "before_sum": 22.5,
+      "after_sum": 22.5,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_superior_mm": {
+      "n": 21,
+      "before_sum": 18.0,
+      "after_sum": 18.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_inferior_mm": {
+      "n": 21,
+      "before_sum": 21.0,
+      "after_sum": 21.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "opposite_kidney_voxels": {
+      "n": 21,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    }
+  },
+  "all_optional_target_00012": {
+    "tp": {
+      "n": 3,
+      "before_sum": 350653.0,
+      "after_sum": 350956.0,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 101.0
+    },
+    "fp": {
+      "n": 3,
+      "before_sum": 7840.0,
+      "after_sum": 7696.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -48.0
+    },
+    "fn": {
+      "n": 3,
+      "before_sum": 55393.0,
+      "after_sum": 55090.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -101.0
+    },
+    "dice": {
+      "n": 3,
+      "before_sum": 2.7521764320500774,
+      "after_sum": 2.753981775463001,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 0.0006017811376412366
+    },
+    "upper_two_tp": {
+      "n": 3,
+      "before_sum": 2646.0,
+      "after_sum": 2949.0,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 101.0
+    },
+    "upper_two_fp": {
+      "n": 3,
+      "before_sum": 603.0,
+      "after_sum": 459.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -48.0
+    },
+    "upper_two_fn": {
+      "n": 3,
+      "before_sum": 726.0,
+      "after_sum": 423.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -101.0
+    },
+    "upper_two_dice": {
+      "n": 3,
+      "before_sum": 2.3978251019483463,
+      "after_sum": 2.6097345132743364,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 0.07063647044199661
+    },
+    "uppermost_tp": {
+      "n": 3,
+      "before_sum": 1113.0,
+      "after_sum": 1167.0,
+      "increased": 3,
+      "decreased": 0,
+      "mean_change": 18.0
+    },
+    "uppermost_fp": {
+      "n": 3,
+      "before_sum": 294.0,
+      "after_sum": 198.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -32.0
+    },
+    "uppermost_fn": {
+      "n": 3,
+      "before_sum": 147.0,
+      "after_sum": 93.0,
+      "increased": 0,
+      "decreased": 3,
+      "mean_change": -18.0
+    },
+    "missed_superior_mm": {
+      "n": 3,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_superior_mm": {
+      "n": 3,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "extra_inferior_mm": {
+      "n": 3,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    },
+    "opposite_kidney_voxels": {
+      "n": 3,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "mean_change": 0.0
+    }
+  }
+}

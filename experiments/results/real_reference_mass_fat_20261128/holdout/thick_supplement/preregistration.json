@@ -1,0 +1,25 @@
+{
+  "locked_utc": "2026-11-28T08:27:47.778639+00:00",
+  "reason": "The prespecified consecutive group 25\u201327 has 0.5\u20132.5mm spacing. Separately examine whether thicker CT similar to originally known case 00012 creates excess caps.",
+  "order": [
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39
+  ],
+  "max_eligible": 2,
+  "criteria": "Sequential case number, native superior/inferior affine spacing 3.75 through 5.00 mm inclusive. Check spacing only from public raw compressed NIfTI header; first two eligible with public semantic KiTS23 three-class file and manual kidney instances named in official directory listing. No use of tumor mask, patient disease features or any prediction to select. Stop after two or after twelve source header attempts; log each incomplete/excluded identifier. Publish the consecutive 25\u201327 group and supplement separately, as well as pooled.",
+  "heldout": "No calculation or release of predictive comparisons until the approval for all new renal cases. Fixed CPU prior may be prepared once after matching prior cache by source digest, actual patient grid, axes and signed model.",
+  "baseline_commit": "088c7eeb24751d56e4de2847565f58b29973231a",
+  "source_image_revision": "65f1f295873a326230153c7e1de0c7dba10f0b29",
+  "source_label_revision": "c1088353084c17b8882a11db71429e7c022b7785",
+  "parent_preregistration_sha256": "54deef12d8958419d5a0217afd889bc9a368e6a75c3bc0b9a6cf30ded8ba440e"
+}

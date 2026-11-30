@@ -1,0 +1,110 @@
+{
+  "sha256": "007670c1e7d798b87614a8c4cb2c5535cfef7e486f5d397250203642f81dd5de",
+  "focus_source": "Synthetic enhancing nodule visible inside the hand-drawn seed and continuous on local candidate; liver is 120 HU. For 185 HU the focus is true tissue. For 120 HU the region is indistinguishable from liver and counts are geometric overlap only.",
+  "cases": [
+    {
+      "radius_mm": 4,
+      "focus_hu": 185,
+      "slice_area_mm2": 49,
+      "used_attached_lobe": true,
+      "removed_focus_voxels_distal_5": 0,
+      "total_removed_distal_5": 12448
+    },
+    {
+      "radius_mm": 5,
+      "focus_hu": 185,
+      "slice_area_mm2": 81,
+      "used_attached_lobe": true,
+      "removed_focus_voxels_distal_5": 0,
+      "total_removed_distal_5": 12320
+    },
+    {
+      "radius_mm": 7,
+      "focus_hu": 185,
+      "slice_area_mm2": 149,
+      "used_attached_lobe": true,
+      "removed_focus_voxels_distal_5": 0,
+      "total_removed_distal_5": 12033
+    },
+    {
+      "radius_mm": 4,
+      "focus_hu": 120,
+      "slice_area_mm2": 49,
+      "used_attached_lobe": true,
+      "removed_focus_voxels_distal_5": 201,
+      "total_removed_distal_5": 12648
+    },
+    {
+      "radius_mm": 5,
+      "focus_hu": 120,
+      "slice_area_mm2": 81,
+      "used_attached_lobe": true,
+      "removed_focus_voxels_distal_5": 348,
+      "total_removed_distal_5": 12662
+    },
+    {
+      "radius_mm": 7,
+      "focus_hu": 120,
+      "slice_area_mm2": 149,
+      "used_attached_lobe": true,
+      "removed_focus_voxels_distal_5": 675,
+      "total_removed_distal_5": 12706
+    }
+  ],
+  "controls": [
+    {
+      "radius_mm": 3.0,
+      "persistent_hu": 185.0,
+      "scenario": "persistent",
+      "area_mm2": 29,
+      "removed_focal_voxels": 116,
+      "retained_focal_voxels": 29,
+      "removed_nonfocal_voxels": 12524
+    },
+    {
+      "radius_mm": 3.25,
+      "persistent_hu": 185.0,
+      "scenario": "persistent",
+      "area_mm2": 37,
+      "removed_focal_voxels": 0,
+      "retained_focal_voxels": 185,
+      "removed_nonfocal_voxels": 12497
+    },
+    {
+      "radius_mm": 5.0,
+      "persistent_hu": 40.0,
+      "scenario": "persistent",
+      "area_mm2": 81,
+      "removed_focal_voxels": 0,
+      "retained_focal_voxels": 405,
+      "removed_nonfocal_voxels": 11504
+    },
+    {
+      "radius_mm": 5.0,
+      "persistent_hu": 185.0,
+      "scenario": "isolated",
+      "area_mm2": 81,
+      "removed_focal_voxels": 348,
+      "retained_focal_voxels": 57,
+      "removed_nonfocal_voxels": 12314
+    },
+    {
+      "radius_mm": 5.0,
+      "persistent_hu": 185.0,
+      "scenario": "disconnected",
+      "area_mm2": 81,
+      "removed_focal_voxels": 352,
+      "retained_focal_voxels": 53,
+      "removed_nonfocal_voxels": 12320
+    },
+    {
+      "radius_mm": 5.0,
+      "persistent_hu": 185.0,
+      "scenario": "mild_noise",
+      "area_mm2": 81,
+      "removed_focal_voxels": 0,
+      "retained_focal_voxels": 405,
+      "removed_nonfocal_voxels": 12320
+    }
+  ]
+}

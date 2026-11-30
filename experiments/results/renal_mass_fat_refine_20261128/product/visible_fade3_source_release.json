@@ -1,0 +1,7 @@
+{
+  "product_file": "workstation_ui/renal_visible_section.py",
+  "sha256": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6",
+  "previous_sha256": "302d153428c16450aac34c5dc26af1ab459bfea0fc1d9b68325d0260605b2df4",
+  "entry": "workstation_ui.renal_visible_section.resolved_superior_sections",
+  "full_product_regressions_pending_contingent_on_remaining_candidates": true
+}

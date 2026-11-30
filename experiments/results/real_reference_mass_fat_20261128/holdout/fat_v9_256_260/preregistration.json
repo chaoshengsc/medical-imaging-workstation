@@ -1,0 +1,15 @@
+{
+  "utc": "2026-11-28T08:18:51.368921+00:00",
+  "previously_seen": "Wahid <=255, including newly disclosed 251\u2013255. Preserve v8 cold test permanently.",
+  "public_ID_rule": "First 5 distinct eligible published numerical IDs starting 256; prospective and no outcome-based substitutions. Record missing/rejected and run existing full space, HU, patient/study/SOP and DICOM/TAG/NIfTI checks.",
+  "first_five_numeric_members_from_published_archive": [
+    256,
+    257,
+    258,
+    259,
+    260
+  ],
+  "source": "Wahid C3 Figshare v1 archive 33255563, DOI 10.6084/m9.figshare.18480917.v1",
+  "open_condition": "No new-case predictions until v9 frozen AND original subjects and already disclosed 251\u2013255 have been tested and parent specifically approves the new five. Candidate may be abandoned without scoring.",
+  "v8_cold_receipt_sha256": "4fa1cffb063f8d384273377008a0d636e37ef0a0b14f7e7bd53c676ee40b13e5"
+}

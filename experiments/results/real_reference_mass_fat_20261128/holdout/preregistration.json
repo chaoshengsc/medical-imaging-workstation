@@ -1,0 +1,45 @@
+{
+  "registered_utc": "2026-11-28T08:01:28.738902+00:00",
+  "baseline_commit": "088c7eeb24751d56e4de2847565f58b29973231a",
+  "baseline_signed_files": {
+    "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+    "workstation_ui/renal_tracking.py": "4fb8f38a8da979540bd9698999cafa793848559e970ad94b471c33c424e8e9d9",
+    "workstation_ui/renal_refinement.py": "f1e4e85704a131bdc81e3d058d037743d173e7013bbe6860774a59d36027761d",
+    "workstation_ui/object_masks.py": "f6171dcd784384214a115eb890bc9051f7d4e986e01d1b24482dbf344e0991d4",
+    "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523"
+  },
+  "renal": {
+    "cases": [
+      "case_00025",
+      "case_00026",
+      "case_00027"
+    ],
+    "reference": "Whole kidney: KiTS23 parenchyma+tumor+cyst (labels 1,2,3). Validate all side-specific official triplets in common LPS. Fixed local units patients; include every reference-bearing side and seed fraction from occupied z slices (central .5 primary, .25 and .75). Do not substitute for difficult anatomy. No found previous files or indices for these cases.",
+    "modalities": [
+      "local seed tracker",
+      "unassisted native model same side kidney+cyst",
+      "frozen 088c7ee default",
+      "frozen 088c7ee accepting all offered discretionary planes",
+      "repaired default and all offered planes from candidate without use of reference to select"
+    ],
+    "metrics": "nonseed whole-organ and full-volume TP/FP/FN/Dice/recall, ipsilateral label-2 tumor and label-3 cyst extent and union safety; separate superior missed-overlapped and beyond-reference mm; per-plane TP FP FN Dice terminal and last two manual occupied planes, contralateral errors; paired per patient, side, seed and optional plane."
+  },
+  "fat": {
+    "first_preferred_public_ids": [
+      251,
+      252,
+      253,
+      254,
+      255
+    ],
+    "order": "First five eligible, previously disjoint subjects in numeric public DICOM order starting 251. If gaps, duplicates, DICOM HU failure or native TAG/NIfTI geometric incongruence, retain reasons for all skips. Do not select for performance. If the archive has fewer than five eligible remaining, retain actual denominator and report limit.",
+    "prior_public_ids": "All previous patients through public 250, including prior 226 mismatch.",
+    "scores": "v7 soft_tissue_only=True vs candidate soft-tissue option, default secondary when appropriate. Deep: physical distance >1.5mm from valid HU <-600 skin-connected and internal gas; explicit paired FP added/removed, false negative/GT gained/lost, reference distances and patient-level counts."
+  },
+  "sources": {
+    "kits_image": "HF neheller/KiTS-Challenge-Imaging@65f1f295873a326230153c7e1de0c7dba10f0b29",
+    "kits_reference": "Github neheller/kits23@c1088353084c17b8882a11db71429e7c022b7785",
+    "c3": "Wahid 10.6084/m9.figshare.18480917.v1; published archive 33255563"
+  },
+  "release": "After per-modality original-case retest and explicit parent approval only. Prior cache allowed without labels: use prior with source CT SHA, exact LPS grid and signed frozen CPU graph/weights if available; else calculate once."
+}

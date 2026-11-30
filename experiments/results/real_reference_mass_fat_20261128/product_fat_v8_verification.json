@@ -1,0 +1,64 @@
+{
+  "base_commit": "088c7ee",
+  "scope_versions": {
+    "all_fat_candidates": "mui-ct-fat-body-threshold-v7",
+    "soft_tissue_excluding_supported_marrow": "mui-ct-fat-body-threshold-v8"
+  },
+  "files_sha256": {
+    "workstation_ui/object_masks.py": "2e0c00dc4265d6718a6ee4ffa24a1974d5993dd5af974986415b84802a2872df",
+    "workstation_ui/object_tools.py": "5d354e546af7bac758567f1da834b87efd32b0b82c8e4f79da304c42cfde5d1b",
+    "tests/test_object_workflows.py": "2e8848d8c3c1b0f611a45946b16063e1b0b8135a6d0f005d0ba0e619c849b7c5",
+    "docs/manual_zh.md": "029ec14715867791d620ab4a520e5fb130658acfe4ce9ddbcb6357f9eb7ce92f",
+    "docs/manual_en.md": "a814ad1e1465a40c47689078cee791179ebed477fb72c926db49ac1406d60ff4"
+  },
+  "real_qt": {
+    "case": 20,
+    "scored_plane_1_based": 2,
+    "manual_alignment_max_mm": 4.414062459545676e-06,
+    "tag_alignment_max_mm": 0.018066589329484593,
+    "verified_source_hu": true,
+    "method_version": "mui-ct-fat-body-threshold-v8",
+    "measurement_scope": "soft_tissue_excluding_supported_marrow",
+    "restored": 2,
+    "undo_exact": true,
+    "manual_edits": [
+      {
+        "slice_1_based": 2,
+        "action": "restore_hu",
+        "rectangle_yx_half_open": [
+          186,
+          191,
+          264,
+          269
+        ]
+      }
+    ],
+    "export_matches_preview": true,
+    "new_pick_count": 23171,
+    "original_area_only": true,
+    "removed_reference_outside": 43,
+    "removed_reference_inside": 0
+  },
+  "earlier_c3": {
+    "known_cases": 20,
+    "all_candidate_masks_exactly_equal_to_v7": true,
+    "soft_tissue_removed": 329,
+    "soft_tissue_removed_reference_outside": 329,
+    "soft_tissue_removed_reference_inside": 0
+  },
+  "five_disclosed_c3_deep": {
+    "old_fp": 1350,
+    "new_fp": 1267,
+    "old_fn": 2,
+    "new_fn": 2,
+    "gt_lost": 0
+  },
+  "independent_c3": "holdout/fat_cold_receipt.json",
+  "saros_slices_with_subcutaneous_retention": 45,
+  "regressions": {
+    "scoped_unittests": "52/52",
+    "offscreen_gui": "1693/1693",
+    "repository": "171/171"
+  },
+  "limits": "Reference comparisons are labeled C3 slices and subcutaneous support on observed SAROS slices. The C3 product fixture verifies only its observed plane, not full abdominal volume, and neither mode assigns visceral or subcutaneous compartments."
+}

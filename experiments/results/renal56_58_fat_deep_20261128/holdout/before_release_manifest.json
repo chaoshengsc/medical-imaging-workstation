@@ -1,0 +1,32 @@
+{
+  "prepared": true,
+  "scored_before_release": false,
+  "training": false,
+  "gpu": false,
+  "ui_model_available_bytes_at_check": 19359285248,
+  "ui_model_grid_fits": {
+    "case_00070": true,
+    "case_00078": true,
+    "case_00079": true,
+    "case_00084": true
+  },
+  "source_and_script_sha256": {
+    "preregistration.json": "04ed95fc65d4506c5fbfc8cd95b208fef38e499d9ef840b048ae879183943aa8",
+    "supplemental_depth_preregistration.json": "90c61fee47340a968492622ea9c75bfd3f46e874b6e5f94e5d006a9794f58244",
+    "renal_label_selection.json": "741b3afa8093934da14141c99c3bbba2d367e4f06e51e240830246e3147d1105",
+    "renal_eligibility.csv": "b962637cc2a17d744d9ae0239d76f050dc0e44fc8bb88585ff2f2e044a53fafc",
+    "renal_target_native_geometry.json": "b74b345c990daea60a79413c6027791706481366c64b99486102139fd5e9ff74",
+    "renal_source_identity.json": "3becc0481d882ac68d15d4f7f709119dc2124f7a67092ee71da5ecdb7ce53ee4",
+    "tumor_instance_src.json": "07c06c4e349bd49e4cb35a37e0135587f30fc4f1bb2978a6e18f1cdf889690f9",
+    "tumor_instance_agreement.csv": "da9d133b4510b3b4df0ce978b738e1acd5c2e5636ae9c0bef090eadb0d061a71",
+    "fat_native_geometry.json": "f1adc705565dc20abb4ec2cbfc100b46282c11dd01c049edf33c5a5488b06181",
+    "cpu_prior_plan.json": "c25ae70b1a784ec5502c8b5c7c4f4560cab5820ddd5cf2ebbf0ffbab1406111f",
+    "fixed_model_cache.json": "44adf9a14170652dbed2c4ce0c1a9f3829e623da0bc65bf46cb871390ed11f60",
+    "fat_hu_strata.py": "1b717ef3cb755553ba8fe37a3d5f787c3c36fc4e598fc469f700958918938e6d",
+    "fat_depth5mm.py": "a7836d74614f40283a829a0b49caf0cef15028eb0882fcc5e3a478380c0918f0",
+    "score_renal_repairs.py": "4018b5dc0eaafc84b9781ff9a012f8bf04c43d7cac87b09ec2a011227b24d28d",
+    "score_fat_pair.py": "63f0b59535011d540dd3dfaf426ca5ba3f2a1e6d603cbe25a025718bee00c77f",
+    "tumor_cap_counts.py": "5b65c448752cc28e5a72af695e80f163b7f0273f3e50dcf8487b882a0badbbc2",
+    "summarize_target_renal.py": "0f462c3724ac8fb9bccaf2f647b28354043da1ef65d5ccf3c0f5d481a5e2c82b"
+  }
+}

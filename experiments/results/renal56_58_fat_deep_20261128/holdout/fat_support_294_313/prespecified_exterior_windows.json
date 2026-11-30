@@ -1,0 +1,69 @@
+{
+  "basis": "Single independent visual review of unsegmented CT, before any v12 scores. Native row-major DICOM coordinates; rectangles use zero-based half-open x/y. These are deliberately limited air/external-support reference windows, not full hardware or anatomical masks. Report changes inside each, checked against TAG5; outside windows not automatically true tissue. Pixel HU and native validity evaluated by scoring code.",
+  "regions": {
+    "294": {
+      "posterior": {
+        "x": [
+          190,
+          325
+        ],
+        "y": [
+          445,
+          495
+        ]
+      },
+      "image_left": {
+        "x": [
+          38,
+          70
+        ],
+        "y": [
+          245,
+          325
+        ]
+      },
+      "image_right": {
+        "x": [
+          440,
+          476
+        ],
+        "y": [
+          245,
+          325
+        ]
+      }
+    },
+    "296": {
+      "posterior": {
+        "x": [
+          190,
+          325
+        ],
+        "y": [
+          414,
+          468
+        ]
+      },
+      "image_left": {
+        "x": [
+          40,
+          72
+        ],
+        "y": [
+          215,
+          310
+        ]
+      },
+      "image_right": {
+        "x": [
+          445,
+          475
+        ],
+        "y": [
+          215,
+          310
+        ]
+      }
+    }
+  }
+}

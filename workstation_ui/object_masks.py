@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -180,6 +181,196 @@ def _exclude_detached_shells(valid, plane, spacing_yx):
     return tissue & ~shells[labels]
 
 
+def _exclude_bracketed_support(fat, plane, valid, spacing_yx, tissue):
+    """Remove an aerated, detached end support only when two observed rails bracket it and the body."""
+    if not fat.any() or min(spacing_yx) < .25 or max(spacing_yx) > 1.5:
+        return fat
+    neighbors = np.ones((3, 3), bool)
+    acquired = valid & (plane > -500)
+    hardware = acquired & ~tissue
+    if not hardware.any():
+        return fat
+    rail_labels, count = ndimage.label(hardware, structure=neighbors)
+    if count < 2:
+        return fat
+    rails = []
+    for i, box in enumerate(ndimage.find_objects(rail_labels), 1):
+        rail = rail_labels[box] == i
+        span = np.array(rail.shape) * spacing_yx
+        if max(span) < 40 or np.count_nonzero(rail & (plane[box] >= 180)) < .2 * rail.sum():
+            continue
+        points = (np.argwhere(rail) + [s.start for s in box]) * spacing_yx
+        values, vectors = np.linalg.eigh(np.cov(points.T))
+        if values[1] < 36 * max(values[0], 1e-6):
+            continue
+        radius = ndimage.distance_transform_edt(np.pad(rail, 1), sampling=spacing_yx).max()
+        if radius <= 4:
+            rails.append((points, vectors[:, 1]))
+    if len(rails) < 2:
+        return fat
+
+    labels, count = ndimage.label(acquired, structure=neighbors)
+    area = float(np.prod(spacing_yx))
+    sizes = np.bincount(labels.ravel(), minlength=count + 1)
+    boxes = ndimage.find_objects(labels)
+    # A sizeable mineral-bearing component supplies an anatomical anchor. If
+    # several are present, no independent structure is rejected on this plane.
+    mineral = np.bincount(labels[valid & (plane >= 250)], minlength=count + 1)
+    anchors = np.flatnonzero((sizes * area >= 1500) & (mineral * area >= 150))
+    anchors = anchors[anchors != 0]
+    if len(anchors) != 1:
+        return fat
+    body_id = anchors[0]
+    body = labels == body_id
+    body_points = np.argwhere(body) * spacing_yx
+    broad, _ = ndimage.label(valid & (plane > -700), structure=neighbors)
+    body_broad = np.unique(broad[body])
+    result = fat.copy()
+    for i in np.unique(labels[fat]):
+        if i == 0 or i == body_id or sizes[i] * area < 150 or sizes[i] > .25 * sizes[body_id]:
+            continue
+        box = boxes[i - 1]
+        margin = np.ceil(2 / np.asarray(spacing_yx)).astype(int)
+        if any(s.start <= gap or s.stop + gap >= size for s, gap, size in zip(box, margin, valid.shape, strict=True)):
+            continue
+        crop = tuple(slice(s.start - gap, s.stop + gap) for s, gap in zip(box, margin, strict=True))
+        region = labels[crop] == i
+        hu = plane[crop]
+        if (not valid[crop].all() or np.any(hu[region] >= 100)
+                or np.isin(broad[crop][region], body_broad).any()):
+            continue
+        inside = ndimage.binary_fill_holes(region, structure=neighbors)
+        if np.any(inside & ~region & (hu < -600)):
+            continue
+        # Body fat and peripheral air gradients alone cannot trigger rejection:
+        # require a resolved, very-low attenuation focus inside the material.
+        depth = ndimage.distance_transform_edt(region, sampling=spacing_yx)
+        pores, _ = ndimage.label(region & (depth >= 3) & (hu <= -250), structure=neighbors)
+        pore_sizes = np.bincount(pores.ravel())[1:]
+        # Distributed porosity is stronger evidence than an isolated low-HU speck.
+        if np.count_nonzero(pore_sizes * area >= 1) < 2:
+            continue
+        # Preserve a resolved solid soft-tissue core despite surrounding fat or air-like samples.
+        solid = region & (depth >= 2) & (hu >= 20)
+        if ndimage.distance_transform_edt(solid, sampling=spacing_yx).max() >= 3:
+            continue
+        points = (np.argwhere(region) + [s.start for s in crop]) * spacing_yx
+        for first, (ra, axis_a) in enumerate(rails):
+            for rb, axis_b in rails[first + 1:]:
+                alignment = float(axis_a @ axis_b)
+                if abs(alignment) < .94:
+                    continue
+                axis = axis_a + np.sign(alignment) * axis_b
+                axis /= np.linalg.norm(axis)
+                normal = np.array([-axis[1], axis[0]])
+                left, right = sorted((ra @ normal, rb @ normal), key=np.mean)
+                p, main = points @ normal, body_points @ normal
+                if min(p.min(), main.min()) <= left.max() or max(p.max(), main.max()) >= right.min():
+                    continue
+                aa, bb = ra @ axis, rb @ axis
+                start, end = max(aa.min(), bb.min()), min(aa.max(), bb.max())
+                if end - start < .5 * min(np.ptp(aa), np.ptp(bb)):
+                    continue
+                along, anatomical = points @ axis, body_points @ axis
+                # The object crosses the common ends of both rails, beyond the
+                # body with a measured gap, and remains between the two rails.
+                at_low = (along.max() + 3 < anatomical.min()
+                          and along.min() <= min(aa.min(), bb.min()) <= start <= along.max())
+                at_high = (along.min() - 3 > anatomical.max()
+                           and along.min() <= end <= max(aa.max(), bb.max()) <= along.max())
+                if at_low or at_high:
+                    result[crop] &= ~region
+                    break
+            else:
+                continue
+            break
+    return result
+
+
+def _stack_component_test(source, *, air):
+    """Lazily check 26-connected native components containing proposed support or gas samples."""
+    neighbors = np.ones((3, 3), bool)
+
+    @lru_cache(maxsize=5)
+    def plane_regions(z):
+        hu = source.volume[z]
+        valid = _valid_hu_samples(hu, source.datasets[z])
+        medium = ((hu < -400) | ~valid) if air else (valid & (hu > -700))
+        labels, _ = ndimage.label(medium, structure=neighbors)
+        return labels, ndimage.find_objects(labels), valid
+
+    # Only traverse components reached from a proposed decision. Cache the
+    # verdict for every visited component; limit full-plane buffers to five.
+    enclosed = {}
+
+    def check_node(node):
+        if node in enclosed:
+            return enclosed[node]
+        pending = [node]
+        seen = set()
+        safe = True
+        while pending:
+            item = pending.pop()
+            if item in seen:
+                continue
+            if item in enclosed:
+                safe = enclosed[item]
+                break
+            seen.add(item)
+            z, component = item
+            labels, boxes, valid = plane_regions(z)
+            box = boxes[component - 1]
+            if any(axis.start == 0 or axis.stop == end for axis, end in zip(box, valid.shape, strict=True)):
+                safe = False
+                break
+            crop = tuple(slice(axis.start - 1, axis.stop + 1) for axis in box)
+            region = labels[crop] == component
+            near = ndimage.binary_dilation(region, structure=neighbors)
+            unknown = np.any(near & ~valid[crop])
+            connected_to_dense_tissue = not air and np.any(region & (source.volume[z][crop] >= 100))
+            if unknown or connected_to_dense_tissue:
+                safe = False
+                break
+            for adjacent in (z - 1, z + 1):
+                if not 0 <= adjacent < len(source.volume):
+                    continue
+                other, _, observed = plane_regions(adjacent)
+                if np.any(near & ~observed[crop]):
+                    safe = False
+                    break
+                overlap = np.unique(other[crop][near])
+                pending.extend((adjacent, int(index)) for index in overlap if index)
+            if not safe:
+                break
+        enclosed.update(dict.fromkeys(seen, safe))
+        return safe
+
+    def test(z, pixels):
+        labels, _, _ = plane_regions(z)
+        ids, inverse = np.unique(labels.ravel()[pixels], return_inverse=True)
+        flags = np.asarray([bool(i) and check_node((z, int(i))) for i in ids], dtype=bool)
+        return flags[inverse]
+
+    return test
+
+
+def _nearby_air_is_enclosed(pocket, crop, hu, internal_air, spacing_yx, stack_air_test, z):
+    """Confirm the actual gas used by this attenuation dip is internal in the acquired volume."""
+    margin = np.ceil(8 / np.asarray(spacing_yx)).astype(int)
+    search = tuple(slice(max(0, axis.start - gap), min(limit, axis.stop + gap))
+                   for axis, gap, limit in zip(crop, margin, internal_air.shape, strict=True))
+    local = tuple(slice(axis.start - outer.start, axis.stop - outer.start)
+                  for axis, outer in zip(crop, search, strict=True))
+    centers = np.zeros(internal_air[search].shape, bool)
+    centers[local] = pocket & (hu <= -250)
+    distance = ndimage.distance_transform_edt(~centers, sampling=spacing_yx)
+    y, x = np.where(internal_air[search] & (distance <= 8))
+    if not len(y):
+        return False
+    pixels = np.ravel_multi_index((y + search[0].start, x + search[1].start), internal_air.shape)
+    return bool(stack_air_test(z, pixels).all())
+
+
 def _exclude_air_transitions(fat, plane, valid, spacing_yx):
     """Suppress a resolved air-to-soft-tissue ramp passing through fat-range HU."""
     # The three outward samples and two inward samples must lie on acquired pixels.
@@ -272,6 +463,77 @@ def _exclude_internal_gas_rims(fat, plane, valid, spacing_yx):
     near_gas = ndimage.distance_transform_edt(~gas, sampling=spacing_yx) <= 2.5
     fat_neighbors = ndimage.convolve(fat_hu.astype(np.uint8), neighbors.astype(np.uint8), mode="constant")
     return fat & ~(rim & near_band & near_gas & (fat_neighbors < 7))
+
+
+def _exclude_small_gas_pockets(fat, plane, valid, spacing_yx, stack_air_test=None, z=0):
+    """Exclude a thin HU-range rim around a compact, air-supported internal attenuation dip."""
+    if min(plane.shape) < 15 or min(spacing_yx) < .25 or max(spacing_yx) > 1.05:
+        return fat
+    target = fat & (plane >= -190) & (plane <= -30)
+    air = valid & (plane < -650)
+    if not target.any() or not air.any():
+        return fat
+
+    neighbors = np.ones((3, 3), bool)
+    free = ~valid | (plane < -400)
+    border = np.zeros_like(valid)
+    border[[0, -1], :] = True
+    border[:, [0, -1]] = True
+    exterior = ndimage.binary_propagation((border & free) | ~valid, mask=free, structure=neighbors)
+    internal_air = air & ~exterior
+    if not internal_air.any():
+        return fat
+    air_distance = ndimage.distance_transform_edt(~internal_air, sampling=spacing_yx)
+    area = float(np.prod(spacing_yx))
+    low = valid & (plane <= -250) & (air_distance <= 8)
+    if np.count_nonzero(low) < 2:
+        return fat
+
+    # An open contact or a diagonal path to another fat depot belongs to the
+    # same component. Never trim part of an otherwise resolved fat compartment.
+    labels, count = ndimage.label((valid & (plane <= -30)) | ~valid, structure=neighbors)
+    sizes = np.bincount(labels.ravel(), minlength=count + 1)
+    candidates = np.unique(labels[low])
+    candidates = candidates[(candidates > 0) & (sizes[candidates] * area <= 40)]
+    if not len(candidates):
+        return fat
+    outside_distance = ndimage.distance_transform_edt(~(exterior | border), sampling=spacing_yx)
+    boxes = ndimage.find_objects(labels)
+    result = fat.copy()
+    for index in candidates:
+        box = boxes[index - 1]
+        if any(axis.start == 0 or axis.stop == end for axis, end in zip(box, plane.shape, strict=True)):
+            continue
+        span = [(axis.stop - axis.start) * step for axis, step in zip(box, spacing_yx, strict=True)]
+        if np.hypot(*span) > 9:
+            continue
+        crop = tuple(slice(axis.start - 1, axis.stop + 1) for axis in box)
+        pocket = labels[crop] == index
+        if not (pocket & target[crop]).any() or (outside_distance[crop][pocket] <= 7).any():
+            continue
+        hu = plane[crop]
+        # Two contiguous acquired low-HU samples guard against one noisy voxel.
+        center = pocket & (hu <= -250)
+        paired = center & (ndimage.convolve(center.astype(np.uint8), neighbors.astype(np.uint8),
+                                             mode="constant") >= 2)
+        if paired.sum() < 2 or paired.sum() * area < .4:
+            continue
+        # Distinct soft-tissue backing distinguishes an isolated dip from an
+        # open mucosal/fat boundary or a mineralized cavity.
+        wall = ndimage.binary_dilation(pocket, structure=neighbors) & ~pocket
+        if not valid[crop][wall].all() or not 0 <= np.median(hu[wall]) <= 150:
+            continue
+        below_range = pocket & (hu < -190)
+        band = pocket & ~below_range
+        width = ndimage.distance_transform_edt(band, sampling=spacing_yx)
+        to_core = ndimage.distance_transform_edt(~below_range, sampling=spacing_yx)
+        if width.max() <= 1 and to_core[band].max() <= 2:
+            if stack_air_test is not None and not _nearby_air_is_enclosed(
+                pocket, crop, hu, internal_air, spacing_yx, stack_air_test, z
+            ):
+                continue
+            result[crop] &= ~(band & target[crop])
+    return result
 
 
 def _exclude_native_ray_ramps(fat, plane, valid, spacing_yx, outside, distance, target):
@@ -459,6 +721,46 @@ def _exclude_supported_marrow(fat, plane, valid, spacing_yx):
     return fat & ~exclude[labels]
 
 
+def _exclude_dense_trabecular_marrow(fat, plane, valid, spacing_yx):
+    """Exclude compact spaces with a closed cortex and multiple internal mineralized foci."""
+    if min(spacing_yx) < 0.25 or max(spacing_yx) > 1.05:
+        return fat
+    target = fat & valid & (plane >= -190) & (plane <= -30)
+    if not target.any():
+        return fat
+    neighbors = np.ones((3, 3), dtype=bool)
+    mineral = valid & (plane >= 600)
+    enclosed = ndimage.binary_fill_holes(mineral, structure=neighbors) & ~mineral
+    candidates = enclosed & target
+    if not candidates.any():
+        return fat
+
+    labels, _ = ndimage.label(enclosed)
+    boxes = ndimage.find_objects(labels)
+    result = fat.copy()
+    pixel_area = float(np.prod(spacing_yx))
+    for index in np.unique(labels[candidates]):
+        box = boxes[index - 1]
+        space = labels[box] == index
+        inside = ndimage.binary_fill_holes(space, structure=neighbors)
+        if not valid[box][inside].all():
+            continue
+        depth = ndimage.distance_transform_edt(np.pad(inside, 1), sampling=spacing_yx)[1:-1, 1:-1]
+        if depth.max() > 5:
+            continue
+        core = inside & (depth >= 1.5)
+        # Dense islands fully separated from the enclosing wall support marrow.
+        if np.count_nonzero(core & mineral[box]) * pixel_area < 0.5:
+            continue
+        # Identify complete foci before measuring deep area. Two lobes joined near
+        # the wall still form a single focus.
+        foci, count = ndimage.label(inside & (plane[box] >= 450), structure=neighbors)
+        areas = np.bincount(foci[core], minlength=count + 1)[1:] * pixel_area
+        if np.count_nonzero(areas >= 1) >= 2:
+            result[box] &= ~(space & target[box])
+    return result
+
+
 def fat_mask(source, lower=-190, upper=-30, *, progress=None, soft_tissue_only=False):
     if (
         source.modality != "CT"
@@ -472,8 +774,13 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None, soft_tissue_only=F
         )
     if not -1024 <= lower <= upper <= 3071:
         raise ValueError("HU 范围无效 / Invalid HU range")
+    standard_range = (lower, upper) == (-190, -30)
     mask = np.zeros(source.volume.shape, dtype=np.uint8)
     spacing_yx = np.linalg.norm(source.affine[:3, [1, 0]], axis=0)
+    suspected_supports = {}
+    stack_air_test = None
+    if soft_tissue_only and standard_range and len(mask) > 1:
+        stack_air_test = _stack_component_test(source, air=True)
     for z, (plane, ds) in enumerate(zip(source.volume, source.datasets, strict=True)):
         if progress is not None:
             progress(z)
@@ -503,10 +810,25 @@ def fat_mask(source, lower=-190, upper=-30, *, progress=None, soft_tissue_only=F
             if soft_tissue_only:
                 fat = _exclude_supported_marrow(fat, plane, valid, spacing_yx)
                 fat = _exclude_internal_gas_rims(fat, plane, valid, spacing_yx)
+                if standard_range:
+                    fat = _exclude_dense_trabecular_marrow(fat, plane, valid, spacing_yx)
+                    fat = _exclude_small_gas_pockets(fat, plane, valid, spacing_yx, stack_air_test, z)
                 fat = _exclude_exterior_ramps(
                     fat, plane, valid, spacing_yx, _exclude_native_ray_ramps, _exclude_coherent_skin_ramps
                 )
+            if soft_tissue_only and standard_range:
+                filtered = _exclude_bracketed_support(fat, plane, valid, spacing_yx, tissue)
+                if len(mask) == 1:
+                    fat = filtered
+                elif filtered is not fat:
+                    removed = np.flatnonzero(fat & ~filtered)
+                    if removed.size:
+                        suspected_supports[z] = removed
             mask[z] = fat
+    if suspected_supports:
+        detached_support = _stack_component_test(source, air=False)
+        for z, pixels in suspected_supports.items():
+            mask[z].ravel()[pixels[detached_support(z, pixels)]] = 0
     if progress is not None:
         progress(len(mask))
     return mask

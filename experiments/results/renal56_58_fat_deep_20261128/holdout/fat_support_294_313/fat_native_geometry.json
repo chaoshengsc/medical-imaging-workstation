@@ -1,0 +1,67 @@
+{
+  "patients": [
+    {
+      "public_case": 294,
+      "cache_case": "case73",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 20330,
+      "corner_center_nifti_error_mm": 8.296592165967733e-06,
+      "corner_center_original_tag_error_mm": 0.013734842773025802,
+      "source_digests": {
+        "image.dcm": "62d62b29e228b650b4537a6001e03aad4816ff9dfab150cb274a0d74959c4179",
+        "ref.nii.gz": "e8953b88d14f3a9b0abaf8d6ae69c5b6b81ff24512f7700c984f5d14a1bd6512",
+        "ref.tag": "1892aeec1ffd72695018068ead206db4288374c2df0261659c390206b0c828de"
+      }
+    },
+    {
+      "public_case": 296,
+      "cache_case": "case75",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 9077,
+      "corner_center_nifti_error_mm": 8.406143834546621e-06,
+      "corner_center_original_tag_error_mm": 0.01372847832061618,
+      "source_digests": {
+        "image.dcm": "712ab24e0c8997a5a60770ea45da5a5a72890f00cf4c7ff0fd823cd906444a7f",
+        "ref.nii.gz": "ede9dad758995faacb8d0a7dca515eef1223fb407bab5ca8af3d07b3f39bbd96",
+        "ref.tag": "8e6a4cdc9c8ee0303fc0312b5ee2a4539e5d1e640cbf2628ae02823930724d21"
+      }
+    }
+  ],
+  "prior_distinct_patient_study_and_sop": 72,
+  "attempts": [
+    {
+      "case": "case73",
+      "public_subject": 294,
+      "accepted": true,
+      "reason": "Paired tall bright lateral rails lie beyond each side of the neck. A separate thin curved posterior support contour is visible behind the posterior skin across the wide gap on the air window."
+    },
+    {
+      "case": "case74",
+      "public_subject": 295,
+      "accepted": false,
+      "reason": "published member counts DICOM/TAG/NIfTI 0/0/0"
+    },
+    {
+      "case": "case75",
+      "public_subject": 296,
+      "accepted": true,
+      "reason": "Paired bright rails are visible outside opposite lateral neck borders. Wavy low-density support lies under the posterior neck with an intervening distinct air gap, above the densely outlined cradle."
+    }
+  ]
+}

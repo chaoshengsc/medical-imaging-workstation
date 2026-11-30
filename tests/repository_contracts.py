@@ -672,7 +672,7 @@ def test_dependency_declaration_complete(check):
     sources = {mod: f"{mod}.py" for mod in prod}
     sources.update({mod: mod.replace(".", "/") + ".py" for mod in package_modules})
     sources['workstation_ui'] = 'workstation_ui/__init__.py'
-    check(len(prod) >= 15 and len(package_modules) == 12,
+    check(len(prod) >= 15 and len(package_modules) == 15,
           f"扫到 {len(prod)} 个顶层模块与 {len(package_modules)} 个 workstation_ui 模块")
     third = {}
     for mod, rel in sources.items():
@@ -1236,7 +1236,7 @@ def test_doc_code_consistency(check):
         return errors
 
     package_errors = package_inventory_errors(declared_packages, ui_listed)
-    check(not package_errors and len(ui_modules) == 12,
+    check(not package_errors and len(ui_modules) == 15,
           f"workstation_ui wheel/docs inventory 一致（源码 {sorted(ui_modules)}，"
           f"文档 {sorted(ui_listed)}；错误 {package_errors or '无'}）")
     check(any('project_save.py' in error for error in

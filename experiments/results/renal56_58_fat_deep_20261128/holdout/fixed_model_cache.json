@@ -1,0 +1,62 @@
+[
+  {
+    "case": "case_00070",
+    "source_sha256": "18025b039e3a098437eac420ef50d2fa3cb1ac879a78ae339037d90ef5330126",
+    "npz_sha256": "d62a8426a2d9fe7f3e74afd81d8e139e3df897f59cddb298b292bc05319145f4",
+    "source_shape_zyx": [
+      57,
+      512,
+      512
+    ],
+    "runtime_seconds": 44.30315058300039,
+    "matched_affine": true,
+    "used_fallback": false,
+    "model_graph_sha256": "360b7b97765d1582ce0a83e1381e00228a63833647553149bbbd5a9ffb61809e",
+    "model_weights_sha256": "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce"
+  },
+  {
+    "case": "case_00078",
+    "source_sha256": "08563035343423b6011eddfe64e16447b2e9b8a62fbfffc0be97103a10664e44",
+    "npz_sha256": "d39ac1666829b7146025175d01693ead79212ed197798fff680ddd5a04bd05b9",
+    "source_shape_zyx": [
+      326,
+      512,
+      512
+    ],
+    "runtime_seconds": 77.59674170899962,
+    "matched_affine": true,
+    "used_fallback": false,
+    "model_graph_sha256": "360b7b97765d1582ce0a83e1381e00228a63833647553149bbbd5a9ffb61809e",
+    "model_weights_sha256": "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce"
+  },
+  {
+    "case": "case_00079",
+    "source_sha256": "2062d34914ce3c0d00d7a92320a2cbc8e8f82d88217feeff4df2d6c7ac6d6915",
+    "npz_sha256": "19d802fc8bda32a605d57b1b065782f2954d3d8474175a24d23d15a17e2c1af5",
+    "source_shape_zyx": [
+      124,
+      512,
+      512
+    ],
+    "runtime_seconds": 60.078118375000486,
+    "matched_affine": true,
+    "used_fallback": false,
+    "model_graph_sha256": "360b7b97765d1582ce0a83e1381e00228a63833647553149bbbd5a9ffb61809e",
+    "model_weights_sha256": "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce"
+  },
+  {
+    "case": "case_00084",
+    "source_sha256": "d2c54a087dc9b2e1229a326ed12055dfbee596cf2bc7ad8a247b9fde540738d7",
+    "npz_sha256": "b9f253fa38e75e3a1c12b2b05ae562cb43cc441ddc2e3db467db7e1905237e3d",
+    "source_shape_zyx": [
+      274,
+      512,
+      512
+    ],
+    "runtime_seconds": 151.2724914999999,
+    "matched_affine": true,
+    "used_fallback": false,
+    "model_graph_sha256": "360b7b97765d1582ce0a83e1381e00228a63833647553149bbbd5a9ffb61809e",
+    "model_weights_sha256": "0b96b9d1129129c3b0c3f4d761cdc26a3e52d607977c07336b893b88bfd312ce"
+  }
+]

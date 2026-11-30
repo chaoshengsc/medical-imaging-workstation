@@ -1,0 +1,37 @@
+{
+  "modality": "renal",
+  "old_case_retest_complete": true,
+  "stage": "right upper-pole bulky tumor",
+  "patients": [
+    "case_00109",
+    "case_00114"
+  ],
+  "preregistration_sha256": "868cce9931aaee16a924061cd7557978f58f85f69868c5459b0abc76c5c3c4a4",
+  "passed_retest_sha256": {
+    "experiments/results/renal56_58_fat_deep_20261128/original/candidate4/original44_gate.json": "2dc59a957a1facc22144981e870374db9c78ddcead3a81642acb9fce1be470a6"
+  },
+  "manifest_sha256": "57401251bfc43acb85bdbd04fb3bbacc0dfd9685387b035200c3b7e1f0f3d8b8",
+  "packages": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "0eea6ac20037bf8d3328bda6529ab5fca8e6c4e7b57dfb66d3b99a4a4234075b",
+      "workstation_ui/renal_refinement.py": "42228d7c83cd2b52364c2be3f71ca3c1e69734bc8a94008c30548146507ba3ea",
+      "workstation_ui/renal_terminal_branch.py": "ea592a378be5afc48a55c0f9083e86b98d50722decc1c568838f7dc0df3c7789",
+      "workstation_ui/renal_terminal_lobe.py": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091",
+      "workstation_ui/renal_tracking.py": "3cb67fdb5397fb1615ae8f82337b9ff8d5b8ac5bbf7d64196774ea2bbce8feaa",
+      "workstation_ui/renal_visible_section.py": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/renal_hypodense_lobe.py": "007670c1e7d798b87614a8c4cb2c5535cfef7e486f5d397250203642f81dd5de",
+      "workstation_ui/renal_prior_switch.py": "d45183243a99dc9a988c32e31719fbd979d933a8c926e472b09bac715781ca37",
+      "workstation_ui/renal_refinement.py": "d5f483ed80899a8f8673a1d2b9f9c89050b27a92dd90f098a7ec386f14fd7f73",
+      "workstation_ui/renal_terminal_branch.py": "ea592a378be5afc48a55c0f9083e86b98d50722decc1c568838f7dc0df3c7789",
+      "workstation_ui/renal_terminal_lobe.py": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091",
+      "workstation_ui/renal_terminal_texture.py": "ce78a2d79cc93269da1075f7b54a70cda7542e987eef3124a8dde4d0a3eb0faa",
+      "workstation_ui/renal_tracking.py": "b36fa994bd0eebdf61d12345b09c1907667c7337e8ff080f5e8aca334e097c4b",
+      "workstation_ui/renal_visible_section.py": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6"
+    }
+  }
+}

@@ -1,0 +1,172 @@
+[
+  {
+    "case": "case_00109",
+    "native_shape_zyx": [
+      76,
+      512,
+      512
+    ],
+    "native_affine_lps": [
+      [
+        0.5859379768371582,
+        0.0,
+        -0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.5859379768371582,
+        -0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        2.5,
+        -187.5
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "manual_kidney_instances": 2,
+    "manual_contours_per_instance": 3,
+    "sides": [
+      {
+        "side": "right",
+        "eligible": true,
+        "upper_two_tumor_area_sum_mm2": 861.7415148770556,
+        "fraction": 0.9992038216560509,
+        "reference_1based_z": [
+          44,
+          45
+        ],
+        "top2_whole_voxels": [
+          2062,
+          450
+        ],
+        "top2_tumor_voxels": [
+          2060,
+          450
+        ]
+      },
+      {
+        "side": "left",
+        "eligible": false,
+        "upper_two_tumor_area_sum_mm2": 0.0,
+        "fraction": 0.0,
+        "reference_1based_z": [
+          66,
+          67
+        ],
+        "top2_whole_voxels": [
+          809,
+          176
+        ],
+        "top2_tumor_voxels": [
+          0,
+          0
+        ]
+      }
+    ],
+    "source_sha256": {
+      "imaging.nii.gz": "7539f075fbcc4dacec246cef7e0e4e879a06a93d2dd98bfebaaa6c8930895a77",
+      "kidney_instance-1_annotation-1.nii.gz": "48eab9ade82f9f9904c24e42b63424ff35b447279a1538537585a80c95c9b261",
+      "kidney_instance-1_annotation-2.nii.gz": "78a5a768ae5f6876034a4098c15cbfa42a0b4c7b0cdc2f14acc3066680771a08",
+      "kidney_instance-1_annotation-3.nii.gz": "950a78cd4a9cdf5ab7b213da1d250ab6781abdd468bb00e72f1045c438330247",
+      "kidney_instance-2_annotation-1.nii.gz": "9797e950e477c98dc851d4d0760ba13c0172e1ac54c1d62fc8a1f6a7c89941b3",
+      "kidney_instance-2_annotation-2.nii.gz": "59ffe308b3ed147214eb685dbf7f53bdd44929d3c2f31684ebd2263926ea220a",
+      "kidney_instance-2_annotation-3.nii.gz": "4540efc41b0f9fa9e6596cb615b29d6519c015bc4d572f04718548e95753838a",
+      "segmentation.nii.gz": "f78cc8c074b3eb508f631d82f32d742b25445dbcb55ea93470c9adc2dcf22ab1"
+    },
+    "alternate_axis_calculation": "Canonical RAS source array independent of LPS stream screening and independent in-plane cross product."
+  },
+  {
+    "case": "case_00114",
+    "native_shape_zyx": [
+      304,
+      512,
+      512
+    ],
+    "native_affine_lps": [
+      [
+        0.80859375,
+        0.0,
+        -0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.80859375,
+        -0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        -303.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "manual_kidney_instances": 2,
+    "manual_contours_per_instance": 3,
+    "sides": [
+      {
+        "side": "right",
+        "eligible": true,
+        "upper_two_tumor_area_sum_mm2": 541.3661499023438,
+        "fraction": 1.0,
+        "reference_1based_z": [
+          198,
+          199
+        ],
+        "top2_whole_voxels": [
+          674,
+          154
+        ],
+        "top2_tumor_voxels": [
+          674,
+          154
+        ]
+      },
+      {
+        "side": "left",
+        "eligible": false,
+        "upper_two_tumor_area_sum_mm2": 0.0,
+        "fraction": 0.0,
+        "reference_1based_z": [
+          160,
+          161
+        ],
+        "top2_whole_voxels": [
+          114,
+          30
+        ],
+        "top2_tumor_voxels": [
+          0,
+          0
+        ]
+      }
+    ],
+    "source_sha256": {
+      "imaging.nii.gz": "09a8723f8afa6a7b811e32bccd8643b2c4fe9efd9f164085cde62757ab7bd0d8",
+      "kidney_instance-1_annotation-1.nii.gz": "b0ee8918e423291b8c1374660010a27d06e7d40d6bf711d33c14b1221948e749",
+      "kidney_instance-1_annotation-2.nii.gz": "1d25d8474b3fd8cd088222be4c069dd93ff01792b735d8dd807a03f3b4510a56",
+      "kidney_instance-1_annotation-3.nii.gz": "86450b4d7c7944747c1b25fe299dea9695b8b04aa3e358916b67bd67d2f8d348",
+      "kidney_instance-2_annotation-1.nii.gz": "1ee5752e970e167d5b7e189e5172dff93189c1a4165a1cb637c48deb1b333019",
+      "kidney_instance-2_annotation-2.nii.gz": "1c97c62bd451375c9e7952c5660100872555fc013406e7bcc7c9ff2bfdebafa3",
+      "kidney_instance-2_annotation-3.nii.gz": "3b7bc794aada284339192985264df3c949657b4252e73dbebc8b3bac9132ee59",
+      "segmentation.nii.gz": "5f0c49dcd0e47c63c3e03c9777fa7f2c2fcc3daf3c443ee9b721db82e939fd01"
+    },
+    "alternate_axis_calculation": "Canonical RAS source array independent of LPS stream screening and independent in-plane cross product."
+  }
+]

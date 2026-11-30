@@ -1,0 +1,16 @@
+{
+  "prepared": true,
+  "no_scores": true,
+  "definition": "Independently preselected before candidate3 release; separate subgroup.",
+  "source_and_reference_sha256": {
+    "preregistration.json": "a7213885e3afcb1c667b6858340b18a34a7d6e13964ba5065319844d0d437cef",
+    "renal_label_selection.json": "90576a85855eb491ca15390482bdf9963df68c339de264dcd56e37702e48a952",
+    "renal_eligibility.csv": "1c9d675000a4250311815815bd742dc1028c549ebf2ef29f0fabce3ba826a9cb",
+    "renal_target_native_geometry.json": "af03e54537f8a42520f968e07b55fcf4efb1eaf85d8a47e5830211bcfd5ea4d5",
+    "renal_source_identity.json": "a95fa3dbbd5ab567545d739be12dbd765904537b6f376dc197ebeb2660b1d3f0",
+    "tumor_instance_src.json": "d0d4f7a816eb5c867fc85c985aae4d20291e5b4a20e298775b1f92e9f26503b1",
+    "tumor_instance_agreement.csv": "8bc03b8fb4f798f8e11330abbb4659b70148e04e1e095bd1e75b388f5ab64ed1",
+    "cpu_prior_plan.json": "d70c0432dafc43b3cd7dadd53a53113c109db62295fa02ce18d7e85b4a0cfa8e",
+    "fixed_model_cache.json": "e067cbd283da5d9591736a25e1ee9c1a4bf95e96fcb72c00add42159b3c9cc83"
+  }
+}

@@ -1,0 +1,17 @@
+public_subject,mode,region,region_area_pixels,native_spacing_y_mm,native_spacing_x_mm,reference,old_tp,new_tp,old_fp,new_fp,old_fn,new_fn,fp_removed,fp_added,gt_lost,gt_recovered
+294,default,all_original_deep,63064,0.488281,0.488281,20330,20330,20330,555,555,0,0,0,0,0,0
+294,default,deep_ge5mm_external,55453,0.488281,0.488281,17959,17959,17959,142,142,0,0,0,0,0,0
+294,default,deep_lt5mm_external,7611,0.488281,0.488281,2371,2371,2371,413,413,0,0,0,0,0,0
+294,default,deep_padding_or_invalid,0,0.488281,0.488281,0,0,0,0,0,0,0,0,0,0,0
+294,soft,all_original_deep,63064,0.488281,0.488281,20330,20330,20330,256,256,0,0,0,0,0,0
+294,soft,deep_ge5mm_external,55453,0.488281,0.488281,17959,17959,17959,140,140,0,0,0,0,0,0
+294,soft,deep_lt5mm_external,7611,0.488281,0.488281,2371,2371,2371,116,116,0,0,0,0,0,0
+294,soft,deep_padding_or_invalid,0,0.488281,0.488281,0,0,0,0,0,0,0,0,0,0,0
+296,default,all_original_deep,62898,0.488281,0.488281,9077,9077,9077,172,172,0,0,0,0,0,0
+296,default,deep_ge5mm_external,53819,0.488281,0.488281,6662,6662,6662,96,96,0,0,0,0,0,0
+296,default,deep_lt5mm_external,9079,0.488281,0.488281,2415,2415,2415,76,76,0,0,0,0,0,0
+296,default,deep_padding_or_invalid,0,0.488281,0.488281,0,0,0,0,0,0,0,0,0,0,0
+296,soft,all_original_deep,62898,0.488281,0.488281,9077,9077,9077,162,162,0,0,0,0,0,0
+296,soft,deep_ge5mm_external,53819,0.488281,0.488281,6662,6662,6662,86,86,0,0,0,0,0,0
+296,soft,deep_lt5mm_external,9079,0.488281,0.488281,2415,2415,2415,76,76,0,0,0,0,0,0
+296,soft,deep_padding_or_invalid,0,0.488281,0.488281,0,0,0,0,0,0,0,0,0,0,0

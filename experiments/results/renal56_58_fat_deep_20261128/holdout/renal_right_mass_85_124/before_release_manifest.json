@@ -1,0 +1,16 @@
+{
+  "prepared": true,
+  "no_scores": true,
+  "definition": "Supplemental, two anatomic right-sided upper-pole tumors; not pooled with primary four.",
+  "source_and_reference_sha256": {
+    "preregistration.json": "8b729c6f254f7a66f4e3296bbf15f30898a5253732513c9818eb0b959b5d0d0f",
+    "renal_label_selection.json": "75798a936e2ef98882396217e428764f95123c5052e3044d09187b72ddb6e728",
+    "renal_eligibility.csv": "03f1a9ac8b900d2cbf2f1163647446c712df9ab17c6d49710d220e94500e498b",
+    "renal_target_native_geometry.json": "7164d462a33b68714575b873a1571527db6fecc326e941577ea96f8d9636b82b",
+    "renal_source_identity.json": "2040f68dbe26128320adbe6b693ad6e5d4228ab17f52c5911d0e7ab6bfdb3456",
+    "tumor_instance_src.json": "22d4cc4cfda2cbf8b0f933abb11608c740e60cac9580bb7f1cbe9af805a10c79",
+    "tumor_instance_agreement.csv": "c8118016aedd16a313085a4ee882281f4f1eec131101dfe828e93306daffd327",
+    "cpu_prior_plan.json": "107ebfef0d7636919a78c550080f8b4c7da0ac9878f44a6d798f7929f0babbb7",
+    "fixed_model_cache.json": "a18f12c41fc8b85cf0802cb4c0b04c70dfaecba3904e9c0e1a308b79e2b27899"
+  }
+}

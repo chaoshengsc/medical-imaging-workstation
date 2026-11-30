@@ -1,0 +1,11 @@
+{
+  "preregistration_sha256": "052de1af34470310b93867961b8da419a7db6c560e06ccfc971961a8b5523e56",
+  "screening_sha256": "0fe8246ba1e62b0fde2a51b159090203a4cb015174aeb9ad79adfefbbbb0d050",
+  "source_selection_sha256": "fafed6928708e9306086f00380edfe9d4b52589665c125d9719f17b339847e29",
+  "native_sha256": "115f87ce762a4c5f0e54ab1017a95699eaf9bf98cea29186820d2da926999867",
+  "numeric_cohort": [
+    294,
+    296
+  ],
+  "predictions_to_date": 0
+}

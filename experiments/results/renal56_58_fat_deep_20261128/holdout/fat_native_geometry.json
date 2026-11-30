@@ -1,0 +1,148 @@
+{
+  "patients": [
+    {
+      "public_case": 272,
+      "cache_case": "case52",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 18883,
+      "corner_center_nifti_error_mm": 1.1897542311424908e-05,
+      "corner_center_original_tag_error_mm": 0.013732013909087888,
+      "source_digests": {
+        "image.dcm": "36ded80b078502299666410634ca8f24cbedeca6c866ff1ddea17311fa7989d0",
+        "ref.nii.gz": "9f4d6938e8cafd31593057c1405d4e70bac635273a89f7910e1dfd4c112cee9e",
+        "ref.tag": "2754ac47ba694b1ea14b073ae6053dbe1609a4267282009871d72cb5a759dd5b"
+      }
+    },
+    {
+      "public_case": 273,
+      "cache_case": "case53",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.449219,
+        0.449219
+      ],
+      "tag_5_voxels": 4384,
+      "corner_center_nifti_error_mm": 8.369785937178432e-06,
+      "corner_center_original_tag_error_mm": 0.01373060013253177,
+      "source_digests": {
+        "image.dcm": "a2e537898377a0ad2aab735d43beb39efe67f8d8d6bf29f5676c51be972754f9",
+        "ref.nii.gz": "04b3ed3fae8c81b425463f81ac7dcbca16405264f401d16552b3d118c17f2144",
+        "ref.tag": "4fe8a524ea79903d8dddbc4b64a0dfebbb77a179e931fbd6fe00026e9260d2d8"
+      }
+    },
+    {
+      "public_case": 274,
+      "cache_case": "case54",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 34899,
+      "corner_center_nifti_error_mm": 8.396281350511496e-06,
+      "corner_center_original_tag_error_mm": 0.013730599768381617,
+      "source_digests": {
+        "image.dcm": "77aaa808647965582c24c7377a66e275602c19de69fcb03e63e80bd5e0dd2e79",
+        "ref.nii.gz": "28bac9fde82df1f584b37acc7d6e726fefc3f68d30dd68c935d161007a09d49e",
+        "ref.tag": "679f326d7ecc69f52627bbea3b14146285644dc9b77dcaec10d8a697b49252a4"
+      }
+    },
+    {
+      "public_case": 275,
+      "cache_case": "case55",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 11619,
+      "corner_center_nifti_error_mm": 8.442979757350513e-06,
+      "corner_center_original_tag_error_mm": 0.013726357492037862,
+      "source_digests": {
+        "image.dcm": "04369352753005979aaf8fa4ba66202d10b4e1e957152fbe0edec21b9b50f53a",
+        "ref.nii.gz": "560101e9b7c2f0ddc6d1d829d0d3a2a55b8d9065d6d40356c4d4762b87247b3c",
+        "ref.tag": "48d2b98de1c4793fc34812ba3581c9319dbacfcd2d24ef996e8ac268ed74d234"
+      }
+    },
+    {
+      "public_case": 276,
+      "cache_case": "case56",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 23323,
+      "corner_center_nifti_error_mm": 8.406781170586884e-06,
+      "corner_center_original_tag_error_mm": 0.01372847963173915,
+      "source_digests": {
+        "image.dcm": "2db998cf52ded1d58f9385f83a831fba84beb9675e897542e27e2f72401fd3b5",
+        "ref.nii.gz": "bf8311f2846e183d07f02ebb414789d16490aa71ebbdde0d8dfd750465f3ee1d",
+        "ref.tag": "3606109103246b5d1855c7f46c71a1415f542eef9995c36de51e44b19ffd9009"
+      }
+    }
+  ],
+  "prior_distinct_patient_study_and_sop": 51,
+  "attempts": [
+    {
+      "case": "case52",
+      "public_subject": 272,
+      "nifti_corner_error_mm": 1.1897542311424908e-05,
+      "tag_corner_error_mm": 0.013732013909087888,
+      "accepted": true
+    },
+    {
+      "case": "case53",
+      "public_subject": 273,
+      "nifti_corner_error_mm": 8.369785937178432e-06,
+      "tag_corner_error_mm": 0.01373060013253177,
+      "accepted": true
+    },
+    {
+      "case": "case54",
+      "public_subject": 274,
+      "nifti_corner_error_mm": 8.396281350511496e-06,
+      "tag_corner_error_mm": 0.013730599768381617,
+      "accepted": true
+    },
+    {
+      "case": "case55",
+      "public_subject": 275,
+      "nifti_corner_error_mm": 8.442979757350513e-06,
+      "tag_corner_error_mm": 0.013726357492037862,
+      "accepted": true
+    },
+    {
+      "case": "case56",
+      "public_subject": 276,
+      "nifti_corner_error_mm": 8.406781170586884e-06,
+      "tag_corner_error_mm": 0.01372847963173915,
+      "accepted": true
+    }
+  ],
+  "source": "Wahid original Figshare archive 33255563 DICOM and sliceOmatic TAG label 5. Source TAG corners rounded in metadata, max allowable 0.06 millimeters."
+}

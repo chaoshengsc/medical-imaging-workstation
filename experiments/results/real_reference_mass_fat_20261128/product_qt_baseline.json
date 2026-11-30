@@ -1,0 +1,184 @@
+{
+  "baseline_commit": "088c7ee",
+  "kidney_real_qt_baseline": {
+    "case": "00012-left",
+    "seed_source_1based": 62,
+    "seed_entry": "Qt traced the contour on one native slice; the trace follows the public reference.",
+    "drawn_seed_iou": 0.9928651059085841,
+    "native_ct_and_verified_model_cache_reused": true,
+    "review_jump_1based": 72,
+    "review_message": "上端局部与模型辅助轮廓分歧。候选至第 71 层。局部跟踪至第 82 层。请核对来源层 70–73。",
+    "reviewed_optional_source_layers_1based": [],
+    "default_accepted_by_source_layer_1based": {
+      "70": {
+        "voxels": 3817,
+        "reference": 7026,
+        "overlap": 3813
+      },
+      "71": {
+        "voxels": 1296,
+        "reference": 4311,
+        "overlap": 1033
+      },
+      "72": {
+        "voxels": 0,
+        "reference": 704,
+        "overlap": 0
+      },
+      "73": {
+        "voxels": 0,
+        "reference": 420,
+        "overlap": 0
+      },
+      "74": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      },
+      "75": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      },
+      "76": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      },
+      "77": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      },
+      "78": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      },
+      "79": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      },
+      "80": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      },
+      "81": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      },
+      "82": {
+        "voxels": 0,
+        "reference": 0,
+        "overlap": 0
+      }
+    },
+    "pure_local_preview_by_source_layer_1based": {
+      "70": {
+        "voxels": 11572,
+        "reference": 7026,
+        "overlap": 6756
+      },
+      "71": {
+        "voxels": 12238,
+        "reference": 4311,
+        "overlap": 4243
+      },
+      "72": {
+        "voxels": 13524,
+        "reference": 704,
+        "overlap": 704
+      },
+      "73": {
+        "voxels": 14480,
+        "reference": 420,
+        "overlap": 420
+      },
+      "74": {
+        "voxels": 15543,
+        "reference": 0,
+        "overlap": 0
+      },
+      "75": {
+        "voxels": 15694,
+        "reference": 0,
+        "overlap": 0
+      },
+      "76": {
+        "voxels": 16510,
+        "reference": 0,
+        "overlap": 0
+      },
+      "77": {
+        "voxels": 15678,
+        "reference": 0,
+        "overlap": 0
+      },
+      "78": {
+        "voxels": 14628,
+        "reference": 0,
+        "overlap": 0
+      },
+      "79": {
+        "voxels": 13263,
+        "reference": 0,
+        "overlap": 0
+      },
+      "80": {
+        "voxels": 11339,
+        "reference": 0,
+        "overlap": 0
+      },
+      "81": {
+        "voxels": 8451,
+        "reference": 0,
+        "overlap": 0
+      },
+      "82": {
+        "voxels": 5512,
+        "reference": 0,
+        "overlap": 0
+      }
+    },
+    "manual_handoff_preserves_seed": true,
+    "single_click_created_no_mask": true,
+    "second_qt_outline_on_source_72": {
+      "voxels": 706,
+      "reference": 704,
+      "overlap": 696
+    },
+    "undo_restored_original_seed": true
+  },
+  "fat_real_plane_qt_baseline": {
+    "evaluation_boundary": "One observed labeled C3 DICOM plane was copied at three explicit source positions in a temporary fixture for the 3D product gate. Only the observed plane was scored.",
+    "case": 18,
+    "scored_plane_1_based": 2,
+    "manual_alignment_max_mm": 8.369465866628874e-06,
+    "tag_alignment_max_mm": 0.013730599477061492,
+    "verified_source_hu": true,
+    "method_version": "mui-ct-fat-body-threshold-v7",
+    "measurement_scope": "soft_tissue_excluding_supported_marrow",
+    "restored": 17,
+    "undo_exact": true,
+    "manual_edits": [
+      {
+        "slice_1_based": 2,
+        "action": "restore_hu",
+        "rectangle_yx_half_open": [
+          134,
+          139,
+          266,
+          271
+        ]
+      }
+    ],
+    "export_matches_preview": true,
+    "new_pick_count": 24796,
+    "original_area_only": true,
+    "removed_reference_outside": 58,
+    "removed_reference_inside": 0
+  }
+}

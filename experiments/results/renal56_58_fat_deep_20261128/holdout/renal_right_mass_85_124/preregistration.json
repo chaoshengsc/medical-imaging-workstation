@@ -1,0 +1,36 @@
+{
+  "baseline_commit": "452c3a1f65e774366ec08614132c708453bc7aa2",
+  "baseline_signed_files": {
+    "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+    "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+    "workstation_ui/object_masks.py": "0eea6ac20037bf8d3328bda6529ab5fca8e6c4e7b57dfb66d3b99a4a4234075b",
+    "workstation_ui/renal_refinement.py": "42228d7c83cd2b52364c2be3f71ca3c1e69734bc8a94008c30548146507ba3ea",
+    "workstation_ui/renal_terminal_branch.py": "ea592a378be5afc48a55c0f9083e86b98d50722decc1c568838f7dc0df3c7789",
+    "workstation_ui/renal_terminal_lobe.py": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091",
+    "workstation_ui/renal_tracking.py": "3cb67fdb5397fb1615ae8f82337b9ff8d5b8ac5bbf7d64196774ea2bbce8feaa",
+    "workstation_ui/renal_visible_section.py": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6"
+  },
+  "modality_release_required": true,
+  "kits_label_revision": "c1088353084c17b8882a11db71429e7c022b7785",
+  "kits_image_revision": "65f1f295873a326230153c7e1de0c7dba10f0b29",
+  "kidney": {
+    "known_ineligible": "All IDs 00000 to 00084 available or considered prior to this independent sampling.",
+    "order": "Look in integer case ID order 00085\u201300124 inclusive only; take first two distinct patients meeting both reference thresholds on their right kidney. Stop after two or when exhausting 00124; accept partial/empty cohort, no outcome-based replacement.",
+    "reference": "KiTS23 official consensus label2 tumor and ipsilateral whole kidney union labels 1/2/3 in native LPS. Sides by label-free sagittal gap between organs; if ambiguous, use kidney instance readers and nearest physical seed/component for side assignment without changing eligibility. Flag ambiguity, never quietly skip.",
+    "top": "Strictly right kidney, published KiTS23 semantic tumor (label 2) within the highest two occupied native axial planes of the ipsilateral whole reference 1/2/3. Sum of physical tumor pixel area >=500 mm2, and tumor/whole-reference-pixel ratio in both planes together >=0.80. Left kidneys are contemporaneous controls if present regardless of their tumor content.",
+    "origin": "Middle/25%/75% nearest rounded sorted occupied native slice indices. All eligible sides and contralateral present; keep paired patient-labelled outcomes, independent statistical unit patient.",
+    "metrics": "Old/new default and all-optional masks: at least superior top two and last plane total and tumor-only TP/FP/FN, upper miss/over mm, nonseed whole-kidney and tumor recall, per-voxel gains/losses, changed layers, other-kidney intersection. Record 4 cases even if no change or harm.",
+    "quality": "Use native physical coordinates before any CT download, fixed CPU image-only cache once per selected subject, all three fixed seeds and both modes, no weighting into the primary four. Selection is shape-defined only, not evidence of clinical invasion."
+  },
+  "cache": "Local public data only, no upload. Initially screen labels only; download raw CT only for included patients. Reuse fixed CPU prior or compute once using matched source; never train.",
+  "historical_signed_source_sha256": {
+    "__init__": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+    "object_bundle": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+    "object_masks": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e",
+    "renal_refinement": "42228d7c83cd2b52364c2be3f71ca3c1e69734bc8a94008c30548146507ba3ea",
+    "renal_terminal_branch": "af37daa4365521a438c8864a9f9dda83b750b2821dc65db5967551460abebc23",
+    "renal_terminal_lobe": "15b2f672db1bd1bb80e4db539160a2815723ed9e688b97923d8df94207a2a091",
+    "renal_tracking": "3cb67fdb5397fb1615ae8f82337b9ff8d5b8ac5bbf7d64196774ea2bbce8feaa",
+    "renal_visible_section": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6"
+  }
+}

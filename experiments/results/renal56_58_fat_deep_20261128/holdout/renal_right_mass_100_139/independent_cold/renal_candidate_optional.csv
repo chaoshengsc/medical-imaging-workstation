@@ -1,0 +1,4 @@
+case,side,seed_fraction,seed_1based,variant,source_1based,relative_to_last_ref,added_tp,added_fp,added_tumor_tp,added_cyst_tp,outside_any_reference_plane,contralateral_intersection
+case_00114,left,0.5,102,candidate,42,-119,0,134,0,0,True,0
+case_00114,left,0.25,73,candidate,42,-119,0,140,0,0,True,0
+case_00114,left,0.75,131,candidate,42,-119,0,134,0,0,True,0

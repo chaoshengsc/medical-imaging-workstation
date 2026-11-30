@@ -1,0 +1,51 @@
+{
+  "rows": [
+    {
+      "subject": 275,
+      "scope": "28 removed mask pixels",
+      "n": 28,
+      "reference_label5": 11619,
+      "publ_label1_overlap": 0,
+      "publ_background_tag0": 28,
+      "HU_min_median_max": [
+        -113.0,
+        -59.0,
+        -31.0
+      ],
+      "measured_external_air_mm_min_median_max": [
+        22.61958768028953,
+        24.067339860903516,
+        24.897543471165985
+      ],
+      "manual_fat_center_distance_mm_min_median_max": [
+        12.207025000000002,
+        14.058762380902133,
+        14.978372848821097
+      ]
+    },
+    {
+      "subject": 283,
+      "scope": "remaining predictions outside public TAG5",
+      "n": 3307,
+      "reference_label5": 19935,
+      "publ_label1_overlap": 0,
+      "publ_background_tag0": 3307,
+      "HU_min_median_max": [
+        -190.0,
+        -68.0,
+        -30.0
+      ],
+      "measured_external_air_mm_min_median_max": [
+        0.976562,
+        8.185081070095825,
+        64.54919691040654
+      ],
+      "manual_fat_center_distance_mm_min_median_max": [
+        0.488281,
+        26.43039389482741,
+        40.55378742560278
+      ]
+    }
+  ],
+  "scope": "Descriptive post-scoring, frozen masks only. Public background TAG0 is unlabeled; no anatomy/tissue type is inferred."
+}

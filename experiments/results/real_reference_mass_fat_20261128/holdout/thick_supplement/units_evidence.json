@@ -1,0 +1,10 @@
+{
+  "nifti_flag": {
+    "case_00028": "unknown",
+    "case_00029": "unknown"
+  },
+  "unit_interpretation": "Numeric norm of the affined native superior/inferior grid basis is the reconstructed slice-to-slice pitch. Official evaluation reads numeric SimpleITK GetSpacing() and applies explicitly millimetric tolerances. Scanner nominal DICOM SliceThickness/collimation is not independently available here.",
+  "official_evaluator": "https://github.com/neheller/kits23/blob/c1088353084c17b8882a11db71429e7c022b7785/kits23/evaluation/metrics.py#L74-L87",
+  "official_mm_tolerances": "https://github.com/neheller/kits23/blob/c1088353084c17b8882a11db71429e7c022b7785/kits23/configuration/labels.py",
+  "upstream_header_convention_equivalent_to_previous_group": "Grid preflight will compare SimpleITK and nibabel orientation and spacing against all paired reference affines."
+}

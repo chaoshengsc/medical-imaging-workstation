@@ -1,0 +1,12 @@
+{
+  "start": 115,
+  "stage": "second cold following disclosure of primary 4 and supplemental 2, separate from repeat stress cohort",
+  "selection": "Exactly first two qualifying unique new patients in ascending order after final right-only search endpoint. At least one side with sum of semantic tumor (2) in highest two native slices of affected ipsilateral kidney union (1,2,3) >=25 mm2 and >=10% of whole ipsilateral area. Each evaluated side, contralateral controls; 25,50,75% initial slices; default and all optional. Reject prior exposure and repeated identities, no ranking by CT or model outcomes. Eligibility via fixed public official human label, only after locked fetch CT and one preexisting CPU prior per case. No prediction before candidate3 release following original 44 retest.",
+  "previous_search": [
+    "case_00100",
+    "case_00114"
+  ],
+  "parent_source_sha256": "04ed95fc65d4506c5fbfc8cd95b208fef38e499d9ef840b048ae879183943aa8",
+  "prior_all_exclude": "00000\u201300114 plus any other known previous cases",
+  "status": "registered with candidate3/source and predicted masks unseen"
+}

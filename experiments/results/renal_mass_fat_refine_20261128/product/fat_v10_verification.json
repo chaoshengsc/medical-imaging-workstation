@@ -1,0 +1,68 @@
+{
+  "base_commit": "75a8efb",
+  "product_files_sha256": {
+    "workstation_ui/object_masks.py": "d0f00d6e401390d7fa0e358cd1c13684fb947fa3089bc2f3699776952e74a574",
+    "workstation_ui/object_tools.py": "b4d936cafffcd261f5dd32c328cefaba4b714b4f9d035b76dc4d1fa944da5431",
+    "tests/test_object_workflows.py": "b377bb20a71803f2f3d9024a3913637011a4948a2c41cdd1dbe3d958d0ba95c7",
+    "docs/manual_zh.md": "55c4b345bdaea14152e49b0d615e15247fa900fb3a14e7f0d4999e1e5c5c4198",
+    "docs/manual_en.md": "eccee39a78b2f31239e6c2f2abc481e03e3e63ecfd84168e0b214df09fd45066"
+  },
+  "soft_tissue_method": "mui-ct-fat-body-threshold-v10",
+  "all_fat_candidates_method": "mui-ct-fat-body-threshold-v7",
+  "real_qt": {
+    "case": 20,
+    "scored_plane_1_based": 2,
+    "manual_alignment_max_mm": 4.414062459545676e-06,
+    "tag_alignment_max_mm": 0.018066589329484593,
+    "verified_source_hu": true,
+    "method_version": "mui-ct-fat-body-threshold-v10",
+    "measurement_scope": "soft_tissue_excluding_supported_marrow",
+    "restored": 1,
+    "undo_exact": true,
+    "manual_edits": [
+      {
+        "slice_1_based": 2,
+        "action": "restore_hu",
+        "rectangle_yx_half_open": [
+          373,
+          378,
+          389,
+          393
+        ]
+      }
+    ],
+    "v9_bundle_retained_byte_for_byte": true,
+    "export_matches_preview": true,
+    "new_pick_count": 22851,
+    "original_area_only": true,
+    "removed_reference_outside": 164,
+    "removed_reference_inside": 0
+  },
+  "known_c3_deep_by_first_subject": {
+    "246": {
+      "old_fp": 1185,
+      "new_fp": 1069,
+      "old_fn": 2,
+      "new_fn": 2,
+      "gt_lost": 0
+    },
+    "251": {
+      "old_fp": 1086,
+      "new_fp": 820,
+      "old_fn": 0,
+      "new_fn": 0,
+      "gt_lost": 0
+    },
+    "256": {
+      "old_fp": 1457,
+      "new_fp": 1292,
+      "old_fn": 0,
+      "new_fn": 0,
+      "gt_lost": 0
+    }
+  },
+  "default_masks_equal_v9_in_all_15_disclosed_cases": true,
+  "product_matches_frozen_candidate_scoring_rows": true,
+  "focused_regression": "31/31",
+  "evidence_boundary": "C3 slice-area evidence. The fat method does not label fat compartments."
+}

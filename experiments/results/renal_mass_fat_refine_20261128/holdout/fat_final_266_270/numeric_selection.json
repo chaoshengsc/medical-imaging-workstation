@@ -1,0 +1,60 @@
+{
+  "preregistered_numbers": [
+    266,
+    267,
+    268,
+    269,
+    270
+  ],
+  "accepted_ids": [
+    266,
+    267,
+    268,
+    269,
+    271
+  ],
+  "missing_numeric_id": 270,
+  "attempts": [
+    {
+      "case": "case47",
+      "public_subject": 266,
+      "nifti_corner_error_mm": 8.296592165967733e-06,
+      "tag_corner_error_mm": 0.013734842773025802,
+      "accepted": true
+    },
+    {
+      "case": "case48",
+      "public_subject": 267,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241954,
+      "accepted": true
+    },
+    {
+      "case": "case49",
+      "public_subject": 268,
+      "nifti_corner_error_mm": 1.2288870524490861e-05,
+      "tag_corner_error_mm": 0.03180071341965944,
+      "accepted": true
+    },
+    {
+      "case": "case50",
+      "public_subject": 269,
+      "nifti_corner_error_mm": 8.406143834546621e-06,
+      "tag_corner_error_mm": 0.01372847832061618,
+      "accepted": true
+    },
+    {
+      "public_subject": 270,
+      "accepted": false,
+      "reason": "Official ZIP central directory has no matching numeric C3 DICOM; true HU/source space unavailable. No prediction used."
+    },
+    {
+      "case": "case51",
+      "public_subject": 271,
+      "nifti_corner_error_mm": 7.698957384742678e-06,
+      "tag_corner_error_mm": 0.013727771049943889,
+      "accepted": true
+    }
+  ],
+  "substitution_rule": "First available eligible numeric successor 271, per preregistration; replacement precedes predictions."
+}

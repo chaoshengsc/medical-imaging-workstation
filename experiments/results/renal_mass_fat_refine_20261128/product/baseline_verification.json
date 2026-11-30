@@ -1,0 +1,60 @@
+{
+  "base_commit": "75a8efb",
+  "product_baseline_sha256": {
+    "workstation_ui/renal_terminal_branch.py": "c2d6f52564ce2e778ea77838f579b6d0fcaf1355abc42e022bfb5e2a09985966",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+    "workstation_ui/object_tools.py": "7654a61c6048e5fcfca168bd38a3f4375306b01ee1a3c036be0c860d6deb078b",
+    "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1"
+  },
+  "kidney_entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+  "fat_entry": "workstation_ui.object_masks.fat_mask",
+  "real_qt_kidney": {
+    "case": "00012-left",
+    "seed_source_1based": 62,
+    "drawn_seed_iou": 0.9928651059085841,
+    "default_source_72": {
+      "voxels": 614,
+      "reference": 704,
+      "overlap": 511
+    },
+    "default_source_73": {
+      "voxels": 469,
+      "reference": 420,
+      "overlap": 371
+    },
+    "default_foreground_on_74_and_later": 0,
+    "review_jump_1based": 72,
+    "manual_outline_handoff_undo_and_independent_slice_selection": true
+  },
+  "real_qt_fat": {
+    "case": 20,
+    "scored_plane_1_based": 2,
+    "manual_alignment_max_mm": 4.414062459545676e-06,
+    "tag_alignment_max_mm": 0.018066589329484593,
+    "verified_source_hu": true,
+    "method_version": "mui-ct-fat-body-threshold-v9",
+    "measurement_scope": "soft_tissue_excluding_supported_marrow",
+    "restored": 1,
+    "undo_exact": true,
+    "manual_edits": [
+      {
+        "slice_1_based": 2,
+        "action": "restore_hu",
+        "rectangle_yx_half_open": [
+          282,
+          287,
+          71,
+          76
+        ]
+      }
+    ],
+    "export_matches_preview": true,
+    "new_pick_count": 23015,
+    "original_area_only": true,
+    "removed_reference_outside": 156,
+    "removed_reference_inside": 0
+  },
+  "previous_product_receipt": "../../real_reference_mass_fat_20261128/final_product_verification.json",
+  "data_access": "Disclosed case 00012, disclosed C3 case 20, and previously verified model labels. No new inference was started."
+}

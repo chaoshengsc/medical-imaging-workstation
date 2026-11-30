@@ -1,0 +1,58 @@
+{
+  "baseline": "experiments/results/renal_mass_fat_refine_20261128/holdout/renal_first_four_disclosed_retest",
+  "stage_file_sha256": {
+    "experiments/results/renal_mass_fat_refine_20261128/holdout/renal_first_four_disclosed_retest": {
+      "renal_candidate.csv": "c88fc8d9061f1e69f0012c3ee0025520376f3ca84f9dcd8abe0d2e2954e401a8",
+      "renal_candidate_layers.csv": "2a48ac14aff14ea5786595847632281447ef9d8310bd37c44c40dd1849d6794a",
+      "renal_changed_voxels.csv": "c7d22a938307a3f270bd7ce1f650f7494fa5aba7b9dfba51b3005c99449bbe73",
+      "renal_candidate_optional.csv": "3c512f7adc9352fd17d488fbbf718b8cef1354142df0fa32db352636b2181807",
+      "retest_each_origin_paired.csv": "48f11ea5f0ed88168772de07acccb9ffab6ac9b00720908541fdff0305e57ba1"
+    },
+    "experiments/results/renal_mass_fat_refine_20261128/holdout/renal_disclosed_context_guard": {
+      "renal_candidate.csv": "c88fc8d9061f1e69f0012c3ee0025520376f3ca84f9dcd8abe0d2e2954e401a8",
+      "renal_candidate_layers.csv": "2a48ac14aff14ea5786595847632281447ef9d8310bd37c44c40dd1849d6794a",
+      "renal_changed_voxels.csv": "c7d22a938307a3f270bd7ce1f650f7494fa5aba7b9dfba51b3005c99449bbe73",
+      "renal_candidate_optional.csv": "3c512f7adc9352fd17d488fbbf718b8cef1354142df0fa32db352636b2181807",
+      "retest_each_origin_paired.csv": "48f11ea5f0ed88168772de07acccb9ffab6ac9b00720908541fdff0305e57ba1"
+    },
+    "experiments/results/renal_mass_fat_refine_20261128/holdout/renal_disclosed_accepted": {
+      "renal_candidate.csv": "c88fc8d9061f1e69f0012c3ee0025520376f3ca84f9dcd8abe0d2e2954e401a8",
+      "renal_candidate_layers.csv": "2a48ac14aff14ea5786595847632281447ef9d8310bd37c44c40dd1849d6794a",
+      "renal_changed_voxels.csv": "c7d22a938307a3f270bd7ce1f650f7494fa5aba7b9dfba51b3005c99449bbe73",
+      "renal_candidate_optional.csv": "3c512f7adc9352fd17d488fbbf718b8cef1354142df0fa32db352636b2181807",
+      "retest_each_origin_paired.csv": "48f11ea5f0ed88168772de07acccb9ffab6ac9b00720908541fdff0305e57ba1"
+    }
+  },
+  "comparisons": {
+    "experiments/results/renal_mass_fat_refine_20261128/holdout/renal_disclosed_context_guard": {
+      "metrics_identical": {
+        "renal_candidate.csv": true,
+        "renal_candidate_layers.csv": true,
+        "renal_changed_voxels.csv": true,
+        "renal_candidate_optional.csv": true,
+        "retest_each_origin_paired.csv": true
+      },
+      "two_native_tip_planes_pixel_differences_per_case": {
+        "case_00030": 0,
+        "case_00032": 0,
+        "case_00041": 0,
+        "case_00044": 0
+      }
+    },
+    "experiments/results/renal_mass_fat_refine_20261128/holdout/renal_disclosed_accepted": {
+      "metrics_identical": {
+        "renal_candidate.csv": true,
+        "renal_candidate_layers.csv": true,
+        "renal_changed_voxels.csv": true,
+        "renal_candidate_optional.csv": true,
+        "retest_each_origin_paired.csv": true
+      },
+      "two_native_tip_planes_pixel_differences_per_case": {
+        "case_00030": 0,
+        "case_00032": 0,
+        "case_00041": 0,
+        "case_00044": 0
+      }
+    }
+  }
+}

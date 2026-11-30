@@ -1,0 +1,43 @@
+{
+  "modality": "fat",
+  "old_case_retest_complete": true,
+  "labels": {
+    "baseline": "v11",
+    "candidate": "v12"
+  },
+  "native_geometry_sha256": "115f87ce762a4c5f0e54ab1017a95699eaf9bf98cea29186820d2da926999867",
+  "packages": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "a17195caf7226b5eb5827d37b6ab2bf3680f454561f4f74410922911e4b2f273"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "04fc5c0afd6a9511eca409d3272b828bbf09bd4fe1dd61b32268526a845e3410"
+    }
+  },
+  "fat_mode_parameters": {
+    "baseline": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    },
+    "candidate": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    }
+  },
+  "prediction_dirs": {
+    "candidate": "experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/fat_support_294_313/fat_native_candidate",
+    "baseline": "experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/fat_support_294_313/fat_native_baseline"
+  },
+  "retested_source_checksums": {
+    "final_disclosed55.csv": "aa30ac0caf7fac399f709f90558486dcb7b499e930eaef109368dd49c6b549d5",
+    "final_whole_saros45.csv": "9109cb19de0d753c9ae32cfe0f289b141526c044652e755e7e502c59b6df43d8"
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "product_sources": {
+    "renal_refinement.py": "d5f483ed80899a8f8673a1d2b9f9c89050b27a92dd90f098a7ec386f14fd7f73",
+    "renal_terminal_texture.py": "ce78a2d79cc93269da1075f7b54a70cda7542e987eef3124a8dde4d0a3eb0faa",
+    "object_tools.py": "6a64f75c3e84e9f5c39f3bb1bbfb5a8fde46345749d9ff6aa9f8661c39a06a70"
+  },
+  "synthetic_cases": [
+    {
+      "spacing_yx_mm": [
+        1.0,
+        1.0
+      ],
+      "seed_z0": 2,
+      "kernel_proposed_nonrenal": 205,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 205
+    },
+    {
+      "spacing_yx_mm": [
+        1.0,
+        1.0
+      ],
+      "seed_z0": 4,
+      "kernel_proposed_nonrenal": 205,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 205
+    },
+    {
+      "spacing_yx_mm": [
+        1.0,
+        1.0
+      ],
+      "seed_z0": 7,
+      "kernel_proposed_nonrenal": 205,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 205
+    },
+    {
+      "spacing_yx_mm": [
+        1.0,
+        1.0
+      ],
+      "seed_z0": 9,
+      "kernel_proposed_nonrenal": 205,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 205
+    },
+    {
+      "spacing_yx_mm": [
+        0.9,
+        1.1
+      ],
+      "seed_z0": 2,
+      "kernel_proposed_nonrenal": 205,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 205
+    },
+    {
+      "spacing_yx_mm": [
+        0.9,
+        1.1
+      ],
+      "seed_z0": 4,
+      "kernel_proposed_nonrenal": 205,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 205
+    },
+    {
+      "spacing_yx_mm": [
+        0.9,
+        1.1
+      ],
+      "seed_z0": 7,
+      "kernel_proposed_nonrenal": 205,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 205
+    },
+    {
+      "spacing_yx_mm": [
+        0.9,
+        1.1
+      ],
+      "seed_z0": 9,
+      "kernel_proposed_nonrenal": 205,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 205
+    },
+    {
+      "spacing_yx_mm": [
+        1.1,
+        0.9
+      ],
+      "seed_z0": 2,
+      "kernel_proposed_nonrenal": 206,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 206
+    },
+    {
+      "spacing_yx_mm": [
+        1.1,
+        0.9
+      ],
+      "seed_z0": 4,
+      "kernel_proposed_nonrenal": 206,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 206
+    },
+    {
+      "spacing_yx_mm": [
+        1.1,
+        0.9
+      ],
+      "seed_z0": 7,
+      "kernel_proposed_nonrenal": 206,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 206
+    },
+    {
+      "spacing_yx_mm": [
+        1.1,
+        0.9
+      ],
+      "seed_z0": 9,
+      "kernel_proposed_nonrenal": 206,
+      "default_added_nonrenal": 0,
+      "manually_selected_added_nonrenal": 206
+    }
+  ],
+  "safety_controls": {
+    "manual_barrier": 0,
+    "other_kidney": 0,
+    "distal_acquisition_ends": 0,
+    "cropped_lateral_context": 0,
+    "constant_liver": 0,
+    "multi_mm_gap": 0,
+    "invalid_native_fov": 0,
+    "bone_instead_of_soft_tissue": 0
+  },
+  "reference_definition": "The right kidney ends on native index 9. The marked near-terminal raised and lowered HU signals above it are assigned to liver in the known synthetic geometry. All distances in mm, the axial spacing is 5 mm."
+}

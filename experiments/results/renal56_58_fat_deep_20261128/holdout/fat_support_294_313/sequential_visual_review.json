@@ -1,0 +1,35 @@
+[
+  {
+    "public_subject": 294,
+    "source_case": "case73",
+    "strict_three_way": true,
+    "left_external_support": "yes",
+    "right_external_support": "yes",
+    "posterior_air_separated_object": "yes",
+    "eligible": true,
+    "reason": "Paired tall bright lateral rails lie beyond each side of the neck. A separate thin curved posterior support contour is visible behind the posterior skin across the wide gap on the air window.",
+    "pair_receipt_sha256": "af3e3705c904820f50062b8bd4701dd98a323d7b63c6ec760132b6d082e4cacd"
+  },
+  {
+    "public_subject": 295,
+    "source_case": "case74",
+    "strict_three_way": false,
+    "left_external_support": "unavailable",
+    "right_external_support": "unavailable",
+    "posterior_air_separated_object": "unavailable",
+    "eligible": false,
+    "reason": "published member counts DICOM/TAG/NIfTI 0/0/0",
+    "pair_receipt_sha256": "27e22a396756b7d947b45c3f6f939d27a89ab1f3b2ce0a16f010c1eefea7de37"
+  },
+  {
+    "public_subject": 296,
+    "source_case": "case75",
+    "strict_three_way": true,
+    "left_external_support": "yes",
+    "right_external_support": "yes",
+    "posterior_air_separated_object": "yes",
+    "eligible": true,
+    "reason": "Paired bright rails are visible outside opposite lateral neck borders. Wavy low-density support lies under the posterior neck with an intervening distinct air gap, above the densely outlined cradle.",
+    "pair_receipt_sha256": "ae8982ec654da1d3d188bff88b115bd38b590ad0547695b97bcf143e4c524db7"
+  }
+]

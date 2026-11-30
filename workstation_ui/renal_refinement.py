@@ -948,6 +948,18 @@ def fuse_renal_arrays(
         working, local, z, organ_mask, affine, volume=volume, progress=progress
     )
     if volume is not None and info.get("reason") == "low_or_ambiguous_seed_overlap":
+        from workstation_ui.renal_hypodense_lobe import dark_renal_lobe
+        reconciled = dark_renal_lobe(volume, working, local, organ_mask, z, affine, progress=progress)
+        if reconciled:
+            corrected = local.copy()
+            for k, plane in reconciled:
+                corrected[k] = plane
+            if optional_cap_planes is not None:
+                optional_cap_planes[:] = []
+            return corrected, dict(
+                info, used_prior=True, ct_attached_low_density_lobe_z0=tuple(k for k, _ in reconciled),
+                terminal_review=renal_terminal_reviews(working, local, corrected, z, affine),
+            )
         changes, review_only = _restrict_organ_takeover(
             volume, working, local, organ_mask, z, affine, progress=progress,
         )
@@ -1022,8 +1034,55 @@ def fuse_renal_arrays(
         k = index if affine[2, 2] > 0 else len(out) - 1 - index
         out[k, added] = out[z].max()
         lobe_slices.append(k)
-    if branch_defaults or sections or lobe_slices:
+    from workstation_ui.renal_prior_switch import retagged_mass_additions
+
+    # Limit this recovery to the seed interval bounded by other manual planes.
+    original_indices = np.arange(len(out))
+    barriers = np.flatnonzero(occupied & (original_indices != z))
+    lower = max(barriers[barriers < z], default=-1)
+    upper = min(barriers[barriers > z], default=len(out))
+    blocked = occupied | (original_indices <= lower) | (original_indices >= upper)
+    retagged = retagged_mass_additions(
+        volume[superior], out[superior], organ_mask[superior],
+        kidney, spacing[1::-1], spacing[2], blocked[superior],
+    )
+    retagged_slices = []
+    for index, added in retagged:
+        k = index if affine[2, 2] > 0 else len(out) - 1 - index
+        if blocked[k] or _touches_edge(added):
+            break
+        out[k, added] = out[z].max()
+        retagged_slices.append(k)
+    if branch_defaults or sections or lobe_slices or retagged_slices:
         reviews = renal_terminal_reviews(working, local, out, z, affine)
+
+    from workstation_ui.renal_terminal_texture import terminal_texture_additions
+
+    reserved = {k for k, _ in (*optional, *branch_optional)}
+    texture_optional = []
+    for index, added in terminal_texture_additions(
+        volume[superior], out[superior], organ_mask[superior],
+        kidney, spacing[1::-1], spacing[2], blocked[superior],
+    ):
+        k = index if affine[2, 2] > 0 else len(out) - 1 - index
+        if blocked[k] or out[k].any() or _touches_edge(added):
+            break
+        if k not in reserved:
+            texture_optional.append((k, added.astype(out.dtype) * out[z].max()))
+    if texture_optional:
+        direction = 1 if affine[2, 2] > 0 else -1
+        if not any(review["direction"] == direction for review in reviews):
+            texture_slices = [k for k, _ in texture_optional]
+            accepted = np.flatnonzero(out.any(axis=(1, 2)))
+            reviews = (*reviews, {
+                "direction": direction,
+                "reason": "ct_texture_optional",
+                "first_z0": min(texture_slices),
+                "last_z0": max(texture_slices),
+                "last_accepted_z0": int(accepted[-1] if direction > 0 else accepted[0]),
+                "focus_z0": texture_slices[0],
+            })
+        branch_optional = (*branch_optional, *texture_optional)
     optional = tuple(sorted((*optional, *branch_optional), key=lambda pair: pair[0]))
     extent = np.flatnonzero(out.any(axis=(1, 2)) & ~working.any(axis=(1, 2)))
     lo = min(z, int(extent[0])) if len(extent) else z
@@ -1040,6 +1099,8 @@ def fuse_renal_arrays(
         ct_branch_diagnostics=branch_diagnostics,
         ct_resolved_section_z0=tuple(k for k, _ in sections),
         ct_terminal_lobe_z0=tuple(lobe_slices),
+        ct_retagged_mass_z0=tuple(retagged_slices),
+        ct_terminal_texture_optional_z0=tuple(k for k, _ in texture_optional),
         terminal_review=reviews,
     )
     if optional_cap_planes is not None:

@@ -1,0 +1,19 @@
+{
+  "source": "Exact active checkout digests match independently loaded candidate, including transitive renal_terminal_branch import. Baseline checkout import asserted no third module loaded.",
+  "sha256": {
+    "workstation_ui/renal_terminal_branch.py": "c2d6f52564ce2e778ea77838f579b6d0fcaf1355abc42e022bfb5e2a09985966",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+    "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27"
+  },
+  "normal_entry": "object_tools._propagate_object checks source identity twice and actual CT/affine/working layer/reference labels then calls propose_renal_with_reference. Starts from closest existing boundary source slice, checks context before displaying preview, excludes occupied labels and leaves optional overlays unchecked. Existing default branch sources are available for manual deselection.",
+  "scope": "No change to unassisted local model or raw fixed organ probabilities observed in this review. Signed suite scored arrays through the production algorithm; this new cohort was not individually redrawn/accepted through GUI.",
+  "new_branch": "A review requires an existing model/local disagreement or a still-large abruptly ending cross-section, displaced same-side stable anchor within 95 mm of seed, blank original planes and reservations, intensity change on three or four source layers, side exclusion and bounded local margins. At least four observed planes and strong ending evidence are required for default; only the first two can be returned.",
+  "tested": "Independent 24-condition unit-level signed branch test mirrored source direction and left/right, trialled truncation to three source planes (optional only), two planes (nothing), opposing kidney cyst at the branch, original protected marker, constant HU and sampled normal change. All 24 passed. Byte-for-byte initial manual/source candidate arrays retained.",
+  "limitations": "New volume cohort supplies no affirmative real-patient sensitivity estimate for this specific mass extension. Upper endpoint coverage can be sparse despite the endpoint distance hitting zero. On case_00028 right 75% a 25 mm lower deficit remains. Primary 0.5 mm case_00027 top slice entirely missed at all six starts.",
+  "evidence": {
+    "boundary_receipt": "renal_independent_boundaries.json",
+    "case_report": "renal_patient_readout.csv",
+    "full_scores": "renal_cold_paired_receipt.json"
+  }
+}

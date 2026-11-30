@@ -1,0 +1,65 @@
+{
+  "synthetic": {
+    "equal_HU_after_different_per_slice_scales": true,
+    "reversed_stored_padding_range_respected": true,
+    "closed_unresolved_rim_removed_px_per_plane": 17,
+    "diagonal_padding_and_border_retain_rim": true,
+    "preserved_isolated_fat_plateau_per_slice": 64,
+    "closed_supported_marrow_omitted_voxels_per_slice": 12,
+    "sharp_or_no_gas_guard": true,
+    "anisotropic_coarse_axis_guard": true
+  },
+  "per_subject_remaining": [
+    {
+      "public_subject": 251,
+      "residual_deep_over3mm": 376,
+      "within_2p5mm_HU_under_minus400": 302,
+      "enclosed_by_ge250HU_wall": 0,
+      "within_1mm_ge250HU": 0,
+      "on_released_manual_muscle": 0,
+      "components_4c": 86,
+      "largest_component_pixels": 67
+    },
+    {
+      "public_subject": 252,
+      "residual_deep_over3mm": 171,
+      "within_2p5mm_HU_under_minus400": 57,
+      "enclosed_by_ge250HU_wall": 0,
+      "within_1mm_ge250HU": 16,
+      "on_released_manual_muscle": 0,
+      "components_4c": 47,
+      "largest_component_pixels": 53
+    },
+    {
+      "public_subject": 253,
+      "residual_deep_over3mm": 36,
+      "within_2p5mm_HU_under_minus400": 7,
+      "enclosed_by_ge250HU_wall": 0,
+      "within_1mm_ge250HU": 0,
+      "on_released_manual_muscle": 0,
+      "components_4c": 12,
+      "largest_component_pixels": 7
+    },
+    {
+      "public_subject": 254,
+      "residual_deep_over3mm": 138,
+      "within_2p5mm_HU_under_minus400": 6,
+      "enclosed_by_ge250HU_wall": 56,
+      "within_1mm_ge250HU": 37,
+      "on_released_manual_muscle": 0,
+      "components_4c": 16,
+      "largest_component_pixels": 30
+    },
+    {
+      "public_subject": 255,
+      "residual_deep_over3mm": 49,
+      "within_2p5mm_HU_under_minus400": 42,
+      "enclosed_by_ge250HU_wall": 1,
+      "within_1mm_ge250HU": 6,
+      "on_released_manual_muscle": 0,
+      "components_4c": 10,
+      "largest_component_pixels": 28
+    }
+  ],
+  "interpretation": "Geometric proxies overlap and are not anatomical tissue labels. TAG labels only class 5 fat, class 1 muscle, remainder outside these annotations. No adjudicated air-pocket, vessel, marrow or tumor annotation on this set."
+}

@@ -1,0 +1,38 @@
+{
+  "modality": "fat",
+  "old_case_retest_complete": true,
+  "scope": "Disclosed 251\u2013255 v9 retest only; new 256\u2013260 remains sealed until verification.",
+  "baseline_name": "v8",
+  "candidate_name": "v9",
+  "packages": {
+    "baseline": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "2e0c00dc4265d6718a6ee4ffa24a1974d5993dd5af974986415b84802a2872df"
+    },
+    "candidate": {
+      "workstation_ui/__init__.py": "944c65fc5ad809354a552c6257f5320fececa9e9f60209a53f8072169b689f27",
+      "workstation_ui/object_bundle.py": "34bc73c355e01e7be14912a16d569eb194e6257ab75d229179d230071d26a523",
+      "workstation_ui/object_masks.py": "027bf3df9804edcc49e791f7a4d116f2e891b541f3a429808c5f031cdbcca2e1"
+    }
+  },
+  "fat_mode_parameters": {
+    "baseline": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    },
+    "candidate": {
+      "default": {},
+      "soft": {
+        "soft_tissue_only": true
+      }
+    }
+  },
+  "prediction_dirs": {
+    "baseline": "/Users/sc/01_Projects/MUI/experiments/.seg3d_cache/real_reference_mass_fat_20261128/fat_predictions_candidate",
+    "candidate": "/Users/sc/01_Projects/MUI/experiments/.seg3d_cache/real_reference_mass_fat_20261128/fat_v9_disclosed_predictions"
+  },
+  "utc": "2026-11-28T08:28:46.209342+00:00"
+}

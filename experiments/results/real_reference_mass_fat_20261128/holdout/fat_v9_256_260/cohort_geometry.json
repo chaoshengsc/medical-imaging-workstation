@@ -1,0 +1,148 @@
+{
+  "earlier_unique_participants": 36,
+  "attempts": [
+    {
+      "case": "case37",
+      "public_subject": 256,
+      "nifti_corner_error_mm": 1.732302632689442e-05,
+      "tag_corner_error_mm": 0.013734843100659689,
+      "accepted": true
+    },
+    {
+      "case": "case38",
+      "public_subject": 257,
+      "nifti_corner_error_mm": 8.296592165967733e-06,
+      "tag_corner_error_mm": 0.013734842773025802,
+      "accepted": true
+    },
+    {
+      "case": "case39",
+      "public_subject": 258,
+      "nifti_corner_error_mm": 8.041203383348465e-06,
+      "tag_corner_error_mm": 0.013729185336340223,
+      "accepted": true
+    },
+    {
+      "case": "case40",
+      "public_subject": 259,
+      "nifti_corner_error_mm": 8.37574335136714e-06,
+      "tag_corner_error_mm": 0.013730601261397168,
+      "accepted": true
+    },
+    {
+      "case": "case41",
+      "public_subject": 260,
+      "nifti_corner_error_mm": 0.0002925357134578124,
+      "tag_corner_error_mm": 0.0065039681733724194,
+      "accepted": true
+    }
+  ],
+  "subjects": [
+    {
+      "public_subject": 256,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "source_nifti_corner_error_mm": 1.732302632689442e-05,
+      "source_tag_corner_error_mm": 0.013734843100659689,
+      "identical_reference_pixels": true,
+      "source_files": {
+        "image.dcm": "28597225a0655aafbd72a54c2d01e4d2640dc5d7e81513a985357c34f6aa5824",
+        "ref.nii.gz": "6922daae63bbe0a73bcd4bd7f7a05fc961b99fedf5808362d2ad2ea7dda4c41b",
+        "ref.tag": "cb5c00bfc1fe6f534f3305144d33d0adc3f3ac11e10814b3d67ba6b6dcf4827e"
+      }
+    },
+    {
+      "public_subject": 257,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "source_nifti_corner_error_mm": 8.296592165967733e-06,
+      "source_tag_corner_error_mm": 0.013734842773025802,
+      "identical_reference_pixels": true,
+      "source_files": {
+        "image.dcm": "071df2bff18b64e0b5a673b75cb68d469998359fa038753ef627a482a42a9e32",
+        "ref.nii.gz": "3a79041a0c0b9370220ff399e292b4a9bdc234723c3723d12eb452de21289471",
+        "ref.tag": "3a035d80be11e3a3713856b000df0314429f9f2910ab9860ad79008f365640e1"
+      }
+    },
+    {
+      "public_subject": 258,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "source_nifti_corner_error_mm": 8.041203383348465e-06,
+      "source_tag_corner_error_mm": 0.013729185336340223,
+      "identical_reference_pixels": true,
+      "source_files": {
+        "image.dcm": "4115a10d202a384b4e5edba3d437a618354663c7698149359084f59a4970494a",
+        "ref.nii.gz": "18e2a05eed59dd8e02c4f6d1a6f137b30e7106f513a57acd5ee0c14a5f3169e8",
+        "ref.tag": "f2f728e46a6cdcfb3f77a87b91ac9bdcd738342a8c4ccb6438b4c7c0fc1c23e1"
+      }
+    },
+    {
+      "public_subject": 259,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx_mm": [
+        0.488281,
+        0.488281
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "source_nifti_corner_error_mm": 8.37574335136714e-06,
+      "source_tag_corner_error_mm": 0.013730601261397168,
+      "identical_reference_pixels": true,
+      "source_files": {
+        "image.dcm": "26bedc358ec372edc1ea3bb18b038e5912d1a4b9cd1551fbdec94f3f31d2d96d",
+        "ref.nii.gz": "d9ceffa4a631c25a7e6ebedd9a600b48a38413e14ba2f025de0369cd5b3a760b",
+        "ref.tag": "55ed7e70e1f8579fce08376401b3c74ead469dd1df346030f85578a91b1acfc0"
+      }
+    },
+    {
+      "public_subject": 260,
+      "shape_yx": [
+        512,
+        512
+      ],
+      "spacing_yx_mm": [
+        0.412109,
+        0.412109
+      ],
+      "slope": 1.0,
+      "intercept": 0.0,
+      "source_nifti_corner_error_mm": 0.0002925357134578124,
+      "source_tag_corner_error_mm": 0.0065039681733724194,
+      "identical_reference_pixels": true,
+      "source_files": {
+        "image.dcm": "3f446710c0a6c1368d27d0e8b1ef369c47bfb520c992c5069ababa08ced6b01a",
+        "ref.nii.gz": "cf50bd93f72e35d7435b8a64a6b62ffae8b2e1ac8c7deedc5fdd3d20d8b4eb3f",
+        "ref.tag": "5cac7108621e39ed76e4f8305df27dee9613efe790f161d561a2c05aed5adc3e"
+      }
+    }
+  ],
+  "preregistration_sha256": "b64d0973f5ead7b08cc680ca632542c8b31184252e51864e69f3d2d8949634ac"
+}

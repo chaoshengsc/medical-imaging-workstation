@@ -1,0 +1,402 @@
+{
+  "default": {
+    "dice": {
+      "pairs": 142,
+      "before_mean": 0.9435817268185671,
+      "after_mean": 0.9436426554877542,
+      "before_sum": 133.98860520823652,
+      "after_sum": 133.9972570792611,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.0028949337992084656
+    },
+    "recall": {
+      "pairs": 142,
+      "before_mean": 0.9175809804512867,
+      "after_mean": 0.9177098365228042,
+      "before_sum": 130.2964992240827,
+      "after_sum": 130.3147967862382,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.006257727345130637
+    },
+    "upper_two_dice": {
+      "pairs": 142,
+      "before_mean": 0.6535206084466145,
+      "after_mean": 0.6699249166487686,
+      "before_sum": 92.79992639941926,
+      "after_sum": 95.12933816412514,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.7764705882352941
+    },
+    "uppermost_dice": {
+      "pairs": 142,
+      "before_mean": 0.40375643439725195,
+      "after_mean": 0.42138979360763235,
+      "before_sum": 57.333413684409784,
+      "after_sum": 59.8373506922838,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.8346456692913385
+    },
+    "tp": {
+      "pairs": 142,
+      "before_mean": 180468.38732394367,
+      "after_mean": 180485.81690140846,
+      "before_sum": 25626511.0,
+      "after_sum": 25628986.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 825.0
+    },
+    "fp": {
+      "pairs": 142,
+      "before_mean": 6381.330985915493,
+      "after_mean": 6385.049295774648,
+      "before_sum": 906149.0,
+      "after_sum": 906677.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 176.0
+    },
+    "fn": {
+      "pairs": 142,
+      "before_mean": 18853.021126760563,
+      "after_mean": 18835.591549295776,
+      "before_sum": 2677129.0,
+      "after_sum": 2674654.0,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -825.0,
+      "largest_positive": 0.0
+    },
+    "upper_two_tp": {
+      "pairs": 142,
+      "before_mean": 757.1197183098592,
+      "after_mean": 774.5492957746479,
+      "before_sum": 107511.0,
+      "after_sum": 109986.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 825.0
+    },
+    "upper_two_fp": {
+      "pairs": 142,
+      "before_mean": 75.03521126760563,
+      "after_mean": 78.75352112676056,
+      "before_sum": 10655.0,
+      "after_sum": 11183.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 176.0
+    },
+    "upper_two_fn": {
+      "pairs": 142,
+      "before_mean": 317.53521126760563,
+      "after_mean": 300.1056338028169,
+      "before_sum": 45090.0,
+      "after_sum": 42615.0,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -825.0,
+      "largest_positive": 0.0
+    },
+    "uppermost_tp": {
+      "pairs": 142,
+      "before_mean": 167.61267605633802,
+      "after_mean": 175.45070422535213,
+      "before_sum": 23801.0,
+      "after_sum": 24914.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 371.0
+    },
+    "uppermost_fp": {
+      "pairs": 142,
+      "before_mean": 32.563380281690144,
+      "after_mean": 34.63380281690141,
+      "before_sum": 4624.0,
+      "after_sum": 4918.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 98.0
+    },
+    "uppermost_fn": {
+      "pairs": 142,
+      "before_mean": 137.18309859154928,
+      "after_mean": 129.3450704225352,
+      "before_sum": 19480.0,
+      "after_sum": 18367.0,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -371.0,
+      "largest_positive": 0.0
+    },
+    "missed_superior_mm": {
+      "pairs": 142,
+      "before_mean": 1.091549295774648,
+      "after_mean": 0.8802816901408451,
+      "before_sum": 155.0,
+      "after_sum": 125.0,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -10.0,
+      "largest_positive": 0.0
+    },
+    "extra_superior_mm": {
+      "pairs": 142,
+      "before_mean": 0.18661971830985916,
+      "after_mean": 0.18661971830985916,
+      "before_sum": 26.5,
+      "after_sum": 26.5,
+      "increased": 0,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.0
+    },
+    "joint_superior_error_mm": {
+      "pairs": 142,
+      "before_mean": 1.278169014084507,
+      "after_mean": 1.0669014084507042,
+      "before_sum": 181.5,
+      "after_sum": 151.5,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -10.0,
+      "largest_positive": 0.0
+    },
+    "extra_inferior_mm": {
+      "pairs": 142,
+      "before_mean": 0.1795774647887324,
+      "after_mean": 0.1795774647887324,
+      "before_sum": 25.5,
+      "after_sum": 25.5,
+      "increased": 0,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.0
+    },
+    "opposite_kidney_voxels": {
+      "pairs": 139,
+      "before_mean": 0.0,
+      "after_mean": 0.0,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.0
+    }
+  },
+  "all_optional": {
+    "dice": {
+      "pairs": 142,
+      "before_mean": 0.9435569206786809,
+      "after_mean": 0.9436178493478681,
+      "before_sum": 133.9850827363727,
+      "after_sum": 133.99373460739727,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.0028949337992084656
+    },
+    "recall": {
+      "pairs": 142,
+      "before_mean": 0.9176273116792827,
+      "after_mean": 0.9177561677508003,
+      "before_sum": 130.30307825845813,
+      "after_sum": 130.32137582061364,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.006257727345130637
+    },
+    "upper_two_dice": {
+      "pairs": 142,
+      "before_mean": 0.6619639300371389,
+      "after_mean": 0.678368238239293,
+      "before_sum": 93.99887806527373,
+      "after_sum": 96.32828982997961,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.7764705882352941
+    },
+    "uppermost_dice": {
+      "pairs": 142,
+      "before_mean": 0.4493772136454181,
+      "after_mean": 0.4670105728557985,
+      "before_sum": 63.81156433764937,
+      "after_sum": 66.31550134552339,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.8346456692913385
+    },
+    "tp": {
+      "pairs": 142,
+      "before_mean": 180477.15492957746,
+      "after_mean": 180494.58450704225,
+      "before_sum": 25627756.0,
+      "after_sum": 25630231.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 825.0
+    },
+    "fp": {
+      "pairs": 142,
+      "before_mean": 6393.802816901409,
+      "after_mean": 6397.521126760564,
+      "before_sum": 907920.0,
+      "after_sum": 908448.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 176.0
+    },
+    "fn": {
+      "pairs": 142,
+      "before_mean": 18844.25352112676,
+      "after_mean": 18826.823943661973,
+      "before_sum": 2675884.0,
+      "after_sum": 2673409.0,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -825.0,
+      "largest_positive": 0.0
+    },
+    "upper_two_tp": {
+      "pairs": 142,
+      "before_mean": 759.1338028169014,
+      "after_mean": 776.5633802816901,
+      "before_sum": 107797.0,
+      "after_sum": 110272.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 825.0
+    },
+    "upper_two_fp": {
+      "pairs": 142,
+      "before_mean": 77.35915492957747,
+      "after_mean": 81.0774647887324,
+      "before_sum": 10985.0,
+      "after_sum": 11513.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 176.0
+    },
+    "upper_two_fn": {
+      "pairs": 142,
+      "before_mean": 315.5211267605634,
+      "after_mean": 298.09154929577466,
+      "before_sum": 44804.0,
+      "after_sum": 42329.0,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -825.0,
+      "largest_positive": 0.0
+    },
+    "uppermost_tp": {
+      "pairs": 142,
+      "before_mean": 168.80985915492957,
+      "after_mean": 176.64788732394365,
+      "before_sum": 23971.0,
+      "after_sum": 25084.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 371.0
+    },
+    "uppermost_fp": {
+      "pairs": 142,
+      "before_mean": 34.767605633802816,
+      "after_mean": 36.83802816901409,
+      "before_sum": 4937.0,
+      "after_sum": 5231.0,
+      "increased": 3,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 98.0
+    },
+    "uppermost_fn": {
+      "pairs": 142,
+      "before_mean": 135.98591549295776,
+      "after_mean": 128.14788732394365,
+      "before_sum": 19310.0,
+      "after_sum": 18197.0,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -371.0,
+      "largest_positive": 0.0
+    },
+    "missed_superior_mm": {
+      "pairs": 142,
+      "before_mean": 0.9119718309859155,
+      "after_mean": 0.7007042253521126,
+      "before_sum": 129.5,
+      "after_sum": 99.5,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -10.0,
+      "largest_positive": 0.0
+    },
+    "extra_superior_mm": {
+      "pairs": 142,
+      "before_mean": 0.448943661971831,
+      "after_mean": 0.448943661971831,
+      "before_sum": 63.75,
+      "after_sum": 63.75,
+      "increased": 0,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.0
+    },
+    "joint_superior_error_mm": {
+      "pairs": 142,
+      "before_mean": 1.3609154929577465,
+      "after_mean": 1.1496478873239437,
+      "before_sum": 193.25,
+      "after_sum": 163.25,
+      "increased": 0,
+      "decreased": 3,
+      "worst_negative": -10.0,
+      "largest_positive": 0.0
+    },
+    "extra_inferior_mm": {
+      "pairs": 142,
+      "before_mean": 0.4595070422535211,
+      "after_mean": 0.4595070422535211,
+      "before_sum": 65.25,
+      "after_sum": 65.25,
+      "increased": 0,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.0
+    },
+    "opposite_kidney_voxels": {
+      "pairs": 139,
+      "before_mean": 0.0,
+      "after_mean": 0.0,
+      "before_sum": 0.0,
+      "after_sum": 0.0,
+      "increased": 0,
+      "decreased": 0,
+      "worst_negative": 0.0,
+      "largest_positive": 0.0
+    }
+  }
+}

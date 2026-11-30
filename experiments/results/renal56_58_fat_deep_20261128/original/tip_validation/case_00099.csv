@@ -1,0 +1,7 @@
+case,side,seed_fraction,seed_source_1based,mode,upper_error_mm,tumor_denominator,tumor_covered_by_plane,new_optional_sources,gained_parenchyma,gained_tumor,gained_fp,gained_opposite,lost_tp,default_identical,manual_identical
+99,right,0.25,62,default,-5.0,4485,1941 0,,0,0,0,0,0,True,True
+99,right,0.25,62,all_optional,-5.0,4485,1941 0,,0,0,0,0,0,True,True
+99,right,0.5,69,default,-5.0,4485,1941 0,,0,0,0,0,0,True,True
+99,right,0.5,69,all_optional,-5.0,4485,1941 0,,0,0,0,0,0,True,True
+99,right,0.75,76,default,-5.0,4485,2265 0,,0,0,0,0,0,True,True
+99,right,0.75,76,all_optional,-5.0,4485,2265 0,,0,0,0,0,0,True,True

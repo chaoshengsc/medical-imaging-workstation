@@ -1,0 +1,895 @@
+{
+  "eligible_patients": [
+    "case_00109",
+    "case_00114"
+  ],
+  "screened": [
+    {
+      "case": "case_00100",
+      "accepted": false,
+      "official_git_blob_sha1": "ff69621723ef218b18467507b3ae65a4fdcc19d8",
+      "label_sha256": "1bf0fd7e3ee9cffe3f8143aa0b34f9788b4c4c9bb5bcc154384c2aa4a22c3dda",
+      "native_shape": [
+        470,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.82421875,
+        0.82421875,
+        1.0
+      ],
+      "split_x": 265,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            312,
+            313
+          ],
+          "top2_gt_voxels": [
+            118,
+            14
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 26.0
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            348,
+            349
+          ],
+          "top2_gt_voxels": [
+            168,
+            32
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00101",
+      "accepted": false,
+      "official_git_blob_sha1": "bb05971440011e6d4534932ddf4c4ffdb8cf3982",
+      "label_sha256": "8145b4285d6c0fa1708616e1b2c12a645b0232af33b033f984bcd3d5f14204aa",
+      "native_shape": [
+        512,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.771484375,
+        0.771484375,
+        0.5
+      ],
+      "split_x": 254,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            471,
+            472
+          ],
+          "top2_gt_voxels": [
+            31,
+            8
+          ],
+          "top2_tumor_voxels": [
+            31,
+            8
+          ],
+          "top2_tumor_area_mm2_sum": 23.212337493896484,
+          "top2_tumor_fraction": 1.0,
+          "tumor_tip_to_kidney_tip_mm": 0.0
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            462,
+            463
+          ],
+          "top2_gt_voxels": [
+            111,
+            25
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00102",
+      "accepted": false,
+      "official_git_blob_sha1": "77ecd8421b1247e53d5a70a1ff0f2b7cbbac5e9b",
+      "label_sha256": "42116189e498eab82fedef18fbcacd6b9336ce8c79d7ab1966e533a68277d3f7",
+      "native_shape": [
+        316,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.83984375,
+        0.83984375,
+        1.0
+      ],
+      "split_x": 254,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            186,
+            187
+          ],
+          "top2_gt_voxels": [
+            147,
+            6
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            223,
+            224
+          ],
+          "top2_gt_voxels": [
+            119,
+            19
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 7.0
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00103",
+      "accepted": false,
+      "official_git_blob_sha1": "dc0c7c28dc46d6013a5ca5113bd7a2171ff43290",
+      "label_sha256": "e3ba11bda484deeb93c179a49eb96276f7faf7c7d425770319ecf65ef6475c19",
+      "native_shape": [
+        665,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.828125,
+        0.828125,
+        0.5
+      ],
+      "split_x": 257,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            467,
+            468
+          ],
+          "top2_gt_voxels": [
+            19,
+            4
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            522,
+            523
+          ],
+          "top2_gt_voxels": [
+            71,
+            19
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 23.0
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00104",
+      "accepted": false,
+      "official_git_blob_sha1": "6e191f70415510e8d6525b439c1f15ce06d7c7df",
+      "label_sha256": "9252d28cb02ec1cd544568aa5452ca8c01a0ce478076bc84eab613e58d964ac2",
+      "native_shape": [
+        114,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.78125,
+        0.78125,
+        5.0
+      ],
+      "split_x": 255,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            82,
+            83
+          ],
+          "top2_gt_voxels": [
+            1785,
+            764
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 55.0
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            85,
+            86
+          ],
+          "top2_gt_voxels": [
+            943,
+            294
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00105",
+      "accepted": false,
+      "official_git_blob_sha1": "61e64a7315946edb8232e6102059ec905a1e70a6",
+      "label_sha256": "a73b144723ecc93fa0b7512bc66402af9cc174ae53bc5420a4538fe884be18f1",
+      "native_shape": [
+        153,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.892578125,
+        0.892578125,
+        3.0
+      ],
+      "split_x": 248,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            121,
+            122
+          ],
+          "top2_gt_voxels": [
+            280,
+            101
+          ],
+          "top2_tumor_voxels": [
+            265,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 211.12436294555664,
+          "top2_tumor_fraction": 0.6955380577427821,
+          "tumor_tip_to_kidney_tip_mm": 3.0
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            117,
+            118
+          ],
+          "top2_gt_voxels": [
+            194,
+            113
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00106",
+      "accepted": false,
+      "official_git_blob_sha1": "15030c30525ce958afe4db62e4449757863b19f3",
+      "label_sha256": "a5972821fc98f57292a07baf5fa6c1098c567fe21e59b6187a46a52e516e15d2",
+      "native_shape": [
+        102,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.806640625,
+        0.806640625,
+        5.0
+      ],
+      "split_x": 260,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            78,
+            79
+          ],
+          "top2_gt_voxels": [
+            1941,
+            1266
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            77,
+            78
+          ],
+          "top2_gt_voxels": [
+            1873,
+            959
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 50.0
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00107",
+      "accepted": false,
+      "official_git_blob_sha1": "66872b8e9d1c32ea5fa8f93c2f152506718a8348",
+      "label_sha256": "d920c0a03299e78ced3392f7651ee5ab2a455e249979ee6ae95abbf003b0f4f1",
+      "native_shape": [
+        84,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.7167969942092896,
+        0.7167969942092896,
+        5.0
+      ],
+      "split_x": 250,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            65,
+            66
+          ],
+          "top2_gt_voxels": [
+            1773,
+            573
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            64,
+            65
+          ],
+          "top2_gt_voxels": [
+            4470,
+            1483
+          ],
+          "top2_tumor_voxels": [
+            4334,
+            1477
+          ],
+          "top2_tumor_area_mm2_sum": 2985.6797765033216,
+          "top2_tumor_fraction": 0.9761464807660003,
+          "tumor_tip_to_kidney_tip_mm": 0.0
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00108",
+      "accepted": false,
+      "official_git_blob_sha1": "178c9d24e490daa1b339025cc09c5ec87a8ef4a1",
+      "label_sha256": "f8a966ff97c59738477aab160c06e8656cccd46923db2163f96b820f2e448b41",
+      "native_shape": [
+        51,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.865234375,
+        0.865234375,
+        5.0
+      ],
+      "split_x": 250,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            31,
+            32
+          ],
+          "top2_gt_voxels": [
+            1237,
+            497
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            29,
+            30
+          ],
+          "top2_gt_voxels": [
+            1030,
+            335
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 20.0
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00109",
+      "accepted": true,
+      "official_git_blob_sha1": "5a2d719ddd3529811fa5c187b826ab2a325a9664",
+      "label_sha256": "f78cc8c074b3eb508f631d82f32d742b25445dbcb55ea93470c9adc2dcf22ab1",
+      "native_shape": [
+        76,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.5859379768371582,
+        0.5859379768371582,
+        2.5
+      ],
+      "split_x": 243,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": true,
+          "top2_sources_1based": [
+            44,
+            45
+          ],
+          "top2_gt_voxels": [
+            2062,
+            450
+          ],
+          "top2_tumor_voxels": [
+            2060,
+            450
+          ],
+          "top2_tumor_area_mm2_sum": 861.7415148770556,
+          "top2_tumor_fraction": 0.9992038216560509,
+          "tumor_tip_to_kidney_tip_mm": 0.0
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            66,
+            67
+          ],
+          "top2_gt_voxels": [
+            809,
+            176
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        }
+      ],
+      "reason": "qualifying right renal tip tumor"
+    },
+    {
+      "case": "case_00110",
+      "accepted": false,
+      "official_git_blob_sha1": "beed9a3d67014a487bb763ad7fbab81345b71c47",
+      "label_sha256": "8c89ee548e1d0740d9643dec735859899b04a0187868a287df8d56157495cbf6",
+      "native_shape": [
+        34,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.830078125,
+        0.830078125,
+        5.0
+      ],
+      "split_x": 247,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            30,
+            31
+          ],
+          "top2_gt_voxels": [
+            1153,
+            489
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            25,
+            26
+          ],
+          "top2_gt_voxels": [
+            2059,
+            427
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 40.0
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00111",
+      "accepted": false,
+      "official_git_blob_sha1": "6671e9a88114046262635a7846914e258ab970eb",
+      "label_sha256": "e6516d26404d64e6b1b871e9da50a6b9f95dfefb4a654412d2fd9c1e6e6f05cb",
+      "native_shape": [
+        186,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.7421879768371582,
+        0.7421879768371582,
+        2.5
+      ],
+      "split_x": 260,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            149,
+            150
+          ],
+          "top2_gt_voxels": [
+            871,
+            175
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            141,
+            142
+          ],
+          "top2_gt_voxels": [
+            689,
+            217
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 17.5
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00112",
+      "accepted": false,
+      "official_git_blob_sha1": "487423e065689f4d6a3e05cca553d86fbe4cfec0",
+      "label_sha256": "07f8ffa88068248c468a3700bcf52789230e3b60dab28c0078e3aaed6e662b20",
+      "native_shape": [
+        113,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.7421875,
+        0.7421875,
+        2.0
+      ],
+      "split_x": 253,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            69,
+            70
+          ],
+          "top2_gt_voxels": [
+            908,
+            241
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": 50.0
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            61,
+            62
+          ],
+          "top2_gt_voxels": [
+            1077,
+            112
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00113",
+      "accepted": false,
+      "official_git_blob_sha1": "d814e4d4b1d07c988d6c756b8acb1d8f90817d77",
+      "label_sha256": "44497577ed06146dff214ec9f1c2ae26db33707933a6a2a292b8bd0c413c76eb",
+      "native_shape": [
+        43,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.701171875,
+        0.701171875,
+        5.0
+      ],
+      "split_x": 257,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": false,
+          "top2_sources_1based": [
+            26,
+            27
+          ],
+          "top2_gt_voxels": [
+            2207,
+            765
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            26,
+            27
+          ],
+          "top2_gt_voxels": [
+            1531,
+            1103
+          ],
+          "top2_tumor_voxels": [
+            1462,
+            1093
+          ],
+          "top2_tumor_area_mm2_sum": 1256.145305633545,
+          "top2_tumor_fraction": 0.9700075930144267,
+          "tumor_tip_to_kidney_tip_mm": 0.0
+        }
+      ],
+      "reason": "right kidney did not meet both prespecified criteria"
+    },
+    {
+      "case": "case_00114",
+      "accepted": true,
+      "official_git_blob_sha1": "6bd265e4e56d17e9187ef7f7edb366bb753640ae",
+      "label_sha256": "5f0c49dcd0e47c63c3e03c9777fa7f2c2fcc3daf3c443ee9b721db82e939fd01",
+      "native_shape": [
+        304,
+        512,
+        512
+      ],
+      "spacing_xyz_mm": [
+        0.80859375,
+        0.80859375,
+        1.0
+      ],
+      "split_x": 266,
+      "side_assignment": "whole-kidney bilateral empty sagittal plane",
+      "sides": [
+        {
+          "side": "right",
+          "eligible": true,
+          "top2_sources_1based": [
+            198,
+            199
+          ],
+          "top2_gt_voxels": [
+            674,
+            154
+          ],
+          "top2_tumor_voxels": [
+            674,
+            154
+          ],
+          "top2_tumor_area_mm2_sum": 541.3661499023438,
+          "top2_tumor_fraction": 1.0,
+          "tumor_tip_to_kidney_tip_mm": 0.0
+        },
+        {
+          "side": "left",
+          "eligible": false,
+          "top2_sources_1based": [
+            160,
+            161
+          ],
+          "top2_gt_voxels": [
+            114,
+            30
+          ],
+          "top2_tumor_voxels": [
+            0,
+            0
+          ],
+          "top2_tumor_area_mm2_sum": 0.0,
+          "top2_tumor_fraction": 0.0,
+          "tumor_tip_to_kidney_tip_mm": null
+        }
+      ],
+      "reason": "qualifying right renal tip tumor"
+    }
+  ],
+  "selection_used_ct": false,
+  "selection_used_any_model": false
+}

@@ -1,0 +1,1 @@
+case,side,seed_fraction,seed_1based,mode,source_1based,reference_voxels,new_tp,new_fp,new_fn,old_tp,old_fp,old_fn,gained_tp,lost_tp,added_fp,removed_fp,gained_tumor,lost_tumor

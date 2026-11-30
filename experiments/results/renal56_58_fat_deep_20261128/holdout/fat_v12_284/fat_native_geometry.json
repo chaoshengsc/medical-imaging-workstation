@@ -1,0 +1,288 @@
+{
+  "patients": [
+    {
+      "public_case": 284,
+      "cache_case": "case63",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 6164,
+      "corner_center_nifti_error_mm": 8.332947939341124e-06,
+      "corner_center_original_tag_error_mm": 0.013732720961241953,
+      "source_digests": {
+        "image.dcm": "b832ff69d64839ed11c6ba82e4486e7273b6605bcf935bcd17c2eea46c731fb3",
+        "ref.nii.gz": "94c535eaa802a900fe930d957aeb48bcc2bce83484aedc37714299a1122e2c9d",
+        "ref.tag": "83f3d16483c35201a10c4d205910cc9ba2e576d0aa50fc12b891edd5a89d2d4e"
+      }
+    },
+    {
+      "public_case": 285,
+      "cache_case": "case64",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 10542,
+      "corner_center_nifti_error_mm": 8.406143834546621e-06,
+      "corner_center_original_tag_error_mm": 0.01372847832061618,
+      "source_digests": {
+        "image.dcm": "937d6c1327588af36ebbccd8e471dd794233906c2a6c969bc738e101a124b931",
+        "ref.nii.gz": "6080733f80cbed67399359cefcd5d870d736c6759fe22f78968ee9eab4309329",
+        "ref.tag": "48ab6b503fe9b2dd57eab95ad3fed2bf1e3b238705435ab11e2cedb878ff7e8b"
+      }
+    },
+    {
+      "public_case": 286,
+      "cache_case": "case65",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 14767,
+      "corner_center_nifti_error_mm": 8.07937170371528e-06,
+      "corner_center_original_tag_error_mm": 0.013727063961376684,
+      "source_digests": {
+        "image.dcm": "f313ceb765774b5a74bcdf3d45eccdef3055700cd3105128e016bc09b5b80daf",
+        "ref.nii.gz": "21c4148ac2629dcdd3a613590ca639e1d27b78d26fe88932070743f1216f7ff9",
+        "ref.tag": "7e25c384cabce29bd52f4697f87c17024da6eb04a8c6dcae5d1c7cf55fafd69d"
+      }
+    },
+    {
+      "public_case": 287,
+      "cache_case": "case66",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 15463,
+      "corner_center_nifti_error_mm": 8.333590873256108e-06,
+      "corner_center_original_tag_error_mm": 0.013732722272000049,
+      "source_digests": {
+        "image.dcm": "1f513b981e546a987abf7f24335b63012017fbeb24418b07221c562823c6f0d0",
+        "ref.nii.gz": "df2f27b3cd30237db2855c0e3d49c9756b6623826177ef3e03532e093b95eeb2",
+        "ref.tag": "ca92a23ec028c54b2e29e8517b42b15224c83d4d85e1da74983df4431b259c03"
+      }
+    },
+    {
+      "public_case": 288,
+      "cache_case": "case67",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 12440,
+      "corner_center_nifti_error_mm": 8.369465866628874e-06,
+      "corner_center_original_tag_error_mm": 0.013730599477061492,
+      "source_digests": {
+        "image.dcm": "5ff996c0b8dc4023d34e8dc3bdd162a0d08cb4a04fa924ddb6360d173d01e35d",
+        "ref.nii.gz": "cfeaebaa9812db675662dbbf67fbf50af70ba8c12433c6af442f37774fc3bcca",
+        "ref.tag": "7222cf19b63df361a4246056c2abae1862ef3ef9ac67551d26c1131ad4e8dde3"
+      }
+    },
+    {
+      "public_case": 289,
+      "cache_case": "case68",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 15099,
+      "corner_center_nifti_error_mm": 8.296592165967733e-06,
+      "corner_center_original_tag_error_mm": 0.013734842773025802,
+      "source_digests": {
+        "image.dcm": "97a8398af2bbfcc3d55e435a6949ee6db8b739a3a3d53f52022d5d705fdf881e",
+        "ref.nii.gz": "0cd41b1ffa4fde18ef46e4b74972e0664a15318aa14fe4fba362d9c1d21ce808",
+        "ref.tag": "8144bec74ba67237a533497daacf843b79d582c8e36d3fe0aa4c5a037d1fdf13"
+      }
+    },
+    {
+      "public_case": 290,
+      "cache_case": "case69",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.527344,
+        0.527344
+      ],
+      "tag_5_voxels": 26838,
+      "corner_center_nifti_error_mm": 8.406143834546621e-06,
+      "corner_center_original_tag_error_mm": 0.03179505648685237,
+      "source_digests": {
+        "image.dcm": "2e9fcbd60c539ee58c02e49572a7af1d94564814e08cd7aac4f528594660f9a8",
+        "ref.nii.gz": "ed02898e49fcb71805ba02e05de2cae4e6073bcfdec1e63a082ff674900303a1",
+        "ref.tag": "be8bfe41e2647f03d964b69778d4b9b9fe7d09b18083d338744bd0388957b917"
+      }
+    },
+    {
+      "public_case": 291,
+      "cache_case": "case70",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 16205,
+      "corner_center_nifti_error_mm": 8.396281350511496e-06,
+      "corner_center_original_tag_error_mm": 0.013730599768381617,
+      "source_digests": {
+        "image.dcm": "4fd9e3c9fc40752af5059f58738c2dfdb8027bd0410f8fa59b430bf020fae469",
+        "ref.nii.gz": "4466e915008e05c35119f04f1d2ce9ca5ad3bd68bc27b8004c66193f3794e065",
+        "ref.tag": "b0b4d49f02eec4bcc1e66348b00507b27e28575cf1e7dc3875c96ecc3964d9c0"
+      }
+    },
+    {
+      "public_case": 292,
+      "cache_case": "case71",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 8198,
+      "corner_center_nifti_error_mm": 8.332947939341124e-06,
+      "corner_center_original_tag_error_mm": 0.013732720961241953,
+      "source_digests": {
+        "image.dcm": "b5689f6069de5f72a32fade84c45066aa8644eb7a202b31a3c1299e732ae70d2",
+        "ref.nii.gz": "3fbc69ae03ccecbc5bd5b36d8213662336e32f557be330479e27ae26d41bcac3",
+        "ref.tag": "de1afa58c76c802382408a259dd234d823b4ea2c0fc62f699459ad8d866d9602"
+      }
+    },
+    {
+      "public_case": 293,
+      "cache_case": "case72",
+      "grid_yx": [
+        512,
+        512
+      ],
+      "hu_calibration_checked": true,
+      "pixel_spacing_mm": [
+        0.488281,
+        0.488281
+      ],
+      "tag_5_voxels": 21821,
+      "corner_center_nifti_error_mm": 8.442979757350513e-06,
+      "corner_center_original_tag_error_mm": 0.013726357492037862,
+      "source_digests": {
+        "image.dcm": "856af6d9044218219aee2d130f86e4c4330f0100348d6e013d9fac2481bb16b0",
+        "ref.nii.gz": "39bcd58f0654e83bf5bbde3b592da56d7db0eb56c5cd69f2c4a67d92e10ea753",
+        "ref.tag": "9ce4934bf0aa829b39568fc4af9f864ba24376d38a6d8163337b9b66771187e2"
+      }
+    }
+  ],
+  "prior_distinct_patient_study_and_sop": 62,
+  "attempts": [
+    {
+      "case": "case63",
+      "public_subject": 284,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241953,
+      "accepted": true
+    },
+    {
+      "case": "case64",
+      "public_subject": 285,
+      "nifti_corner_error_mm": 8.406143834546621e-06,
+      "tag_corner_error_mm": 0.01372847832061618,
+      "accepted": true
+    },
+    {
+      "case": "case65",
+      "public_subject": 286,
+      "nifti_corner_error_mm": 8.07937170371528e-06,
+      "tag_corner_error_mm": 0.013727063961376684,
+      "accepted": true
+    },
+    {
+      "case": "case66",
+      "public_subject": 287,
+      "nifti_corner_error_mm": 8.333590873256108e-06,
+      "tag_corner_error_mm": 0.013732722272000049,
+      "accepted": true
+    },
+    {
+      "case": "case67",
+      "public_subject": 288,
+      "nifti_corner_error_mm": 8.369465866628874e-06,
+      "tag_corner_error_mm": 0.013730599477061492,
+      "accepted": true
+    },
+    {
+      "case": "case68",
+      "public_subject": 289,
+      "nifti_corner_error_mm": 8.296592165967733e-06,
+      "tag_corner_error_mm": 0.013734842773025802,
+      "accepted": true
+    },
+    {
+      "case": "case69",
+      "public_subject": 290,
+      "nifti_corner_error_mm": 8.406143834546621e-06,
+      "tag_corner_error_mm": 0.03179505648685237,
+      "accepted": true
+    },
+    {
+      "case": "case70",
+      "public_subject": 291,
+      "nifti_corner_error_mm": 8.396281350511496e-06,
+      "tag_corner_error_mm": 0.013730599768381617,
+      "accepted": true
+    },
+    {
+      "case": "case71",
+      "public_subject": 292,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241953,
+      "accepted": true
+    },
+    {
+      "case": "case72",
+      "public_subject": 293,
+      "nifti_corner_error_mm": 8.442979757350513e-06,
+      "tag_corner_error_mm": 0.013726357492037862,
+      "accepted": true
+    }
+  ],
+  "source": "Wahid original Figshare archive 33255563 DICOM and sliceOmatic TAG label 5. Source TAG corners rounded in metadata, max allowable 0.06 millimeters."
+}

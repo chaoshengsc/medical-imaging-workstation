@@ -1,0 +1,11 @@
+cohort,subject,full_old_fp,full_new_fp,full_old_fn,full_new_fn,full_fp_removed,full_fp_added,full_gt_lost,full_gt_recovered,deep_old_fp,deep_new_fp,deep_old_fn,deep_new_fn,deep_fp_removed,deep_fp_added,deep_gt_lost,deep_gt_recovered,deep5_old_fp,deep5_new_fp,deep5_old_fn,deep5_new_fn,deep5_fp_removed,deep5_fp_added,deep5_gt_lost,deep5_gt_recovered,far_from_gt_old_fp,far_from_gt_new_fp,far_from_gt_old_fn,far_from_gt_new_fn,far_from_gt_fp_removed,far_from_gt_fp_added,far_from_gt_gt_lost,far_from_gt_gt_recovered,whole_in_range_old_fn,whole_in_range_new_fn,whole_in_range_gt_lost,whole_in_range_gt_recovered,whole_above_range_old_fn,whole_above_range_new_fn,whole_above_range_gt_lost,whole_above_range_gt_recovered,whole_below_range_old_fn,whole_below_range_new_fn,whole_below_range_gt_lost,whole_below_range_gt_recovered,whole_invalid_or_stored_padding_old_fn,whole_invalid_or_stored_padding_new_fn,whole_invalid_or_stored_padding_gt_lost,whole_invalid_or_stored_padding_gt_recovered
+primary_five,272,130,130,5,5,0,0,0,0,105,105,0,0,0,0,0,0,90,90,0,0,0,0,0,0,63,63,0,0,0,0,0,0,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+primary_five,273,115,115,3,3,0,0,0,0,91,91,2,2,0,0,0,0,48,48,0,0,0,0,0,0,85,85,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+primary_five,274,162,162,0,0,0,0,0,0,87,87,0,0,0,0,0,0,80,80,0,0,0,0,0,0,56,56,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+primary_five,275,79,51,0,0,28,0,0,0,79,51,0,0,28,0,0,0,72,44,0,0,28,0,0,0,58,30,0,0,28,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+primary_five,276,141,141,0,0,0,0,0,0,127,127,0,0,0,0,0,0,105,105,0,0,0,0,0,0,49,49,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+second_five,277,195,195,0,0,0,0,0,0,183,183,0,0,0,0,0,0,29,29,0,0,0,0,0,0,56,56,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+second_five,278,58,58,0,0,0,0,0,0,53,53,0,0,0,0,0,0,38,38,0,0,0,0,0,0,16,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+second_five,281,482,482,0,0,0,0,0,0,369,369,0,0,0,0,0,0,347,347,0,0,0,0,0,0,269,269,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+second_five,282,890,890,0,0,0,0,0,0,800,800,0,0,0,0,0,0,246,246,0,0,0,0,0,0,679,679,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+second_five,283,3307,3307,0,0,0,0,0,0,3077,3077,0,0,0,0,0,0,2574,2574,0,0,0,0,0,0,2882,2882,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0

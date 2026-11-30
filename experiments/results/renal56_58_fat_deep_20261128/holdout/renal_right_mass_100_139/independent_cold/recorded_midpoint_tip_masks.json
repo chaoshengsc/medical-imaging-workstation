@@ -1,0 +1,30 @@
+[
+  {
+    "case": "case_00109",
+    "affected_side": "right",
+    "source_1based": [
+      44,
+      45
+    ],
+    "seed_1based": 28,
+    "storage": "/Users/sc/01_Projects/MUI/experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/renal_right_mass_100_139/renal_midpoint_tip_masks/123b65d32b5ddf90f7/case_00109_right.npz",
+    "sha256": "111a2a4d6797d367b9fe079d0154b238385c4d1a79592747af996e85079d0a67",
+    "reference_tumor": 2510,
+    "covered_tumor": 0,
+    "off_kidney_fp": 0
+  },
+  {
+    "case": "case_00114",
+    "affected_side": "right",
+    "source_1based": [
+      198,
+      199
+    ],
+    "seed_1based": 109,
+    "storage": "/Users/sc/01_Projects/MUI/experiments/.seg3d_cache/renal56_58_fat_deep_20261128/holdout/renal_right_mass_100_139/renal_midpoint_tip_masks/123b65d32b5ddf90f7/case_00114_right.npz",
+    "sha256": "8ed10b3a9c7cdda5266c027d2465e39684ad9d77d6daaaa599d56bb7c92a1000",
+    "reference_tumor": 828,
+    "covered_tumor": 828,
+    "off_kidney_fp": 35101
+  }
+]

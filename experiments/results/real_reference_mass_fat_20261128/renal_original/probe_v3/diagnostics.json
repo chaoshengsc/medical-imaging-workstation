@@ -1,0 +1,236 @@
+[
+  {
+    "fraction": 0.5,
+    "diagnostics": {
+      "terminal_review": [
+        {
+          "direction": 1,
+          "reason": "local_model_divergence",
+          "first_z0": 69,
+          "last_z0": 74,
+          "last_accepted_z0": 72,
+          "focus_z0": 73
+        }
+      ],
+      "ct_branch_optional_z0": [],
+      "ct_branch_default_z0": [
+        71,
+        72
+      ],
+      "ct_branch_diagnostics": [
+        {
+          "pivot_z0": 63,
+          "model_shift_mm": 48.205376434765206,
+          "anchor_yx": [
+            270.3492063492063,
+            359.0
+          ],
+          "radius_mm": 33.62836606786793,
+          "planes": [
+            [
+              71,
+              161.0,
+              0.63,
+              0.012,
+              [
+                274.7371828990237,
+                354.02636822787196
+              ],
+              4.071
+            ]
+          ],
+          "localized_change": {
+            "regional_score": 164.85,
+            "threshold_hu": 24.4,
+            "polarity": 1,
+            "tissue_floor": -4.44,
+            "components": [
+              {
+                "area_mm2": 300.81,
+                "center_yx": [
+                  257.53,
+                  353.05
+                ],
+                "other": 0.252,
+                "gains": [
+                  42.0,
+                  42.5
+                ],
+                "span": 60.4
+              },
+              {
+                "area_mm2": 265.19,
+                "center_yx": [
+                  257.68,
+                  354.38
+                ],
+                "other": 0.198,
+                "gains": [
+                  37.7,
+                  42.6
+                ],
+                "span": 60.3
+              }
+            ],
+            "continuing_fraction": 0.241,
+            "strong": true
+          },
+          "strong": true
+        }
+      ]
+    }
+  },
+  {
+    "fraction": 0.25,
+    "diagnostics": {
+      "terminal_review": [],
+      "ct_branch_optional_z0": [],
+      "ct_branch_default_z0": [
+        71,
+        72
+      ],
+      "ct_branch_diagnostics": [
+        {
+          "pivot_z0": 63,
+          "model_shift_mm": 48.205376434765206,
+          "anchor_yx": [
+            270.3492063492063,
+            359.0
+          ],
+          "radius_mm": 33.62836606786793,
+          "planes": [
+            [
+              71,
+              161.0,
+              0.63,
+              0.012,
+              [
+                274.7371828990237,
+                354.02636822787196
+              ],
+              4.071
+            ]
+          ],
+          "localized_change": {
+            "regional_score": 164.85,
+            "threshold_hu": 24.4,
+            "polarity": 1,
+            "tissue_floor": -4.44,
+            "components": [
+              {
+                "area_mm2": 300.81,
+                "center_yx": [
+                  257.53,
+                  353.05
+                ],
+                "other": 0.252,
+                "gains": [
+                  42.0,
+                  42.5
+                ],
+                "span": 60.4
+              },
+              {
+                "area_mm2": 265.19,
+                "center_yx": [
+                  257.68,
+                  354.38
+                ],
+                "other": 0.198,
+                "gains": [
+                  37.7,
+                  42.6
+                ],
+                "span": 60.3
+              }
+            ],
+            "continuing_fraction": 0.241,
+            "strong": true
+          },
+          "strong": true
+        }
+      ]
+    }
+  },
+  {
+    "fraction": 0.75,
+    "diagnostics": {
+      "terminal_review": [
+        {
+          "direction": 1,
+          "reason": "local_model_divergence",
+          "first_z0": 70,
+          "last_z0": 74,
+          "last_accepted_z0": 72,
+          "focus_z0": 73
+        }
+      ],
+      "ct_branch_optional_z0": [],
+      "ct_branch_default_z0": [
+        71,
+        72
+      ],
+      "ct_branch_diagnostics": [
+        {
+          "pivot_z0": 63,
+          "model_shift_mm": 48.205376434765206,
+          "anchor_yx": [
+            270.3492063492063,
+            359.0
+          ],
+          "radius_mm": 33.62836606786793,
+          "planes": [
+            [
+              71,
+              161.0,
+              0.63,
+              0.012,
+              [
+                274.7371828990237,
+                354.02636822787196
+              ],
+              4.071
+            ]
+          ],
+          "localized_change": {
+            "regional_score": 164.85,
+            "threshold_hu": 24.4,
+            "polarity": 1,
+            "tissue_floor": -4.44,
+            "components": [
+              {
+                "area_mm2": 300.81,
+                "center_yx": [
+                  257.53,
+                  353.05
+                ],
+                "other": 0.252,
+                "gains": [
+                  42.0,
+                  42.5
+                ],
+                "span": 60.4
+              },
+              {
+                "area_mm2": 265.19,
+                "center_yx": [
+                  257.68,
+                  354.38
+                ],
+                "other": 0.198,
+                "gains": [
+                  37.7,
+                  42.6
+                ],
+                "span": 60.3
+              }
+            ],
+            "continuing_fraction": 0.241,
+            "strong": true
+          },
+          "strong": true
+        }
+      ]
+    }
+  }
+]

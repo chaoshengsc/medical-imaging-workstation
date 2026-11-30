@@ -1,6 +1,7 @@
 """Source-grid regression controls for CT-supported renal pole refinement."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -169,6 +170,91 @@ def _reversed_pole(uniform=False):
 
 
 class RenalFusionPoleTests(unittest.TestCase):
+    def test_right_renal_relabel_requires_two_source_anchors_and_native_ct_support(self):
+        from workstation_ui.renal_prior_switch import retagged_mass_additions
+
+        y, x = np.ogrid[:120, :120]
+        mass = (y - 60) ** 2 + (x - 43) ** 2 <= 16 ** 2
+        kidney = (y - 60) ** 2 + (x - 72) ** 2 <= 18 ** 2
+        volume = np.full((10, 120, 120), 116, np.float32)
+        volume[:, :53, :57] = -95
+        volume[:, mass] = 65
+        volume[:, kidney] = 140
+        default = np.broadcast_to(kidney, volume.shape).copy()
+        default[:7] |= mass
+        labels = np.where(default, 2, 5).astype(np.uint8)
+        labels[volume < 0] = 0
+
+        cases = {
+            "matched": [7, 8, 9],
+            "second_plane_manual": [7],
+            "first_plane_manual": [],
+            "one_source_anchor": [],
+            "nonfinite_source": [],
+            "nonfinite_upstream": [],
+            "native_crop": [],
+            "liver_attenuation": [],
+            "left_side": [],
+            "other_label": [],
+            "air_inside": [7, 8, 9],
+            "connected_fat_inside": [7, 8, 9],
+        }
+        for case, expected in cases.items():
+            with self.subTest(case=case):
+                image, organs = volume.copy(), labels.copy()
+                occupied = np.zeros(len(image), bool)
+                excluded = np.zeros(mass.shape, bool)
+                if case == "air_inside":
+                    excluded = (y - 60) ** 2 + (x - 43) ** 2 <= 4 ** 2
+                    image[7:, excluded] = -950
+                elif case == "connected_fat_inside":
+                    excluded = (y >= 39) & (y <= 59) & (x >= 37) & (x <= 41)
+                    image[7:, excluded] = -105
+                elif case == "second_plane_manual":
+                    occupied[8] = True
+                elif case == "first_plane_manual":
+                    occupied[7] = True
+                elif case == "one_source_anchor":
+                    organs[5, mass & ~kidney] = 5
+                elif case == "nonfinite_source":
+                    image[7, 60, 43] = np.nan
+                elif case == "nonfinite_upstream":
+                    image[5, 56, 62] = np.inf
+                elif case == "liver_attenuation":
+                    image[7:, mass] = 116
+                elif case == "other_label":
+                    organs[7:, mass & ~kidney] = 3
+
+                region = np.s_[:, :, 27:] if case == "native_crop" else np.s_[:, :, :]
+                before = default.copy()
+                added = retagged_mass_additions(
+                    image[region], default[region], organs[region], 3 if case == "left_side" else 2,
+                    (1., 1.), 5., occupied,
+                )
+                np.testing.assert_array_equal(default, before)
+                self.assertEqual([k for k, _ in added], expected)
+                for k, plane in added:
+                    self.assertFalse((plane & default[k]).any())
+                    self.assertFalse((plane & excluded).any())
+                    reference = mass & ~kidney & ~excluded
+                    self.assertGreater(np.count_nonzero(plane & reference), 0.75 * reference.sum())
+                    self.assertLessEqual(np.count_nonzero(plane & ~mass), 0.05 * plane.sum())
+
+    def test_renal_relabel_keeps_negative_hu_tissue_next_to_resolved_fat(self):
+        from workstation_ui.renal_prior_switch import _unsupported_low_attenuation
+
+        hu = np.full((32, 32), 45, dtype=np.float32)
+        hu[4:13, 4:8] = -115
+        hu[4:13, 8:12] = -70
+        hu[4:13, 12:17] = -49
+        hu[17, 18] = -110  # isolated noise
+        hu[18, 19] = -950  # native gas even at one pixel
+        excluded = _unsupported_low_attenuation(hu, 0.5)
+        self.assertTrue(excluded[4:13, 4:12].all())
+        self.assertFalse(excluded[4:13, 12:17].any())
+        self.assertFalse(excluded[17, 18])
+        self.assertTrue(excluded[18, 19])
+
     def test_displaced_terminal_branch_requires_localized_ending_evidence(self):
         y, x = np.ogrid[:96, :96]
         main = (y - 44)**2 + (x - 44)**2 <= 20**2
@@ -383,6 +469,167 @@ class RenalFusionPoleTests(unittest.TestCase):
                 else:
                     self.assertEqual(added, [])
 
+    def test_low_overlap_lobe_refinement_needs_bounded_ct_and_verified_renal_contact(self):
+        from workstation_ui.renal_hypodense_lobe import dark_renal_lobe
+
+        y, x = np.ogrid[:118, :152]
+        shape = (33, 118, 152)
+        liver = (y >= 18) & (y <= 100) & (x >= 55) & (x <= 139)
+        cortex = (y - 46)**2 + (x - 58)**2 <= 12**2
+        local = np.zeros(shape, dtype=np.uint8)
+        labels = np.zeros(shape, dtype=np.uint8)
+        labels[:, liver] = 5
+        ct = np.full(shape, -75, dtype=np.float32)
+        ct[:, liver] = 120
+        seed = 13
+        for k in range(len(ct)):
+            radius_sq = 21**2 * max(0., 1 - ((k - seed) / 11)**2)
+            lobe = (((y - 59) / 1.02)**2 + (x - 77)**2 <= radius_sq) & (radius_sq > 0)
+            if 3 <= k <= 22:
+                labels[k, cortex] = 2
+                ct[k, cortex] = 85
+            ct[k, lobe & liver] = 41
+            if 3 <= k <= 21:
+                local[k, cortex | lobe] = 17
+            if 18 <= k <= 28:
+                spill = liver & ((y - 59)**2 + (x - 83)**2 <= 29**2)
+                local[k, spill] = 17
+            if k == seed:
+                local[k] = 0
+                local[k, lobe] = 17
+        manual = np.zeros_like(local)
+        manual[seed] = local[seed]
+        affine = np.diag([1., 1., 5., 1.])
+        before = local.copy()
+        corrected, evidence = fuse_renal_arrays(manual, local, seed, labels, affine, volume=ct)
+        self.assertTrue(evidence["ct_attached_low_density_lobe_z0"])
+        self.assertLess(np.flatnonzero(corrected.any(axis=(1, 2)))[-1], 25)
+        self.assertFalse(corrected[25:].any())
+        np.testing.assert_array_equal(corrected[seed], manual[seed])
+        np.testing.assert_array_equal(local, before)
+
+        for scenario in ("weak_contrast", "wrong_adjacent_organ", "no_same_side_support", "acquisition_ends"):
+            with self.subTest(scenario=scenario):
+                hu, names, working, tracked = ct.copy(), labels.copy(), manual, local
+                if scenario == "weak_contrast":
+                    hu[names == 5] = 115
+                elif scenario == "wrong_adjacent_organ":
+                    names[names == 5] = 1
+                elif scenario == "no_same_side_support":
+                    names[names == 2] = 0
+                else:
+                    hu, names, working, tracked = (array[:19] for array in (hu, names, working, tracked))
+                self.assertEqual(dark_renal_lobe(hu, working, tracked, names, seed, affine), ())
+        locked = manual.copy()
+        locked[22] = local[22]
+        for k, _ in dark_renal_lobe(ct, locked, local, labels, seed, affine):
+            self.assertNotEqual(k, seed)
+            self.assertLess(k, 22)
+
+    def test_low_overlap_lobe_does_not_expand_across_native_fat_cleft(self):
+        from workstation_ui.renal_hypodense_lobe import dark_renal_lobe
+
+        y, x = np.ogrid[:128, :160]
+        cortex_distance = np.hypot(y - 58, x - 52)
+        cortex = cortex_distance <= 11
+        fat_cleft = (cortex_distance > 11) & (cortex_distance <= 16)
+        liver = (y >= 16) & (y <= 110) & (x >= 49) & (x <= 148)
+        volume = np.full((33, 128, 160), -80, np.float32)
+        volume[:, liver] = 118
+        labels = np.zeros(volume.shape, np.uint8)
+        labels[:, liver] = 5
+        local = np.zeros_like(labels)
+        seed = 13
+        for k in range(4, 24):
+            radius_sq = 24 ** 2 * max(0., 1 - ((k - seed) / 11) ** 2)
+            separate_focus = (y - 85) ** 2 + (x - 80) ** 2 <= radius_sq
+            labels[k, cortex] = 2
+            volume[k, cortex] = 90
+            volume[k, separate_focus] = 34
+            # Deliberately start with a local path that has drifted into the liver focus.
+            local[k, cortex | (separate_focus & (x < 84))] = 17
+        volume[:, fat_cleft] = -90
+        working = np.zeros_like(local)
+        working[seed, (y - 58) ** 2 + (x - 66) ** 2 <= 13 ** 2] = 17
+        local[seed] = working[seed]
+        before = local.copy()
+
+        changes = dark_renal_lobe(volume, working, local, labels, seed, np.diag([1., 1., 5., 1.]))
+        self.assertEqual(changes, ())
+        np.testing.assert_array_equal(local, before)
+
+    def test_low_density_reconciliation_preserves_stable_manual_tissue_within_a_large_trim(self):
+        from workstation_ui.renal_hypodense_lobe import _supported_removals
+
+        box = np.s_[10:16, 3:31, 6:34]
+        seed_index, proposed_index = 1, 3
+        seed = np.zeros((28, 28), bool)
+        seed[4:24, 4:24] = True
+        removed = np.zeros_like(seed)
+        removed[6:22, 6:22] = True
+        retained_tissue = np.zeros_like(seed)
+        retained_tissue[8:16, 8:16] = True
+        old = np.broadcast_to(seed, (6, *seed.shape)).copy()
+        replacement = np.zeros((35, 42), np.uint8)
+        replacement[box[1:]] = (seed & ~removed).astype(np.uint8) * 17
+        changes = ((box[0].start + proposed_index, replacement),)
+        references = np.full(len(old), 120.)
+
+        for name, accepted in (("confirmed_transition", True), ("confirmed_fat", True),
+                               ("stable_region", False), ("stable_high_enhancement", False),
+                               ("single_plane", False), ("wrong_neighbor", False)):
+            with self.subTest(name=name):
+                image = np.full(old.shape, 55., dtype=np.float32)
+                neighbor = np.ones(old.shape, bool)
+                image[proposed_index:proposed_index + 2, removed] = 120
+                if name == "confirmed_fat":
+                    image[proposed_index:proposed_index + 2, removed] = -85
+                elif name == "stable_region":
+                    image[proposed_index:proposed_index + 2, retained_tissue] = 55
+                elif name == "stable_high_enhancement":
+                    image[:, 8:18, 8:20] = 155
+                elif name == "single_plane":
+                    image[proposed_index + 1, removed] = 55
+                elif name == "wrong_neighbor":
+                    neighbor[:, removed] = False
+                self.assertEqual(_supported_removals(
+                    changes, old, seed, seed_index, box, image, neighbor, references, 1.,
+                ), accepted)
+
+    def test_native_enhancing_focus_survives_partial_trim_only_with_a_continuous_path(self):
+        from workstation_ui.renal_hypodense_lobe import _supported_removals
+
+        box = np.s_[10:25, 4:40, 6:42]
+        seed_index, proposed = 1, 12
+        y, x = np.ogrid[:36, :36]
+        seed = (y >= 4) & (y < 32) & (x >= 4) & (x < 32)
+        cut = (y >= 5) & (y < 31) & (x >= 18) & (x < 31)
+        old = np.broadcast_to(seed, (15, *seed.shape))
+        source = old.astype(np.uint8) * 17
+        reference = np.full(len(old), 120.)
+        smoothed = np.full(old.shape, 55., dtype=np.float32)
+        smoothed[proposed:proposed + 2, cut] = 120
+        neighbor = np.ones(old.shape, bool)
+
+        for radius, continuous in ((4, True), (5, True), (7, True), (4, False)):
+            with self.subTest(radius=radius, continuous=continuous):
+                focus = (y - 17) ** 2 + (x - 17) ** 2 <= radius ** 2
+                native = smoothed.copy()
+                native[:, focus] = 185
+                if not continuous:
+                    native[seed_index + 1:seed_index + 10, focus] = 120
+                replacement = np.zeros((44, 46), np.uint8)
+                replacement[box[1:]] = (seed & ~cut).astype(np.uint8) * 17
+                self.assertTrue(_supported_removals(
+                    ((box[0].start + proposed, replacement),), old, seed, seed_index,
+                    box, smoothed, neighbor, reference, 1., native=native, source=source,
+                ))
+                expected = seed & ~cut
+                if continuous:
+                    expected |= focus
+                np.testing.assert_array_equal(replacement[box[1:]] == 17, expected)
+                np.testing.assert_array_equal(source[proposed] != 0, seed)
+
     def test_unmatched_seed_neighboring_organ_trim_needs_same_side_and_native_ct_support(self):
         y, x = np.ogrid[:92, :140]
         reference = np.zeros((18, 92, 140), dtype=bool)
@@ -537,6 +784,59 @@ class RenalFusionPoleTests(unittest.TestCase):
         clipped = _refine_branch_rims(hu[:6], labels[:6], 4, 1, center, spacing, old, 2, 1)
         for base, revised in zip(old, clipped, strict=True):
             np.testing.assert_array_equal(revised, base)
+
+    def test_terminal_texture_never_defaults_and_protects_unsupported_orientation_and_existing_layers(self):
+        target_method = "workstation_ui.renal_terminal_texture.terminal_texture_additions"
+        for scenario in ("native", "reversed", "manual", "reserved", "acquisition_edge"):
+            with self.subTest(scenario=scenario):
+                phantom = "cap_true" if scenario == "reserved" else "basic"
+                ct, working, local, z, labels, affine, _, _ = _renal_phantom(phantom)
+                reserved = []
+                with patch(target_method, return_value=()):
+                    baseline, _ = fuse_renal_arrays(
+                        working, local, z, labels, affine, volume=ct, optional_cap_planes=reserved,
+                    )
+                tip = int(np.flatnonzero(baseline.any(axis=(1, 2)))[-1])
+                target = reserved[0][0] if scenario == "reserved" else tip + 1
+                candidate = np.zeros(baseline.shape[1:], dtype=bool)
+                candidate[24:29, 34:41] = True
+                if scenario == "manual":
+                    working[target, 35:40, 34:41] = 17
+                    local[target] = working[target]
+                elif scenario == "acquisition_edge":
+                    candidate[28, 0] = True
+                elif scenario == "reversed":
+                    ct, working, local, labels = (a[::-1].copy() for a in (ct, working, local, labels))
+                    z = len(ct) - 1 - z
+                    affine = affine.copy()
+                    affine[2, 2] *= -1
+                offered = []
+                with patch(target_method, return_value=((target, candidate),)) as texture:
+                    default, info = fuse_renal_arrays(
+                        working, local, z, labels, affine, volume=ct, optional_cap_planes=offered,
+                    )
+                np.testing.assert_array_equal(default[z], working[z])
+                if scenario == "reversed":
+                    texture.assert_not_called()
+                    self.assertFalse(info["used_prior"])
+                    self.assertFalse(offered)
+                    np.testing.assert_array_equal(default, local)
+                    continue
+                texture.assert_called_once()
+                if scenario != "manual":
+                    np.testing.assert_array_equal(default, baseline)
+                if scenario == "native":
+                    self.assertEqual(info["ct_terminal_texture_optional_z0"], (target,))
+                    self.assertFalse(default[target].any())
+                    np.testing.assert_array_equal(dict(offered)[target] == 17, candidate)
+                else:
+                    self.assertFalse(info["ct_terminal_texture_optional_z0"])
+                    self.assertEqual(len(offered), len(reserved))
+                    if scenario == "manual":
+                        self.assertTrue(texture.call_args.args[-1][target])
+                        np.testing.assert_array_equal(default[target], working[target])
+                    if scenario == "reserved":
+                        np.testing.assert_array_equal(dict(offered)[target], reserved[0][1])
 
     def test_visible_poles_and_neighbor_boundaries(self):
         for name, hits in (

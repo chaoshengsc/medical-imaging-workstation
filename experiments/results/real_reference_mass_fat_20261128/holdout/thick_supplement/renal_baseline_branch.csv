@@ -1,0 +1,13 @@
+case,side,seed_fraction,seed_1based,variant,branch_probe_count,branch_default,branch_optional
+case_00028,right,0.5,62,baseline,0,,
+case_00028,right,0.25,53,baseline,0,,
+case_00028,right,0.75,71,baseline,0,,
+case_00028,left,0.5,57,baseline,0,,
+case_00028,left,0.25,51,baseline,0,,
+case_00028,left,0.75,62,baseline,0,,
+case_00029,right,0.5,61,baseline,0,,
+case_00029,right,0.25,56,baseline,0,,
+case_00029,right,0.75,67,baseline,0,,
+case_00029,left,0.5,60,baseline,0,,
+case_00029,left,0.25,53,baseline,0,,
+case_00029,left,0.75,66,baseline,0,,

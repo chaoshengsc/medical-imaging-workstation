@@ -1,0 +1,474 @@
+{
+  "utc": "2026-11-28T08:14:31.371649+00:00",
+  "group": [
+    251,
+    252,
+    253,
+    254,
+    255
+  ],
+  "region_definition": "Deep >1.5mm from acquired HU<-600, regardless of external air or enclosed internal gas; distance to released fat mask is measured in physical millimeters.",
+  "summaries": {
+    "soft_vs_v7soft": {
+      "all": {
+        "reference": 106600,
+        "old_tp": 106597,
+        "new_tp": 106597,
+        "old_fp": 2329,
+        "new_fp": 2177,
+        "old_fn": 3,
+        "new_fn": 3,
+        "fp_removed": 152,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          3,
+          0,
+          2
+        ],
+        "old_macro_dice": 0.9893786350039414,
+        "old_mean_bias_cm2": 0.844077682129004,
+        "old_micro_dice": 0.9891799597264367,
+        "new_macro_dice": 0.9905879549185888,
+        "new_mean_bias_cm2": 0.784644735839932,
+        "new_micro_dice": 0.9898780725621477
+      },
+      "deep": {
+        "reference": 106596,
+        "old_tp": 106596,
+        "new_tp": 106596,
+        "old_fp": 1257,
+        "new_fp": 1184,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 73,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          3,
+          0,
+          2
+        ],
+        "old_macro_dice": 0.9931292339524646,
+        "old_mean_bias_cm2": 0.479221072021554,
+        "old_micro_dice": 0.9941384664885358,
+        "new_macro_dice": 0.9937233681171548,
+        "new_mean_bias_cm2": 0.44973348266608004,
+        "new_micro_dice": 0.9944769936933239
+      },
+      "skin_air": {
+        "reference": 4,
+        "old_tp": 1,
+        "new_tp": 1,
+        "old_fp": 988,
+        "new_fp": 988,
+        "old_fn": 3,
+        "new_fn": 3,
+        "fp_removed": 0,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          0,
+          0,
+          5
+        ],
+        "old_macro_dice": 0.009523809523809523,
+        "old_mean_bias_cm2": 0.332698730712914,
+        "old_micro_dice": 0.002014098690835851,
+        "new_macro_dice": 0.009523809523809523,
+        "new_mean_bias_cm2": 0.332698730712914,
+        "new_micro_dice": 0.002014098690835851
+      },
+      "cavity_air": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 84,
+        "new_fp": 5,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 79,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          3,
+          0,
+          2
+        ],
+        "old_macro_dice": 0.0,
+        "old_mean_bias_cm2": 0.032157879394536,
+        "old_micro_dice": 0.0,
+        "new_macro_dice": 0.0,
+        "new_mean_bias_cm2": 0.002212522460938,
+        "new_micro_dice": 0.0
+      },
+      "deep_distance": {
+        "within_1mm": {
+          "reference": 106596,
+          "old_tp": 106596,
+          "new_tp": 106596,
+          "old_fp": 110,
+          "new_fp": 110,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "1_to_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 304,
+          "new_fp": 304,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "over_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 843,
+          "new_fp": 770,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 73,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        }
+      }
+    },
+    "default_vs_v7default": {
+      "all": {
+        "reference": 106600,
+        "old_tp": 106597,
+        "new_tp": 106597,
+        "old_fp": 2527,
+        "new_fp": 2527,
+        "old_fn": 3,
+        "new_fn": 3,
+        "fp_removed": 0,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          0,
+          0,
+          5
+        ],
+        "old_macro_dice": 0.9870785898004422,
+        "old_mean_bias_cm2": 0.9384913427735601,
+        "old_micro_dice": 0.988272051324841,
+        "new_macro_dice": 0.9870785898004422,
+        "new_mean_bias_cm2": 0.9384913427735601,
+        "new_micro_dice": 0.988272051324841
+      },
+      "deep": {
+        "reference": 106596,
+        "old_tp": 106596,
+        "new_tp": 106596,
+        "old_fp": 1455,
+        "new_fp": 1455,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 0,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          0,
+          0,
+          5
+        ],
+        "old_macro_dice": 0.9908227149856629,
+        "old_mean_bias_cm2": 0.57363473266611,
+        "old_micro_dice": 0.9932214286712603,
+        "new_macro_dice": 0.9908227149856629,
+        "new_mean_bias_cm2": 0.57363473266611,
+        "new_micro_dice": 0.9932214286712603
+      },
+      "skin_air": {
+        "reference": 4,
+        "old_tp": 1,
+        "new_tp": 1,
+        "old_fp": 988,
+        "new_fp": 988,
+        "old_fn": 3,
+        "new_fn": 3,
+        "fp_removed": 0,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          0,
+          0,
+          5
+        ],
+        "old_macro_dice": 0.009523809523809523,
+        "old_mean_bias_cm2": 0.332698730712914,
+        "old_micro_dice": 0.002014098690835851,
+        "new_macro_dice": 0.009523809523809523,
+        "new_mean_bias_cm2": 0.332698730712914,
+        "new_micro_dice": 0.002014098690835851
+      },
+      "cavity_air": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 84,
+        "new_fp": 84,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 0,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          0,
+          0,
+          5
+        ],
+        "old_macro_dice": 0.0,
+        "old_mean_bias_cm2": 0.032157879394536,
+        "old_micro_dice": 0.0,
+        "new_macro_dice": 0.0,
+        "new_mean_bias_cm2": 0.032157879394536,
+        "new_micro_dice": 0.0
+      },
+      "deep_distance": {
+        "within_1mm": {
+          "reference": 106596,
+          "old_tp": 106596,
+          "new_tp": 106596,
+          "old_fp": 110,
+          "new_fp": 110,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "1_to_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 304,
+          "new_fp": 304,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "over_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 1041,
+          "new_fp": 1041,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        }
+      }
+    },
+    "new_soft_vs_new_default": {
+      "all": {
+        "reference": 106600,
+        "old_tp": 106597,
+        "new_tp": 106597,
+        "old_fp": 2527,
+        "new_fp": 2177,
+        "old_fn": 3,
+        "new_fn": 3,
+        "fp_removed": 350,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          4,
+          0,
+          1
+        ],
+        "old_macro_dice": 0.9870785898004422,
+        "old_mean_bias_cm2": 0.9384913427735601,
+        "old_micro_dice": 0.988272051324841,
+        "new_macro_dice": 0.9905879549185888,
+        "new_mean_bias_cm2": 0.784644735839932,
+        "new_micro_dice": 0.9898780725621477
+      },
+      "deep": {
+        "reference": 106596,
+        "old_tp": 106596,
+        "new_tp": 106596,
+        "old_fp": 1455,
+        "new_fp": 1184,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 271,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          4,
+          0,
+          1
+        ],
+        "old_macro_dice": 0.9908227149856629,
+        "old_mean_bias_cm2": 0.57363473266611,
+        "old_micro_dice": 0.9932214286712603,
+        "new_macro_dice": 0.9937233681171548,
+        "new_mean_bias_cm2": 0.44973348266608004,
+        "new_micro_dice": 0.9944769936933239
+      },
+      "skin_air": {
+        "reference": 4,
+        "old_tp": 1,
+        "new_tp": 1,
+        "old_fp": 988,
+        "new_fp": 988,
+        "old_fn": 3,
+        "new_fn": 3,
+        "fp_removed": 0,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          0,
+          0,
+          5
+        ],
+        "old_macro_dice": 0.009523809523809523,
+        "old_mean_bias_cm2": 0.332698730712914,
+        "old_micro_dice": 0.002014098690835851,
+        "new_macro_dice": 0.009523809523809523,
+        "new_mean_bias_cm2": 0.332698730712914,
+        "new_micro_dice": 0.002014098690835851
+      },
+      "cavity_air": {
+        "reference": 0,
+        "old_tp": 0,
+        "new_tp": 0,
+        "old_fp": 84,
+        "new_fp": 5,
+        "old_fn": 0,
+        "new_fn": 0,
+        "fp_removed": 79,
+        "fp_added": 0,
+        "gt_lost": 0,
+        "gt_recovered": 0,
+        "patient_win_loss_tie_fp": [
+          3,
+          0,
+          2
+        ],
+        "old_macro_dice": 0.0,
+        "old_mean_bias_cm2": 0.032157879394536,
+        "old_micro_dice": 0.0,
+        "new_macro_dice": 0.0,
+        "new_mean_bias_cm2": 0.002212522460938,
+        "new_micro_dice": 0.0
+      },
+      "deep_distance": {
+        "within_1mm": {
+          "reference": 106596,
+          "old_tp": 106596,
+          "new_tp": 106596,
+          "old_fp": 110,
+          "new_fp": 110,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "1_to_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 304,
+          "new_fp": 304,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 0,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        },
+        "over_3mm": {
+          "reference": 0,
+          "old_tp": 0,
+          "new_tp": 0,
+          "old_fp": 1041,
+          "new_fp": 770,
+          "old_fn": 0,
+          "new_fn": 0,
+          "fp_removed": 271,
+          "fp_added": 0,
+          "gt_lost": 0,
+          "gt_recovered": 0
+        }
+      }
+    }
+  },
+  "prediction_receipts": [
+    {
+      "public_subject": 251,
+      "source_sha256": "7b3823bf36762d4202347a729b20e43ca6df2875711d157af2c6efce080a8f0d",
+      "default_bitwise_identical": true,
+      "old_soft_sha256": "92774942719fe3261f793210dd22f3d00ee0ad75916d4389e9b9d51fc2b683b1",
+      "new_soft_sha256": "cc4d7b07c8ef97d22d704c8a1a3be435114505014c54537d4b224b4048573fa1"
+    },
+    {
+      "public_subject": 252,
+      "source_sha256": "7a4246bdfc3484e691877940490c36ed572a55bee057648d9dfc7aae69421621",
+      "default_bitwise_identical": true,
+      "old_soft_sha256": "85250fc2ca06b7a9964c5c8c5f346863d69b5cd2d74e8abdf983181abb3a54b5",
+      "new_soft_sha256": "85250fc2ca06b7a9964c5c8c5f346863d69b5cd2d74e8abdf983181abb3a54b5"
+    },
+    {
+      "public_subject": 253,
+      "source_sha256": "6cdeee2f38b91c6d083ad08ccaab00059215bec9096c9f646773bf1b817155b8",
+      "default_bitwise_identical": true,
+      "old_soft_sha256": "78fd511b5e18f480b113420c52243f033885c20fbe706a0e6d3695404cb8bbdd",
+      "new_soft_sha256": "78fd511b5e18f480b113420c52243f033885c20fbe706a0e6d3695404cb8bbdd"
+    },
+    {
+      "public_subject": 254,
+      "source_sha256": "990e8023757109b94115161202e028d43392d5fc63336e59a383ba6ffa1e24c5",
+      "default_bitwise_identical": true,
+      "old_soft_sha256": "4e17433de71fe7483a58c576e8d0c0669011716452c173ba273e195a60ffb7cf",
+      "new_soft_sha256": "b780d92fb20ed63bdb04e7e0a0596a08c0ddfbcbc2023c03d9799b38fefff2f1"
+    },
+    {
+      "public_subject": 255,
+      "source_sha256": "b96c70dbd7b38ebe49344b529e7cf4aae4e8a053f40241034ae52f3cb0523dfb",
+      "default_bitwise_identical": true,
+      "old_soft_sha256": "1983edbfafee6c22ac3424e592ec7d314345bca4dcf209204c12a704fb3a7834",
+      "new_soft_sha256": "a77afae4f699fefb6ebe7cafa480abc8fc02dc8a6a01347734420cb4f6348c02"
+    }
+  ],
+  "score_sha256": {
+    "fat_release.json": "861a5922ebfb0fba2f8efd47af15b0a58acd2d4748d20f445a8731d144570195",
+    "fat_paired.csv": "a9e32d66bda797ef6ef8f81b9caed94239cd1e37e02d77438e892266b384afee",
+    "fat_deep_distance.csv": "e6ef356801ffc5d10a974fe2f56c866a3ecb2da60a00c7825d2a8035c67f6520",
+    "fat_paired.py": "13e95cbaae62cc4e56454f7090bb92dfbc8d5964704551bc3e924a39cd31d4e9",
+    "frozen_import.py": "9aee3f62e214e8a39a22e34dcef3feddcca7f503093c24025915c5fafe467d07"
+  }
+}

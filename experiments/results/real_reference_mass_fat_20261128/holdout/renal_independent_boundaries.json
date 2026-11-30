@@ -1,0 +1,246 @@
+{
+  "conditions": 24,
+  "fixed_tracking_hash": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+  "results": [
+    {
+      "scenario": "four_planes",
+      "side": "right",
+      "toward": 1,
+      "native_z_count": 24,
+      "default_1based": [
+        16,
+        17
+      ],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "four_planes",
+      "side": "right",
+      "toward": -1,
+      "native_z_count": 24,
+      "default_1based": [
+        9,
+        8
+      ],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "four_planes",
+      "side": "left",
+      "toward": 1,
+      "native_z_count": 24,
+      "default_1based": [
+        16,
+        17
+      ],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "four_planes",
+      "side": "left",
+      "toward": -1,
+      "native_z_count": 24,
+      "default_1based": [
+        9,
+        8
+      ],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "three_planes",
+      "side": "right",
+      "toward": 1,
+      "native_z_count": 18,
+      "default_1based": [],
+      "optional_1based": [
+        16,
+        17
+      ],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "three_planes",
+      "side": "right",
+      "toward": -1,
+      "native_z_count": 18,
+      "default_1based": [],
+      "optional_1based": [
+        3,
+        2
+      ],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "three_planes",
+      "side": "left",
+      "toward": 1,
+      "native_z_count": 18,
+      "default_1based": [],
+      "optional_1based": [
+        16,
+        17
+      ],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "three_planes",
+      "side": "left",
+      "toward": -1,
+      "native_z_count": 18,
+      "default_1based": [],
+      "optional_1based": [
+        3,
+        2
+      ],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "two_planes",
+      "side": "right",
+      "toward": 1,
+      "native_z_count": 17,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "two_planes",
+      "side": "right",
+      "toward": -1,
+      "native_z_count": 17,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "two_planes",
+      "side": "left",
+      "toward": 1,
+      "native_z_count": 17,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "two_planes",
+      "side": "left",
+      "toward": -1,
+      "native_z_count": 17,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "rival_cyst",
+      "side": "right",
+      "toward": 1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "rival_cyst",
+      "side": "right",
+      "toward": -1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "rival_cyst",
+      "side": "left",
+      "toward": 1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "rival_cyst",
+      "side": "left",
+      "toward": -1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "unaltered_HU",
+      "side": "right",
+      "toward": 1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "unaltered_HU",
+      "side": "right",
+      "toward": -1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "unaltered_HU",
+      "side": "left",
+      "toward": 1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "unaltered_HU",
+      "side": "left",
+      "toward": -1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "prior_existing_annotation",
+      "side": "right",
+      "toward": 1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "prior_existing_annotation",
+      "side": "right",
+      "toward": -1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "prior_existing_annotation",
+      "side": "left",
+      "toward": 1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    },
+    {
+      "scenario": "prior_existing_annotation",
+      "side": "left",
+      "toward": -1,
+      "native_z_count": 24,
+      "default_1based": [],
+      "optional_1based": [],
+      "manual_and_input_preserved": true
+    }
+  ]
+}

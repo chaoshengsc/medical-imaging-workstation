@@ -1,0 +1,7 @@
+case,side,start_percent,source_1based,consensus_tumor,unanimous_tumor,any_delineation,disagreement,consensus_vs_per_instance_majority,old_hit_consensus,old_hit_unanimous,old_fp_outside_all_delineations_and_whole_kidney
+case_00056,right,25,"[67, 68]",9549,9045,10289,1244,0,0,0,0
+case_00056,right,50,"[67, 68]",9549,9045,10289,1244,0,9541,9045,23335
+case_00056,right,75,"[67, 68]",9549,9045,10289,1244,0,9547,9044,8571
+case_00058,right,25,"[80, 81]",1986,1821,2095,274,0,0,0,0
+case_00058,right,50,"[80, 81]",1986,1821,2095,274,0,0,0,0
+case_00058,right,75,"[80, 81]",1986,1821,2095,274,0,0,0,58

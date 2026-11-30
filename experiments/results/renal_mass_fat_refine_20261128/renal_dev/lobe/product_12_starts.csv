@@ -1,0 +1,13 @@
+case,side,role,fraction,manual_source_1based,reference_top_1based,default_top_1based,default_planes_equal,last_two_tumor_reference,last_two_tumor_before,last_two_tumor_after,last_two_other_kidney_tp_added,added_whole_kidney_tp,lost_whole_kidney_tp,added_outside_kidney,changed_source_1based,seed_exact
+case_00032,right,target,0.25,113,141,141,True,172,0,94,0,94,0,0,[140],True
+case_00032,right,target,0.5,122,141,141,True,172,0,94,0,94,0,0,[140],True
+case_00032,right,target,0.75,131,141,141,True,172,0,94,0,94,0,0,[140],True
+case_00032,left,contralateral,0.25,121,153,152,True,0,0,0,0,0,0,0,[],True
+case_00032,left,contralateral,0.5,132,153,152,True,0,0,0,0,0,0,0,[],True
+case_00032,left,contralateral,0.75,143,153,152,True,0,0,0,0,0,0,0,[],True
+case_00044,right,contralateral,0.25,58,76,76,True,0,0,0,0,0,0,0,[],True
+case_00044,right,contralateral,0.5,64,76,76,True,0,0,0,0,0,0,0,[],True
+case_00044,right,contralateral,0.75,70,76,76,True,0,0,0,0,0,0,0,[],True
+case_00044,left,target,0.25,56,75,74,True,200,0,159,80,239,0,25,[74],True
+case_00044,left,target,0.5,62,75,74,True,200,0,198,103,301,0,51,[74],True
+case_00044,left,target,0.75,69,75,74,True,200,0,198,103,301,0,51,[74],True

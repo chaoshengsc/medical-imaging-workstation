@@ -1,0 +1,20 @@
+{
+  "case_ids": [
+    "case_00070",
+    "case_00078",
+    "case_00079",
+    "case_00084"
+  ],
+  "excluded_previously_seen_ids": "00000-00069",
+  "selected_CT_sha256": [
+    "18025b039e3a098437eac420ef50d2fa3cb1ac879a78ae339037d90ef5330126",
+    "08563035343423b6011eddfe64e16447b2e9b8a62fbfffc0be97103a10664e44",
+    "2062d34914ce3c0d00d7a92320a2cbc8e8f82d88217feeff4df2d6c7ac6d6915",
+    "d2c54a087dc9b2e1229a326ed12055dfbee596cf2bc7ad8a247b9fde540738d7"
+  ],
+  "screened_against_published_old_image_ois": 70,
+  "clinical_case_ids_unique_in_author_registry": true,
+  "case_registry_git_blob": "22d3e6afe961946a9c9986b5535e12c70f669d36",
+  "criteria_from_labels_only": true,
+  "public_identity_limit": "Only deidentified author case key and content signatures are available, not a hospital patient/study reidentification table."
+}

@@ -1,0 +1,19 @@
+{
+  "entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+  "files_sha256": {
+    "workstation_ui/renal_refinement.py": "1742e25f750618fff1f51f7ae9418ba9b8ad67dac504aa9211216dc842f97de6",
+    "workstation_ui/renal_tracking.py": "3cb67fdb5397fb1615ae8f82337b9ff8d5b8ac5bbf7d64196774ea2bbce8feaa",
+    "workstation_ui/renal_visible_section.py": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6",
+    "workstation_ui/renal_terminal_lobe.py": "9ec8adc98753925d24543b7d8162d78cd606479cd95720b4a68f5e8e94d3b075",
+    "workstation_ui/renal_terminal_branch.py": "af37daa4365521a438c8864a9f9dda83b750b2821dc65db5967551460abebc23",
+    "workstation_ui/object_tools.py": "9c2d804441bec6e05fbad19bfbbfb38e0bcb0eca7c47883ed4c272c880f90ff6",
+    "workstation_ui/object_masks.py": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e"
+  },
+  "source_inputs_sha256": {
+    "two_distal_fade_visible_section": "766e249af172f481dc8d9419710f94f4db10772dcf57fb93f71244259d26dea6",
+    "terminal_lobe_original": "8804303edd1e83f9c7d12c08882a614bf589332805f8ec20c12b64db14634094",
+    "neighboring_organ_trim_patch": "f12e3feb3daa98cb242055108ebca2199fd4bd0107d978df80144028a2af391d"
+  },
+  "integration_notes": "Neighboring-organ side voting scans native planes without advanced volume indexing. Existing layer masks include optional terminal residuals only when explicitly selected.",
+  "status": "Three requested changes are present. Exact kernel files available for disclosed product scoring."
+}

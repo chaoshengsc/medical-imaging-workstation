@@ -1,0 +1,15 @@
+{
+  "base_commit": "75a8efb",
+  "product_files_sha256": {
+    "workstation_ui/renal_visible_section.py": "302d153428c16450aac34c5dc26af1ab459bfea0fc1d9b68325d0260605b2df4",
+    "workstation_ui/renal_refinement.py": "32c86e618b8137619dc8c49d7c6ec1d24039f4b2c2d41f09878ac03c4bdda8bc",
+    "workstation_ui/renal_terminal_branch.py": "af37daa4365521a438c8864a9f9dda83b750b2821dc65db5967551460abebc23",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043",
+    "workstation_ui/object_masks.py": "2caaa1074f339850524f57f4fb19e5ea527872c8d1bcbd4720f2afa83f69024e",
+    "workstation_ui/object_tools.py": "b4d936cafffcd261f5dd32c328cefaba4b714b4f9d035b76dc4d1fa944da5431"
+  },
+  "renal_entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+  "fat_entry": "workstation_ui.object_masks.fat_mask",
+  "soft_tissue_method": "mui-ct-fat-body-threshold-v10",
+  "all_candidates_method": "mui-ct-fat-body-threshold-v7"
+}

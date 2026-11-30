@@ -1,0 +1,9 @@
+cohort,case,side,mode,seed_source_1based,penult_source_1based,tip_source_1based,old_last_two_tumor_ref,old_last_two_tumor_tp,old_last_two_tumor_fn,old_upper_two_fp,old_missed_superior_mm,old_extra_superior_mm,old_superior_extra_voxels,old_opposite_kidney_voxels,old_full_tp,old_full_fn,old_full_fp,new_last_two_tumor_ref,new_last_two_tumor_tp,new_last_two_tumor_fn,new_upper_two_fp,new_missed_superior_mm,new_extra_superior_mm,new_superior_extra_voxels,new_opposite_kidney_voxels,new_full_tp,new_full_fn,new_full_fp,whole_gained_tp,whole_lost_tp,whole_added_fp,whole_removed_fp,whole_tumor_gained_tp,whole_tumor_lost_tp
+right_mass,case_00109,right,default,28,44,45,2510,0,2510,0,5.0,0.0,0,0,225389,23909,7846,2510,0,2510,0,5.0,0.0,0,0,225389,23909,7846,0,0,0,0,0,0
+right_mass,case_00109,right,all_optional,28,44,45,2510,0,2510,0,5.0,0.0,0,0,225389,23909,7846,2510,0,2510,0,5.0,0.0,0,0,225389,23909,7846,0,0,0,0,0,0
+right_mass,case_00114,right,default,109,198,199,828,828,0,35101,0.0,8.0,152828,0,2463862,43160,720837,828,828,0,35101,0.0,8.0,152828,0,2463862,43160,720837,0,0,0,0,0,0
+right_mass,case_00114,right,all_optional,109,198,199,828,828,0,35101,0.0,8.0,152828,0,2463862,43160,720837,828,828,0,35101,0.0,8.0,152828,0,2463862,43160,720837,0,0,0,0,0,0
+general,case_00122,left,default,22,32,33,421,0,421,97,0.0,0.0,0,0,104137,6246,1886,421,0,421,97,0.0,0.0,0,0,104137,6246,1886,0,0,0,0,0,0
+general,case_00122,left,all_optional,22,32,33,421,0,421,97,0.0,0.0,0,0,104137,6246,1886,421,0,421,97,0.0,0.0,0,0,104137,6246,1886,0,0,0,0,0,0
+general,case_00144,left,default,116,142,143,167,76,91,12,0.0,0.0,0,0,145584,12214,3618,167,76,91,12,0.0,0.0,0,0,145584,12214,3618,0,0,0,0,0,0
+general,case_00144,left,all_optional,116,142,143,167,76,91,12,0.0,0.0,0,0,145584,12214,3618,167,76,91,12,0.0,0.0,0,0,145584,12214,3618,0,0,0,0,0,0

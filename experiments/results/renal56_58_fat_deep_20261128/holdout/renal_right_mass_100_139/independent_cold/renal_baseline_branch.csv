@@ -1,0 +1,13 @@
+case,side,seed_fraction,seed_1based,variant,fusion_reason,observed_calls,attached_low_density_lobe,retagged_mass,competing_organ_trim,terminal_lobe,resolved_section,branch_probe_count,branch_default,branch_optional
+case_00109,right,0.5,28,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,1,,
+case_00109,right,0.25,19,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,2,,
+case_00109,right,0.75,36,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,1,,
+case_00109,left,0.5,50,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00109,left,0.25,41,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00109,left,0.75,58,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,,0,,
+case_00114,right,0.5,109,baseline,low_or_ambiguous_seed_overlap,"{""_restrict_organ_takeover"": 1}",,,,,,0,,
+case_00114,right,0.25,64,baseline,low_or_ambiguous_seed_overlap,"{""_restrict_organ_takeover"": 1}",,,,,,0,,
+case_00114,right,0.75,154,baseline,low_or_ambiguous_seed_overlap,"{""_restrict_organ_takeover"": 1}",,,,,,0,,
+case_00114,left,0.5,102,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,158 160,0,,
+case_00114,left,0.25,73,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,160,0,,
+case_00114,left,0.75,131,baseline,,"{""discover_renal_branch_planes"": 1, ""resolved_superior_sections"": 1, ""terminal_branch_additions"": 1}",,,,,158,0,,

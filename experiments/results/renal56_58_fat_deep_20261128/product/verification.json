@@ -1,0 +1,407 @@
+{
+  "source_release_sha256": "12a470a286972a860412fe61f2dffd79d4aa300ec6173e69ab3c15f108fd8282",
+  "program_checks": {
+    "focused": {
+      "passed": 112,
+      "failed": 0
+    },
+    "offscreen_gui": {
+      "passed": 1693,
+      "failed": 0
+    },
+    "repository_contracts": {
+      "passed": 171,
+      "failed": 0
+    }
+  },
+  "wheel_file": "medical_imaging_workstation-1.1.0-py3-none-any.whl",
+  "wheel_sha256": "7740fec222ce55333d007d1d9865c14d57aeef63dc5ad7e230a9bd3a19be20ab",
+  "wheel_python_source_files_sha256_matched": 16,
+  "renal_qt_disclosed_research_cases": {
+    "00056": [
+      {
+        "seed_source_slice_1based": 47,
+        "drawn_seed_iou": 0.990883,
+        "default": {
+          "last_source_1based": 68,
+          "reference_last_1based": 68,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 8818,
+          "upper_two_tumor_reference": 9549,
+          "upper_two_reference_outside": 1083,
+          "whole_volume_tumor_voxels": 226148,
+          "whole_volume_true_voxels": 306325,
+          "whole_volume_extra_voxels": 14534,
+          "whole_volume_missing_voxels": 20881,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 68,
+          "reference_last_1based": 68,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 8818,
+          "upper_two_tumor_reference": 9549,
+          "upper_two_reference_outside": 1083,
+          "whole_volume_tumor_voxels": 226148,
+          "whole_volume_true_voxels": 306325,
+          "whole_volume_extra_voxels": 14534,
+          "whole_volume_missing_voxels": 20881,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true
+      },
+      {
+        "seed_source_slice_1based": 54,
+        "drawn_seed_iou": 0.993942,
+        "default": {
+          "last_source_1based": 68,
+          "reference_last_1based": 68,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 9436,
+          "upper_two_tumor_reference": 9549,
+          "upper_two_reference_outside": 2716,
+          "whole_volume_tumor_voxels": 236552,
+          "whole_volume_true_voxels": 308530,
+          "whole_volume_extra_voxels": 31418,
+          "whole_volume_missing_voxels": 18676,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 68,
+          "reference_last_1based": 68,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 9436,
+          "upper_two_tumor_reference": 9549,
+          "upper_two_reference_outside": 2716,
+          "whole_volume_tumor_voxels": 236552,
+          "whole_volume_true_voxels": 308530,
+          "whole_volume_extra_voxels": 31418,
+          "whole_volume_missing_voxels": 18676,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true,
+        "manual_barrier_preserved": true
+      },
+      {
+        "seed_source_slice_1based": 61,
+        "drawn_seed_iou": 0.994155,
+        "default": {
+          "last_source_1based": 68,
+          "reference_last_1based": 68,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 9450,
+          "upper_two_tumor_reference": 9549,
+          "upper_two_reference_outside": 2500,
+          "whole_volume_tumor_voxels": 236411,
+          "whole_volume_true_voxels": 263058,
+          "whole_volume_extra_voxels": 12721,
+          "whole_volume_missing_voxels": 64148,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 68,
+          "reference_last_1based": 68,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 9450,
+          "upper_two_tumor_reference": 9549,
+          "upper_two_reference_outside": 2500,
+          "whole_volume_tumor_voxels": 236411,
+          "whole_volume_true_voxels": 263058,
+          "whole_volume_extra_voxels": 12721,
+          "whole_volume_missing_voxels": 64148,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true
+      }
+    ],
+    "00058": [
+      {
+        "seed_source_slice_1based": 62,
+        "drawn_seed_iou": 0.985378,
+        "default": {
+          "last_source_1based": 81,
+          "reference_last_1based": 81,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 1563,
+          "upper_two_tumor_reference": 1986,
+          "upper_two_reference_outside": 11,
+          "whole_volume_tumor_voxels": 17754,
+          "whole_volume_true_voxels": 90793,
+          "whole_volume_extra_voxels": 966,
+          "whole_volume_missing_voxels": 12433,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 81,
+          "reference_last_1based": 81,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 1563,
+          "upper_two_tumor_reference": 1986,
+          "upper_two_reference_outside": 11,
+          "whole_volume_tumor_voxels": 17754,
+          "whole_volume_true_voxels": 90793,
+          "whole_volume_extra_voxels": 966,
+          "whole_volume_missing_voxels": 12433,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true
+      },
+      {
+        "seed_source_slice_1based": 68,
+        "drawn_seed_iou": 0.9874,
+        "default": {
+          "last_source_1based": 81,
+          "reference_last_1based": 81,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 1477,
+          "upper_two_tumor_reference": 1986,
+          "upper_two_reference_outside": 10,
+          "whole_volume_tumor_voxels": 17722,
+          "whole_volume_true_voxels": 91288,
+          "whole_volume_extra_voxels": 1113,
+          "whole_volume_missing_voxels": 11938,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 81,
+          "reference_last_1based": 81,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 1477,
+          "upper_two_tumor_reference": 1986,
+          "upper_two_reference_outside": 10,
+          "whole_volume_tumor_voxels": 17722,
+          "whole_volume_true_voxels": 91288,
+          "whole_volume_extra_voxels": 1113,
+          "whole_volume_missing_voxels": 11938,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true,
+        "manual_barrier_preserved": true
+      },
+      {
+        "seed_source_slice_1based": 75,
+        "drawn_seed_iou": 0.98512,
+        "default": {
+          "last_source_1based": 81,
+          "reference_last_1based": 81,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 1181,
+          "upper_two_tumor_reference": 1986,
+          "upper_two_reference_outside": 68,
+          "whole_volume_tumor_voxels": 17966,
+          "whole_volume_true_voxels": 95377,
+          "whole_volume_extra_voxels": 2314,
+          "whole_volume_missing_voxels": 7849,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 81,
+          "reference_last_1based": 81,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 1181,
+          "upper_two_tumor_reference": 1986,
+          "upper_two_reference_outside": 68,
+          "whole_volume_tumor_voxels": 17966,
+          "whole_volume_true_voxels": 95377,
+          "whole_volume_extra_voxels": 2314,
+          "whole_volume_missing_voxels": 7849,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true
+      }
+    ],
+    "00092": [
+      {
+        "seed_source_slice_1based": 56,
+        "drawn_seed_iou": 0.988875,
+        "default": {
+          "last_source_1based": 74,
+          "reference_last_1based": 76,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 10.0,
+          "upper_two_tumor_overlap": 0,
+          "upper_two_tumor_reference": 4198,
+          "upper_two_reference_outside": 0,
+          "whole_volume_tumor_voxels": 112434,
+          "whole_volume_true_voxels": 180691,
+          "whole_volume_extra_voxels": 6278,
+          "whole_volume_missing_voxels": 91678,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 76,
+          "reference_last_1based": 76,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 913,
+          "upper_two_tumor_reference": 4198,
+          "upper_two_reference_outside": 5,
+          "whole_volume_tumor_voxels": 113347,
+          "whole_volume_true_voxels": 181605,
+          "whole_volume_extra_voxels": 6283,
+          "whole_volume_missing_voxels": 90764,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [
+          75,
+          76
+        ],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true
+      },
+      {
+        "seed_source_slice_1based": 63,
+        "drawn_seed_iou": 0.994775,
+        "default": {
+          "last_source_1based": 74,
+          "reference_last_1based": 76,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 10.0,
+          "upper_two_tumor_overlap": 0,
+          "upper_two_tumor_reference": 4198,
+          "upper_two_reference_outside": 0,
+          "whole_volume_tumor_voxels": 118915,
+          "whole_volume_true_voxels": 186298,
+          "whole_volume_extra_voxels": 14954,
+          "whole_volume_missing_voxels": 86071,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 76,
+          "reference_last_1based": 76,
+          "upper_over_mm": 0.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 913,
+          "upper_two_tumor_reference": 4198,
+          "upper_two_reference_outside": 5,
+          "whole_volume_tumor_voxels": 119828,
+          "whole_volume_true_voxels": 187212,
+          "whole_volume_extra_voxels": 14959,
+          "whole_volume_missing_voxels": 85157,
+          "superior_extra_voxels": 0,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [
+          75,
+          76
+        ],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true,
+        "manual_barrier_preserved": true
+      },
+      {
+        "seed_source_slice_1based": 70,
+        "drawn_seed_iou": 0.994917,
+        "default": {
+          "last_source_1based": 81,
+          "reference_last_1based": 76,
+          "upper_over_mm": 25.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 3899,
+          "upper_two_tumor_reference": 4198,
+          "upper_two_reference_outside": 32068,
+          "whole_volume_tumor_voxels": 187393,
+          "whole_volume_true_voxels": 252666,
+          "whole_volume_extra_voxels": 191892,
+          "whole_volume_missing_voxels": 19703,
+          "superior_extra_voxels": 132097,
+          "opposite_overlap": 0
+        },
+        "all_optional": {
+          "last_source_1based": 81,
+          "reference_last_1based": 76,
+          "upper_over_mm": 25.0,
+          "upper_short_mm": 0.0,
+          "upper_two_tumor_overlap": 3899,
+          "upper_two_tumor_reference": 4198,
+          "upper_two_reference_outside": 32068,
+          "whole_volume_tumor_voxels": 187393,
+          "whole_volume_true_voxels": 252666,
+          "whole_volume_extra_voxels": 191892,
+          "whole_volume_missing_voxels": 19703,
+          "superior_extra_voxels": 132097,
+          "opposite_overlap": 0
+        },
+        "optional_source_slices_1based": [],
+        "optional_dialog_initially_unchecked": true,
+        "cancel_and_undo_verified": true,
+        "matches_previous_verified_snapshot": true
+      }
+    ]
+  },
+  "renal_qt_high_seed_regression_control": {
+    "case": "00092",
+    "seed_source_slice_1based": 70,
+    "previous_tumor_voxels": 172378,
+    "fixed_tumor_voxels": 187393,
+    "previous_upper_overshoot_mm": 25.0,
+    "fixed_upper_overshoot_mm": 25.0
+  },
+  "renal_qt_source_checks": {
+    "native_lps_and_hu": true,
+    "existing_case_bound_model_result_verified": true,
+    "hand_drawn_source_plane_preserved": true,
+    "model_inference_reused_existing_result": true
+  },
+  "fat_v12_c3_283": {
+    "measurement_method": "mui-ct-fat-body-threshold-v12",
+    "deep_extra_before": 3077,
+    "deep_extra_after": 217,
+    "removed_reference_inside": 0,
+    "removed_reference_outside": 2898,
+    "restored_pixels": 25,
+    "preview_export_matches": true,
+    "undo_verified": true,
+    "prior_export_unchanged": true,
+    "padding_neighbor_preserves_candidate": true,
+    "scope": "One observed central C3 plane. The Qt container uses synthetic air/padding neighbors to exercise the geometry gate."
+  },
+  "scope": "Product verification on disclosed research data and synthetic controls."
+}

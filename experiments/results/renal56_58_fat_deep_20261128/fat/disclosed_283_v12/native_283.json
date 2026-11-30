@@ -1,0 +1,102 @@
+{
+  "public_subject": 283,
+  "image_shape": [
+    512,
+    512
+  ],
+  "native_spacing_yx_mm": [
+    0.488281,
+    0.488281
+  ],
+  "hu_slope": 1.0,
+  "hu_intercept": 0.0,
+  "image_reference_corner_error_mm": 8.442979757350513e-06,
+  "tag_reference_corner_error_mm": 0.013726357492037862,
+  "nifti_tag_equal": true,
+  "source_digests": {
+    "image.dcm": "ec78cd57f6b6c50f74d2b08bdfbfdba3f89a2a47b81fa10a3a82e26172773fe6",
+    "ref.nii.gz": "ba23da6d0525cb0ad008401b03c7bc681fd875807a00a4a7166b49842f3712a4",
+    "ref.tag": "64147b8c6514e3b658f71ad1b3617f6b67f3a4b6ace3053b4f92f88a8122b565"
+  },
+  "deep_tp": 19932,
+  "deep_fp": 3077,
+  "deep_fp_inside_tag0": 3077,
+  "deep_fp_inside_tag1": 0,
+  "deep_fp_external_distance_ge5": 2574,
+  "component_min_body_gap_mm": 8.300777,
+  "component_reference_fat": 0,
+  "component_pixels": 6846,
+  "component_minmax_hu": [
+    -499.0,
+    79.0
+  ],
+  "component_all_fp": 2898,
+  "component_deep_fp": 2860,
+  "component_deep_far_gt": 2860,
+  "component_deep_external_distance_ge5": 2440,
+  "component_deep_hu_q10_q50_q90": [
+    -97.0,
+    -69.0,
+    -40.0
+  ],
+  "manual_deep_hu_q10_q50_q90": [
+    -103.0,
+    -83.0,
+    -43.0
+  ],
+  "component_deep_fp_shares_exact_integer_hu_with_manual_tp": 2663,
+  "component_HU_68": {
+    "reference_outside": 72,
+    "manual_true": 208
+  },
+  "remaining_deep_fp_by_manual_distance": {
+    "le1mm": 190,
+    "gt1_le3mm": 5,
+    "gt3mm": 22
+  },
+  "top_three_deep_components": [
+    {
+      "pixels": 2300,
+      "row_col_min": [
+        435,
+        199
+      ],
+      "row_col_max": [
+        473,
+        289
+      ],
+      "median_manual_distance_mm": 27.868400053843168,
+      "median_external_distance_mm": 9.264480589108059
+    },
+    {
+      "pixels": 329,
+      "row_col_min": [
+        428,
+        173
+      ],
+      "row_col_max": [
+        481,
+        283
+      ],
+      "median_manual_distance_mm": 32.46242505617256,
+      "median_external_distance_mm": 4.143201674694583
+    },
+    {
+      "pixels": 203,
+      "row_col_min": [
+        434,
+        297
+      ],
+      "row_col_max": [
+        461,
+        314
+      ],
+      "median_manual_distance_mm": 20.60059795808316,
+      "median_external_distance_mm": 5.694286044333916
+    }
+  ],
+  "limitations": [
+    "The data provide no tissue-type label for TAG 0; material identity is unverified.",
+    "The measurement of distance to external air includes the outer surface of detached objects."
+  ]
+}

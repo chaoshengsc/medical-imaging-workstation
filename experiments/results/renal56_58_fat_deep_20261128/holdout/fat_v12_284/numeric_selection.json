@@ -1,0 +1,100 @@
+{
+  "accepted": [
+    284,
+    285,
+    286,
+    287,
+    288,
+    289,
+    290,
+    291,
+    292,
+    293
+  ],
+  "attempts": [
+    {
+      "case": "case63",
+      "public_subject": 284,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241953,
+      "accepted": true
+    },
+    {
+      "case": "case64",
+      "public_subject": 285,
+      "nifti_corner_error_mm": 8.406143834546621e-06,
+      "tag_corner_error_mm": 0.01372847832061618,
+      "accepted": true
+    },
+    {
+      "case": "case65",
+      "public_subject": 286,
+      "nifti_corner_error_mm": 8.07937170371528e-06,
+      "tag_corner_error_mm": 0.013727063961376684,
+      "accepted": true
+    },
+    {
+      "case": "case66",
+      "public_subject": 287,
+      "nifti_corner_error_mm": 8.333590873256108e-06,
+      "tag_corner_error_mm": 0.013732722272000049,
+      "accepted": true
+    },
+    {
+      "case": "case67",
+      "public_subject": 288,
+      "nifti_corner_error_mm": 8.369465866628874e-06,
+      "tag_corner_error_mm": 0.013730599477061492,
+      "accepted": true
+    },
+    {
+      "case": "case68",
+      "public_subject": 289,
+      "nifti_corner_error_mm": 8.296592165967733e-06,
+      "tag_corner_error_mm": 0.013734842773025802,
+      "accepted": true
+    },
+    {
+      "case": "case69",
+      "public_subject": 290,
+      "nifti_corner_error_mm": 8.406143834546621e-06,
+      "tag_corner_error_mm": 0.03179505648685237,
+      "accepted": true
+    },
+    {
+      "case": "case70",
+      "public_subject": 291,
+      "nifti_corner_error_mm": 8.396281350511496e-06,
+      "tag_corner_error_mm": 0.013730599768381617,
+      "accepted": true
+    },
+    {
+      "case": "case71",
+      "public_subject": 292,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241953,
+      "accepted": true
+    },
+    {
+      "case": "case72",
+      "public_subject": 293,
+      "nifti_corner_error_mm": 8.442979757350513e-06,
+      "tag_corner_error_mm": 0.013726357492037862,
+      "accepted": true
+    }
+  ],
+  "first_five": [
+    284,
+    285,
+    286,
+    287,
+    288
+  ],
+  "second_five": [
+    289,
+    290,
+    291,
+    292,
+    293
+  ]
+}

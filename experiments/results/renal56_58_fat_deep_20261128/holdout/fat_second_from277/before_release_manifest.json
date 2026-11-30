@@ -1,0 +1,9 @@
+{
+  "no_new_predictions_yet": true,
+  "previous_patient_sources": 56,
+  "sha256": {
+    "preregistration.json": "1ef76f67d5f42c3dbf8f675ca2975ab0522af51ac61dbb80307d1e9e644a5bf5",
+    "fat_native_geometry.json": "5120c594c61013a30fffc4fef5bc9399b871a512927c78093b40610eee60cc34",
+    "numeric_selection.json": "24389c7b1d1134a0100a08b43ba573a6f2bd1cebc27f1b7879c5e7890a6fc66e"
+  }
+}

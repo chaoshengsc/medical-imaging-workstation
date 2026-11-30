@@ -1,0 +1,420 @@
+{
+  "independent_liver_focus": {
+    "gap_mm": 5.0,
+    "manual_focus_overlap": 0,
+    "local_focus_overlap": 7049,
+    "default_focus_overlap": 6674,
+    "newly_added_focus": 0
+  },
+  "native_bridge_column_order": [
+    "spacing_yx_mm",
+    "bridge_width_mm",
+    "bridge_HU",
+    "transposed",
+    "attached"
+  ],
+  "native_bridges": [
+    [
+      [
+        1,
+        1
+      ],
+      0,
+      30,
+      false,
+      false
+    ],
+    [
+      [
+        1,
+        1
+      ],
+      0,
+      30,
+      true,
+      false
+    ],
+    [
+      [
+        1,
+        1
+      ],
+      1.1,
+      30,
+      false,
+      false
+    ],
+    [
+      [
+        1,
+        1
+      ],
+      1.1,
+      30,
+      true,
+      false
+    ],
+    [
+      [
+        1,
+        1
+      ],
+      8,
+      30,
+      false,
+      true
+    ],
+    [
+      [
+        1,
+        1
+      ],
+      8,
+      30,
+      true,
+      true
+    ],
+    [
+      [
+        1,
+        1
+      ],
+      8,
+      84,
+      false,
+      false
+    ],
+    [
+      [
+        1,
+        1
+      ],
+      8,
+      84,
+      true,
+      false
+    ],
+    [
+      [
+        0.7,
+        0.9
+      ],
+      0,
+      30,
+      false,
+      false
+    ],
+    [
+      [
+        0.7,
+        0.9
+      ],
+      0,
+      30,
+      true,
+      false
+    ],
+    [
+      [
+        0.7,
+        0.9
+      ],
+      1.1,
+      30,
+      false,
+      false
+    ],
+    [
+      [
+        0.7,
+        0.9
+      ],
+      1.1,
+      30,
+      true,
+      false
+    ],
+    [
+      [
+        0.7,
+        0.9
+      ],
+      8,
+      30,
+      false,
+      true
+    ],
+    [
+      [
+        0.7,
+        0.9
+      ],
+      8,
+      30,
+      true,
+      true
+    ],
+    [
+      [
+        0.7,
+        0.9
+      ],
+      8,
+      84,
+      false,
+      false
+    ],
+    [
+      [
+        0.7,
+        0.9
+      ],
+      8,
+      84,
+      true,
+      false
+    ],
+    [
+      [
+        0.6,
+        1.2
+      ],
+      0,
+      30,
+      false,
+      false
+    ],
+    [
+      [
+        0.6,
+        1.2
+      ],
+      0,
+      30,
+      true,
+      false
+    ],
+    [
+      [
+        0.6,
+        1.2
+      ],
+      1.1,
+      30,
+      false,
+      false
+    ],
+    [
+      [
+        0.6,
+        1.2
+      ],
+      1.1,
+      30,
+      true,
+      false
+    ],
+    [
+      [
+        0.6,
+        1.2
+      ],
+      8,
+      30,
+      false,
+      true
+    ],
+    [
+      [
+        0.6,
+        1.2
+      ],
+      8,
+      30,
+      true,
+      true
+    ],
+    [
+      [
+        0.6,
+        1.2
+      ],
+      8,
+      84,
+      false,
+      false
+    ],
+    [
+      [
+        0.6,
+        1.2
+      ],
+      8,
+      84,
+      true,
+      false
+    ]
+  ],
+  "continuous_tissue": [
+    {
+      "geometry_mm": [
+        1.0,
+        1.0
+      ],
+      "fixture": "mixed_200_with_stable_80",
+      "cut_mm2": 200.0,
+      "stable_mm2": 80.0,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        1.0,
+        1.0
+      ],
+      "fixture": "small_stable_90",
+      "cut_mm2": 90.0,
+      "stable_mm2": 90.0,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        1.0,
+        1.0
+      ],
+      "fixture": "full_replacement",
+      "cut_mm2": 200.0,
+      "stable_mm2": 0.0,
+      "accepted": true
+    },
+    {
+      "geometry_mm": [
+        1.0,
+        1.0
+      ],
+      "fixture": "full_stable_200",
+      "cut_mm2": 200.0,
+      "stable_mm2": 200.0,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        0.7,
+        0.9
+      ],
+      "fixture": "mixed_200_with_stable_80",
+      "cut_mm2": 194.04,
+      "stable_mm2": 79.38,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        0.7,
+        0.9
+      ],
+      "fixture": "small_stable_90",
+      "cut_mm2": 88.2,
+      "stable_mm2": 88.2,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        0.7,
+        0.9
+      ],
+      "fixture": "full_replacement",
+      "cut_mm2": 194.04,
+      "stable_mm2": 0.0,
+      "accepted": true
+    },
+    {
+      "geometry_mm": [
+        0.7,
+        0.9
+      ],
+      "fixture": "full_stable_200",
+      "cut_mm2": 194.04,
+      "stable_mm2": 194.04,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        0.6,
+        1.2
+      ],
+      "fixture": "mixed_200_with_stable_80",
+      "cut_mm2": 195.83999999999997,
+      "stable_mm2": 80.64,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        0.6,
+        1.2
+      ],
+      "fixture": "small_stable_90",
+      "cut_mm2": 80.64,
+      "stable_mm2": 80.64,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        0.6,
+        1.2
+      ],
+      "fixture": "full_replacement",
+      "cut_mm2": 195.83999999999997,
+      "stable_mm2": 0.0,
+      "accepted": true
+    },
+    {
+      "geometry_mm": [
+        0.6,
+        1.2
+      ],
+      "fixture": "full_stable_200",
+      "cut_mm2": 195.83999999999997,
+      "stable_mm2": 195.83999999999997,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        1.2,
+        0.6
+      ],
+      "fixture": "mixed_200_with_stable_80",
+      "cut_mm2": 195.83999999999997,
+      "stable_mm2": 80.64,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        1.2,
+        0.6
+      ],
+      "fixture": "small_stable_90",
+      "cut_mm2": 86.39999999999999,
+      "stable_mm2": 86.39999999999999,
+      "accepted": false
+    },
+    {
+      "geometry_mm": [
+        1.2,
+        0.6
+      ],
+      "fixture": "full_replacement",
+      "cut_mm2": 195.83999999999997,
+      "stable_mm2": 0.0,
+      "accepted": true
+    },
+    {
+      "geometry_mm": [
+        1.2,
+        0.6
+      ],
+      "fixture": "full_stable_200",
+      "cut_mm2": 195.83999999999997,
+      "stable_mm2": 195.83999999999997,
+      "accepted": false
+    }
+  ]
+}

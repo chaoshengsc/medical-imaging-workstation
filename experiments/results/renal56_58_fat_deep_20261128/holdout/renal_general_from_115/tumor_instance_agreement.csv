@@ -1,0 +1,5 @@
+case,side,source_1based,distinct_tumor_instances,distinct_public_delineations_per_instance,reference_semantic_tumor,unanimous_voxels,majority_voxels,any_voxels,disagreement_voxels,released_semantic_xor_majority
+case_00122,left,32,1,3,421,403,421,441,38,0
+case_00122,left,33,1,3,0,0,0,0,0,0
+case_00144,left,142,1,3,167,167,167,167,0,0
+case_00144,left,143,1,3,0,0,0,0,0,0

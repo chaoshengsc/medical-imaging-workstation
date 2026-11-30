@@ -24,6 +24,9 @@ workstation_ui/renal_refinement.py  CT-supported renal boundary and endpoint ref
 workstation_ui/renal_terminal_branch.py  native CT review of a departing renal branch on terminal slices
 workstation_ui/renal_visible_section.py  in-plane recovery of narrow superior renal sections with native CT support
 workstation_ui/renal_terminal_lobe.py  in-plane recovery of a separated ipsilateral lobe on already-tracked slices
+workstation_ui/renal_hypodense_lobe.py  native CT review for a renal region with low seed-to-model overlap
+workstation_ui/renal_prior_switch.py  native CT support for a tracked right renal region after an organ-label switch
+workstation_ui/renal_terminal_texture.py  native CT texture evidence for optional source slices beyond a right renal endpoint
 workstation_ui/object_tools.py    object selection, contour editing and slice review dialogs
 workstation_ui/mesh_preview.py    mesh preview dialog, drag rendering and original-mesh export callback
 ai_engine.py       AutoAIEngineThread  background AI inference (sliding window + signal callbacks)

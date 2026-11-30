@@ -1,0 +1,59 @@
+{
+  "accepted": [
+    277,
+    278,
+    281,
+    282,
+    283
+  ],
+  "attempts": [
+    {
+      "case": "case57",
+      "public_subject": 277,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241954,
+      "accepted": true
+    },
+    {
+      "case": "case58",
+      "public_subject": 278,
+      "nifti_corner_error_mm": 8.332947939341124e-06,
+      "tag_corner_error_mm": 0.013732720961241954,
+      "accepted": true
+    },
+    {
+      "public_subject": 279,
+      "accepted": false,
+      "reason": "No matching DICOM in author archive central directory."
+    },
+    {
+      "case": "case59",
+      "public_subject": 280,
+      "nifti_corner_error_mm": 14.286588924241972,
+      "tag_corner_error_mm": 0.014759706359248448,
+      "accepted": false,
+      "reason": "NIfTI differs from DICOM native patient space"
+    },
+    {
+      "case": "case60",
+      "public_subject": 281,
+      "nifti_corner_error_mm": 8.711173718692457e-06,
+      "tag_corner_error_mm": 0.013732013763442826,
+      "accepted": true
+    },
+    {
+      "case": "case61",
+      "public_subject": 282,
+      "nifti_corner_error_mm": 0.0,
+      "tag_corner_error_mm": 0.018066578259363364,
+      "accepted": true
+    },
+    {
+      "case": "case62",
+      "public_subject": 283,
+      "nifti_corner_error_mm": 8.442979757350513e-06,
+      "tag_corner_error_mm": 0.013726357492037862,
+      "accepted": true
+    }
+  ]
+}

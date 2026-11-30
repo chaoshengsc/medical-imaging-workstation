@@ -1,0 +1,31 @@
+case,patient_selected,source_spacing_z_mm,cohort_reason,side,eligible,top2_sources_1based,top2_gt_voxels,top2_tumor_voxels,top2_tumor_area_mm2_sum,top2_tumor_fraction,tumor_tip_to_kidney_tip_mm
+case_00085,False,5.0,right kidney did not meet both prespecified criteria,right,False,"[59, 60]","[1214, 624]","[0, 0]",0.0,0.0,15.0
+case_00085,False,5.0,right kidney did not meet both prespecified criteria,left,False,"[63, 64]","[999, 382]","[0, 0]",0.0,0.0,
+case_00086,False,2.5,right kidney did not meet both prespecified criteria,right,False,"[172, 173]","[692, 337]","[0, 0]",0.0,0.0,
+case_00086,False,2.5,right kidney did not meet both prespecified criteria,left,False,"[174, 175]","[278, 90]","[0, 0]",0.0,0.0,47.5
+case_00087,False,5.0,right kidney did not meet both prespecified criteria,right,False,"[27, 28]","[3684, 1089]","[767, 0]",366.65867614746094,0.16069557930023046,5.0
+case_00087,False,5.0,right kidney did not meet both prespecified criteria,left,False,"[29, 30]","[1442, 93]","[0, 0]",0.0,0.0,
+case_00088,False,3.0,right kidney did not meet both prespecified criteria,right,False,"[51, 52]","[1454, 725]","[0, 0]",0.0,0.0,
+case_00088,False,3.0,right kidney did not meet both prespecified criteria,left,False,"[60, 61]","[9945, 4565]","[9130, 4541]",2616.71484375,0.9421778084079945,0.0
+case_00089,False,5.0,right kidney did not meet both prespecified criteria,right,False,"[39, 40]","[889, 270]","[0, 0]",0.0,0.0,
+case_00089,False,5.0,right kidney did not meet both prespecified criteria,left,False,"[43, 44]","[1048, 259]","[0, 0]",0.0,0.0,10.0
+case_00090,False,3.0,right kidney did not meet both prespecified criteria,right,False,"[42, 43]","[1041, 405]","[0, 0]",0.0,0.0,15.0
+case_00090,False,3.0,right kidney did not meet both prespecified criteria,left,False,"[50, 51]","[747, 55]","[0, 0]",0.0,0.0,
+case_00091,False,0.5,right kidney did not meet both prespecified criteria,right,False,"[476, 477]","[62, 8]","[0, 0]",0.0,0.0,53.0
+case_00091,False,0.5,right kidney did not meet both prespecified criteria,left,False,"[597, 598]","[68, 13]","[0, 0]",0.0,0.0,
+case_00092,True,5.0,qualifying right renal tip tumor,right,True,"[75, 76]","[3817, 1060]","[3138, 1060]",2075.42724609375,0.8607750666393275,0.0
+case_00092,True,5.0,qualifying right renal tip tumor,left,False,"[74, 75]","[2440, 1394]","[0, 0]",0.0,0.0,
+case_00093,False,0.5,right kidney did not meet both prespecified criteria,right,False,"[556, 557]","[20, 4]","[0, 0]",0.0,0.0,
+case_00093,False,0.5,right kidney did not meet both prespecified criteria,left,False,"[590, 591]","[35, 3]","[35, 3]",31.478607177734375,1.0,0.0
+case_00094,False,5.0,right kidney did not meet both prespecified criteria,right,False,"[29, 30]","[1869, 546]","[0, 0]",0.0,0.0,
+case_00094,False,5.0,right kidney did not meet both prespecified criteria,left,False,"[36, 37]","[2109, 551]","[0, 0]",0.0,0.0,75.0
+case_00095,False,1.5,right kidney did not meet both prespecified criteria,right,False,"[237, 238]","[504, 118]","[0, 0]",0.0,0.0,48.0
+case_00095,False,1.5,right kidney did not meet both prespecified criteria,left,False,"[224, 225]","[612, 220]","[0, 0]",0.0,0.0,18.0
+case_00096,False,0.5,right kidney did not meet both prespecified criteria,right,False,"[423, 424]","[92, 25]","[0, 0]",0.0,0.0,62.0
+case_00096,False,0.5,right kidney did not meet both prespecified criteria,left,False,"[478, 479]","[55, 10]","[0, 0]",0.0,0.0,
+case_00097,False,5.0,right kidney did not meet both prespecified criteria,right,False,"[63, 64]","[1085, 171]","[0, 0]",0.0,0.0,40.0
+case_00097,False,5.0,right kidney did not meet both prespecified criteria,left,False,"[68, 69]","[1518, 184]","[0, 0]",0.0,0.0,
+case_00098,False,1.0,right kidney did not meet both prespecified criteria,right,False,"[104, 105]","[164, 30]","[0, 0]",0.0,0.0,
+case_00098,False,1.0,right kidney did not meet both prespecified criteria,left,False,"[137, 138]","[146, 31]","[0, 0]",0.0,0.0,78.0
+case_00099,True,5.0,qualifying right renal tip tumor,right,True,"[81, 82]","[3005, 2437]","[2440, 2045]",2242.0194382502455,0.8241455347298787,0.0
+case_00099,True,5.0,qualifying right renal tip tumor,left,False,"[79, 80]","[1546, 775]","[0, 0]",0.0,0.0,

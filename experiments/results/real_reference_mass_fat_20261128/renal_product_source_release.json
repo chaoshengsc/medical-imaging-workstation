@@ -1,0 +1,13 @@
+{
+  "product_files_sha256": {
+    "workstation_ui/renal_terminal_branch.py": "2315a904e3936d196cc853114015eaa0377f9d7394f15dfbe77c5fa408edc990",
+    "workstation_ui/renal_refinement.py": "36c60b7fc57b44b941a449c559d14f47892b4f99f3a2b4ed1256a6a94cd0ccee",
+    "workstation_ui/renal_tracking.py": "f1458d1edebc0e3f88aef6fba1a7e6081c78da9a16c3ad1a25ee72b158f05043"
+  },
+  "frozen_core_sha256": "b593e54d751c61703b6bc58b2759ec632c89df15b82e6245f338b6886c3c9392",
+  "frozen_reference_adapter_sha256": "04086bfeff09d33a67f45edb116cc67c9685bd3c49185f7a6bd6d052daa15bb7",
+  "core_ast_sha256": "bb17b0af8bd86795cddd78341e32ab33ae7e3b9ef82d7c269a4a8bfde8373d65",
+  "array_entry": "workstation_ui.renal_tracking.propose_renal_with_reference",
+  "fusion_entry": "workstation_ui.renal_refinement.fuse_renal_arrays",
+  "status": "Production algorithm available for independent scoring. Product acceptance is recorded separately."
+}

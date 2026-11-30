@@ -931,6 +931,13 @@ class ObjectToolsMixin:
                 if self.is_english else
                 "\n使用邻近器官模型标签复核并修剪局部跟踪结果。请对照原片检查修剪末端。"
             )
+        elif model_used and model_proposal.used_hypodense_lobe:
+            method_note = (
+                "\nThe organ labels had low overlap with the starting outline. The preview uses CT evidence "
+                "and nearby organ labels to check the tracked region. Review both ends on the original CT."
+                if self.is_english else
+                "\n起始轮廓与器官标签重叠较低。本次候选根据 CT 和邻近器官标签复核跟踪范围。请对照原片检查两端。"
+            )
         elif model_used:
             added, trimmed = len(model_proposal.added_slices), len(model_proposal.trimmed_slices)
             method_note = (f"\nLocal model: extended {added} slices and omitted {trimmed} tail slices."
@@ -943,6 +950,12 @@ class ObjectToolsMixin:
                            if self.is_english else "\n本次候选由局部跟踪生成。")
             if model_note:
                 method_note += " " + model_note
+            elif model_proposal is not None:
+                method_note += (
+                    " The verified organ labels could not reliably support model assistance for this outline."
+                    if self.is_english else
+                    " 已核验的器官标签不足以为此起始轮廓提供可靠的模型辅助。"
+                )
         msg = self._propagation_note(result, z, included, source, layer, renal, method_note)
         if self._preview_volume(source, result, z, title, msg, accept=True,
                                 existing_slices=occupied, included=included, review_ends=renal,
@@ -957,6 +970,8 @@ class ObjectToolsMixin:
                     mode = "local tracking" if local_selected else "model-assisted"
                     if not local_selected and model_proposal.used_competing_organ_trim:
                         mode = "local tracking with model-assisted neighboring-organ trim"
+                    if not local_selected and model_proposal.used_hypodense_lobe:
+                        mode = "model-assisted low-overlap CT reconciliation"
                     description = f"Propagate kidney using {mode}"
                     reviewed = _source_slice_labels(_source_slice_runs(np.flatnonzero(included & optional)))
                     if reviewed:
@@ -982,6 +997,15 @@ class ObjectToolsMixin:
         direction = review["direction"]
         upper = direction * affine[2, 2] > 0
         first, last = review["first_z0"] + 1, review["last_z0"] + 1
+        if review["reason"] == "ct_texture_optional":
+            source_slices = str(first) if first == last else f"{first}–{last}"
+            note = (
+                f"Review possible upper-end tissue on source slices {source_slices}. "
+                "Include each optional slice only after checking the original CT."
+                if self.is_english else
+                f"上端来源层 {source_slices} 有待核补画。请对照原片，逐层勾选后才计入。"
+            )
+            return upper, review["focus_z0"], note
         stop = review["last_accepted_z0"] + 1
         conflict = review["reason"] == "local_model_divergence"
         local_stop = ""
@@ -1072,11 +1096,11 @@ class ObjectToolsMixin:
         details = {
             "method": (
                 "CT body contour HU threshold with partial-volume suppression at air–soft tissue interfaces"
-                " including enclosed gas rims and coherent skin ramps, excluding identifiable marrow (research candidate)"
+                " including compact internal gas rims, coherent skin ramps and some detached supports, excluding identifiable marrow (research candidate)"
                 if soft_tissue else
                 "CT body contour HU threshold with air–soft tissue partial-volume suppression, research candidate"
             ),
-            "method_version": "mui-ct-fat-body-threshold-v10" if soft_tissue else "mui-ct-fat-body-threshold-v7",
+            "method_version": "mui-ct-fat-body-threshold-v12" if soft_tissue else "mui-ct-fat-body-threshold-v7",
             "measurement_scope": "soft_tissue_excluding_supported_marrow" if soft_tissue else "all_fat_candidates",
             "lower_hu": -190, "upper_hu": -30, "compartment": "unclassified",
             "review_edits": [],
@@ -1090,11 +1114,12 @@ class ObjectToolsMixin:
         if soft_tissue:
             msg += (
                 "\nSoft-tissue scope. Identifiable marrow is excluded where a narrow closed bone cavity "
-                "has internal mineral evidence. Some partial-volume rims inside enclosed gas pockets and along continuous "
-                "air-to-soft-tissue transitions at the skin are also excluded. Review thin fat and restore candidates as needed. "
+                "has internal mineral evidence. A closed high-density bone wall and several independent dense internal foci may also support exclusion. "
+                "Some partial-volume rims near small internal gas pockets and along continuous "
+                "air-to-soft-tissue transitions at the skin are also excluded. The method can also exclude detached porous supports when two rails and a visible air gap are present. Review thin fat and restore candidates as needed. "
                 "Manual restoration is recorded on export."
                 if self.is_english else
-                "\n软组织口径。排除有内部矿化证据的闭合窄骨腔内候选，以及部分封闭含气腔和长段连续体表空气过渡的界面混合候选。"
+                "\n软组织口径。排除有内部矿化证据的闭合窄骨腔内候选，亦复核闭合高密骨壁与多个独立高密灶。也会筛除部分封闭小含气腔、长段体表空气过渡，以及有双侧支架和真实空气间隔证据的部分离体含气物件。"
                 "请核对薄脂肪。框选恢复会记录在导出清单。"
             )
         else:
@@ -1148,7 +1173,8 @@ class ObjectToolsMixin:
             show_difference.setObjectName("renalLocalComparison")
             lay.addWidget(show_difference)
             show_difference.toggled.connect(lambda: render(slider.value()))
-        if has_optional or (terminal_review is not None and terminal_review.entries):
+        can_outline = terminal_review is not None and (review_ends or bool(terminal_review.entries))
+        if has_optional or can_outline:
             review_buttons = QHBoxLayout()
             optional_note = None
             if has_optional:
@@ -1180,7 +1206,7 @@ class ObjectToolsMixin:
                 jump_to_review.setObjectName("renalUpperDisagreementJump" if upper else "renalLowerDisagreementJump")
                 jump_to_review.clicked.connect(lambda _, k=focus: slider.setValue(k))
                 review_buttons.addWidget(jump_to_review)
-            if terminal_review is not None:
+            if can_outline:
                 outline_here = QPushButton(
                     "Leave preview and outline here" if self.is_english else "退出预览并在此层圈画"
                 )

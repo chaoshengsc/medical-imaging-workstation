@@ -1,0 +1,13 @@
+case,side,seed_fraction,seed_1based,verified_calls,texture_optional_source_1based
+case_00122,right,0.5,16,0,
+case_00122,right,0.25,11,0,
+case_00122,right,0.75,21,0,
+case_00122,left,0.5,22,0,
+case_00122,left,0.25,16,0,
+case_00122,left,0.75,27,0,
+case_00144,right,0.5,103,0,
+case_00144,right,0.25,95,0,
+case_00144,right,0.75,112,0,
+case_00144,left,0.5,116,0,
+case_00144,left,0.25,103,0,
+case_00144,left,0.75,129,0,
