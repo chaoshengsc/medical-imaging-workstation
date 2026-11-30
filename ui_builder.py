@@ -9,8 +9,6 @@
 #       运行期逻辑（update_language 重译、change_view_plane、switch_layout 等）仍在 main。
 # =============================================================================
 
-import os
-
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QFontMetrics, QKeySequence
 from PySide6.QtWidgets import (
@@ -37,6 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import app_paths
 from constants import AXIAL, MANUAL_TRACK_LABEL
 from graphics_view import MedicalGraphicsView
 
@@ -122,7 +121,7 @@ class UiBuilderMixin:
 
     def setup_stylesheet(self):
         """从 style.qss 加载暗色主题样式表；文件缺失时静默跳过，UI 仍可用 Qt 默认样式渲染。"""
-        qss_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "style.qss")
+        qss_path = app_paths.resource_path("style.qss")
         try:
             with open(qss_path, encoding='utf-8') as f:
                 self.setStyleSheet(f.read())
@@ -139,10 +138,37 @@ class UiBuilderMixin:
         self._build_left_toolbar()
         self._build_view_grid()
         self._build_right_panel()
+        self._apply_edition_ui()
 
         l.addWidget(self.left_toolbar)
         l.addWidget(self.main_splitter, 1)
         l.addWidget(self.right_panel)
+
+    def _apply_edition_ui(self):
+        """Apply edition capability gates without omitting widgets needed by i18n."""
+        ed = getattr(self, "edition", None)
+        if ed is None:
+            return
+        if not ed.enable_recon_tab:
+            self.tabs.setTabVisible(1, False)
+            self.tabs.tabBar().hide()
+        if not ed.enable_clinical_tab:
+            self.tabs.setTabVisible(0, False)
+            self.tabs.tabBar().hide()
+            self.btn_save_proj.hide()
+            self.btn_open_project.hide()
+            self.btn_empty_open.hide()
+            self.lbl_project_status.hide()
+            for btn in self.tool_btns.values():
+                btn.hide()
+        if not ed.enable_3d_registration:
+            self.btn_series_registration.setEnabled(False)
+            self.btn_series_registration.setToolTip(
+                "3-D rigid registration (SimpleITK) is not included in this edition."
+                if self.is_english else "当前版本未包含三维刚性配准模块（SimpleITK）。"
+            )
+        demo_dir = app_paths.demo_dicom_dir() if ed.enable_clinical_tab else None
+        self.btn_load_demo.setVisible(demo_dir is not None)
 
     def _build_left_toolbar(self):
         """左侧 70px 宽工具按钮列，共九个、互斥选中：指针/卡尺/画笔/矩形截取/套索/3D 追踪/
@@ -216,6 +242,9 @@ class UiBuilderMixin:
 
         self.btn_import = QPushButton("加载 DICOM 目录"); self.btn_import.setObjectName("PrimaryBtn")
         self.btn_import.clicked.connect(self.select_folder); rl.addWidget(self.btn_import)
+        self.btn_load_demo = QPushButton("加载内置示例 CT"); self.btn_load_demo.setProperty("class", "ActionBtn")
+        self.btn_load_demo.clicked.connect(self.load_demo_dicom); rl.addWidget(self.btn_load_demo)
+        self.btn_load_demo.hide()
         self.btn_save_proj = QPushButton("保存标注工程"); self.btn_save_proj.setProperty("class", "ActionBtn")
         self.btn_save_proj.clicked.connect(self.save_project)
         self.btn_open_project = QPushButton('打开工程')
@@ -719,8 +748,12 @@ class UiBuilderMixin:
         import recon as _recon_lib
         from constants import RECON_DL_MODEL as _DLM
         from constants import RECON_DL_VIEWS as _DLV
-        self._dl_model_ready = _recon_lib.dl_available(_DLM)
-        if not self._dl_model_ready:
+        ed = getattr(self, "edition", None)
+        dl_allowed = True if ed is None else bool(ed.enable_recon_dl)
+        self._dl_model_ready = dl_allowed and _recon_lib.dl_available(_DLM)
+        if not dl_allowed:
+            self.btn_dl.setToolTip("当前版本未包含深度学习重建模块。")
+        elif not self._dl_model_ready:
             self.btn_dl.setToolTip(
                 f"未找到学习式重建模型（models/recon_dl_v{_DLV}.onnx）或未安装 onnxruntime。\n"
                 f"可用 `python experiments/recon_dl.py matrix` 训练后 `... export` 导出。")

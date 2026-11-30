@@ -78,6 +78,27 @@ def _verified_renal_model(path):
 
 def _available_renal_model_memory():
     try:
+        if sys.platform == "win32":
+            import ctypes
+
+            class _MemoryStatusEx(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat = _MemoryStatusEx()
+            stat.dwLength = ctypes.sizeof(_MemoryStatusEx)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+                return int(stat.ullAvailPhys)
+            return 4 * 1024**3
         if sys.platform == "darwin":
             report = subprocess.check_output(["/usr/bin/vm_stat"], text=True, timeout=1)
             reclaimable = {"Pages free", "Pages inactive", "Pages speculative"}
@@ -681,6 +702,10 @@ class ObjectToolsMixin:
             return reference, ""
         self._renal_reference = None
         e = self.is_english
+        edition = getattr(self, "edition", None)
+        if edition is not None and not edition.enable_ai_organ:
+            return None, ("Organ ONNX runtime is excluded in this edition."
+                          if e else "当前版本未包含器官 AI 模型，将使用经典轮廓追踪。")
         spacing = renal_model_spacing(source.affine)
         if not HAS_ONNX or spacing is None:
             return None, ("Model runtime or orientation unavailable." if e else "当前方向或模型运行环境不支持。")

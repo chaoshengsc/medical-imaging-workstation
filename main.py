@@ -24,6 +24,7 @@ from PySide6.QtGui import QImage, QKeySequence, QPixmap
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMainWindow, QMessageBox
 
 # 子模块导入
+import app_paths
 import mpr_geometry
 import projection
 from ai_engine import TARGET_SPACING, AutoAIEngineThread
@@ -36,6 +37,7 @@ from constants import (
     LABELS_JSON,
     LUNG_FALLBACK_LABEL,
     MANUAL_TRACK_LABEL,
+    MODEL_PATH,
     RECON_DL_VIEWS,
     SAGITTAL,
     TOOL_CROP,
@@ -51,6 +53,7 @@ from dicom_geometry import (
     SeriesGeometry,
     ct_preview_rescale,
 )
+from edition import resolve_edition
 from interaction import InteractionMixin
 from recon_lab import ReconLabMixin
 from study_data import (
@@ -87,9 +90,10 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
     _WL_PRESETS = {"Lung": -500, "Medi": 40, "Bone": 400, "Vasc": 150, "Abdo": 30, "Brain": 40,
                    "肺窗": -500, "纵隔": 40, "骨窗": 400, "血管": 150, "腹部": 30, "脑窗": 40}
 
-    def __init__(self, data_dir=None, *, project_dir=None, autosave=True, restore_recent=False):
+    def __init__(self, data_dir=None, *, project_dir=None, autosave=True, restore_recent=False, edition=None):
         super().__init__()
-        self.setWindowTitle("Medical Imaging Workstation Pro + Reconstruction")
+        self.edition = resolve_edition(edition)
+        self.setWindowTitle(self.edition.title_en)
         self.resize(1600, 950)
 
         # --- 影像数据 ---
@@ -129,8 +133,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         self.is_english = False           # 界面语言，False=中文，True=英文
         self.anonymize = False            # 脱敏模式：显示层隐去患者身份信息（不改底层 DICOM）
         self._anon_session_nonce = ''     # 每次成功 load 后随机生成；匿名导出同 load 内稳定
-        default_output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                          "Exported_Lesions")
+        default_output_dir = app_paths.default_exports_dir()
         # 内部工程缓存与用户显式 export 分开建模；测试可分别重定向到临时目录。
         self.persistence_dir = default_output_dir
         self.export_dir = default_output_dir
@@ -190,8 +193,12 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         if data_dir is not None:
             if os.path.isdir(data_dir):
                 self.load_data(data_dir)
-        elif restore_recent:
+        elif restore_recent and self.edition.enable_clinical_tab:
             self.restore_recent_session()
+        if not self.edition.enable_clinical_tab and self.edition.enable_recon_tab:
+            self.tabs.setCurrentWidget(self.tab_recon)
+            if self.volume_hu is None and self._phantom_img is None:
+                self.toggle_phantom()
 
     def _load_organ_labels(self):
         """加载器官名表 organ_labels_candidate.json；缺失时回退到内置高置信名称。
@@ -259,6 +266,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
             (self.tool_btns['btn_erase'], "Seg\nErase", "分割\n橡皮"),
             (self.tool_btns['btn_roi'], "ROI\nStats", "ROI\n密度"),
             (self.btn_import, "Load DICOM Folder", "加载 DICOM 目录"),
+            (self.btn_load_demo, "Load Demo CT", "加载内置示例 CT"),
             (self.btn_save_proj, "Save Project", "保存标注工程"),
             (self.btn_gen_sino, "Generate Sinogram", "发射射线生成弦图"),
             (self.lbl_oversample, "Sampling:", "采样密度:"),
@@ -351,7 +359,7 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         self.btn_reset.setToolTip("Reset layout and windowing; retain annotations and Undo."
                                  if e else "重置布局与窗宽窗位，保留标注和撤销历史。")
 
-        self.setWindowTitle('Medical Imaging Workstation Pro + Reconstruction' if e else '医学影像工作站 Pro · 重建')
+        self.setWindowTitle(self.edition.title_en if e else self.edition.title_zh)
         self.tabs.setTabText(0, "Clinical Mode" if e else "临床阅片")
         self.tabs.setTabText(1, "Reconstruction" if e else "重建")
 
@@ -445,6 +453,10 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
                 (f"先点「发射射线生成弦图」。\n注意：模型在 {RECON_DL_VIEWS} 视角下训练，"
                  f"用于其他视角数时效果会打折。\n输入强制为 Ram-Lak(ramp) 的 FBP —— "
                  f"平滑滤波器已把细节滤掉，网络无从恢复。"))
+        elif not self.edition.enable_recon_dl:
+            self.btn_dl.setToolTip(
+                "DL reconstruction is not included in this edition." if e
+                else "当前版本未包含深度学习重建模块。")
         else:
             self.btn_dl.setToolTip(
                 (f"Model models/recon_dl_v{RECON_DL_VIEWS}.onnx not found, or onnxruntime "
@@ -458,17 +470,18 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         self._refresh_recon_empty_states()
 
     def on_tab_changed(self, index):
-        """Tab 切换回调：在临床阅片 (index=0) 和重建实验室 (index=1) 之间切换。
+        """Tab 切换回调：在临床阅片和重建实验室之间切换。
 
         反闪烁设计：setUpdatesEnabled(False) 屏蔽所有绘制事件，整个切换过程只产生最终
         一帧；try/finally 确保异常时 UI 也能恢复正常刷新。具体进入 / 退出逻辑分别
         委托给 _enter_recon_mode / _exit_recon_mode。
         """
         self._stop_cine()   # 切 Tab 停止 Cine 播放
+        is_recon = (self.tabs.widget(index) is self.tab_recon)
         # 切到重建实验室前先退出对比模式（对比是临床模式专属，还原布局避免冲突）
-        if index == 1 and self.compare_mode_active:
+        if is_recon and self.compare_mode_active:
             self._exit_compare_mode()
-        self.recon_mode_active = (index == 1)
+        self.recon_mode_active = is_recon
         self.setUpdatesEnabled(False)
         try:
             if self.recon_mode_active:
@@ -1134,8 +1147,10 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
             self._dcm_float(ds0, 'PixelSpacing', 0.0, idx=1))
         if spacing is not None and not all(s > 0 for s in spacing):
             spacing = None      # 缺 tag 或值非法 → 视作未知，引擎自会跳过重采样
+        ai_model_path = MODEL_PATH if getattr(self.edition, 'enable_ai_organ', True) else ''
         self.ai_thread = AutoAIEngineThread(
             self.volume_hu,
+            model_path=ai_model_path,
             spacing=spacing,
             callback=lambda mask, t, g=gen: self.on_auto_ai_finished(mask, t, g),
             progress_callback=lambda d, t, g=gen: self._on_ai_progress(d, t, g),
@@ -1640,6 +1655,19 @@ class MedicalViewer(QMainWindow, ReconLabMixin, CompareMixin, AnnotationMixin,
         if p:
             self.load_data(p)
 
+    def load_demo_dicom(self):
+        """加载随包附带的纯合成示例 DICOM 目录。"""
+        demo_dir = app_paths.demo_dicom_dir()
+        if demo_dir:
+            self.load_data(demo_dir)
+            return
+        QMessageBox.information(
+            self,
+            "Demo CT Unavailable" if self.is_english else "未找到内置示例 CT",
+            "Bundled synthetic demo_dicom directory was not found."
+            if self.is_english else "未找到内置合成示例 DICOM 目录（demo_dicom）。",
+        )
+
     # =========================================================================
     # 矩阵重建共用工具
     # =========================================================================
@@ -1651,7 +1679,100 @@ def build_arg_parser():
                         help="启动时加载的 DICOM 目录（显式指定时优先于最近工程恢复）")
     parser.add_argument("--no-restore", action="store_true",
                         help="启动时不自动恢复最近一次保存的工程")
+    parser.add_argument("--edition", choices=("full", "pro-offline", "clinical-lite", "recon-lab"),
+                        default=None, help="运行版本模式（默认读取 edition.json / MUI_EDITION / full）")
+    parser.add_argument("--smoke-test", action="store_true",
+                        help="运行非交互式启动与核心路径自检后退出（供打包验收）")
+    parser.add_argument("--smoke-test-out", metavar="FILE", default=None,
+                        help="将 --smoke-test 验收结果写为 JSON 文件")
     return parser
+
+
+def run_smoke_test(window: MedicalViewer, out_path: str | None = None) -> int:
+    """Run non-interactive startup & edition capability checks and return 0 on success."""
+    import model_card
+    import recon as recon_lib
+    from constants import RECON_DL_MODEL
+
+    ed = window.edition
+    checks: dict[str, bool] = {}
+    errors: list[str] = []
+
+    def record(name: str, cond: bool, detail: str = "") -> None:
+        ok = bool(cond)
+        checks[name] = ok
+        if not ok:
+            errors.append(f"{name}: {detail}" if detail else name)
+
+    try:
+        card_zh = model_card.build_model_card(is_english=False)
+        card_en = model_card.build_model_card(is_english=True)
+        record("model_card", bool(card_zh and card_en))
+
+        initial_lang = window.is_english
+        window.toggle_language()
+        window.toggle_language()
+        record("i18n_roundtrip", window.is_english == initial_lang)
+
+        demo_dir = app_paths.demo_dicom_dir()
+        if ed.edition_id == "pro-offline":
+            record("tabs_visible", window.tabs.isTabVisible(0) and window.tabs.isTabVisible(1))
+            if demo_dir is not None:
+                window.load_demo_dicom()
+                record("demo_loaded", window.volume_hu is not None)
+                window._invalidate_running_ai()
+            if app_paths.is_frozen():
+                record("organs_model_present", os.path.isfile(MODEL_PATH))
+                record("organs_weights_present", os.path.isfile(MODEL_PATH + ".data"))
+                record("dl_recon_ready", recon_lib.dl_available(RECON_DL_MODEL))
+            phantom = recon_lib.simulation_phantom(64, 0)
+            theta = np.linspace(0.0, 180.0, 60, endpoint=False)
+            sino = recon_lib.compute_sinogram(phantom, theta)
+            _, fbp = recon_lib.compute_fbp(sino, theta, "Ram-Lak")
+            record("recon_smoke", fbp.shape == phantom.shape and bool(np.isfinite(fbp).all()))
+        elif ed.edition_id == "clinical-lite":
+            record("clinical_tab_only", window.tabs.isTabVisible(0) and not window.tabs.isTabVisible(1))
+            record("reg_disabled", not window.btn_series_registration.isEnabled())
+            record("ai_disabled", not ed.enable_ai_organ)
+            if demo_dir is not None:
+                window.load_demo_dicom()
+                record("demo_loaded", window.volume_hu is not None)
+                record("ai_fallback_path", window.ai_thread is not None and window.ai_thread.model_path == "")
+                window._invalidate_running_ai()
+        elif ed.edition_id == "recon-lab":
+            record("recon_tab_only", not window.tabs.isTabVisible(0) and window.tabs.isTabVisible(1))
+            record("recon_mode_active", bool(window.recon_mode_active and window._phantom_img is not None))
+            window.generate_sinogram()
+            window.run_fbp()
+            record("recon_pipeline", window.current_sinogram is not None and window._last_recon_img is not None)
+            if app_paths.is_frozen():
+                record("dl_recon_ready", recon_lib.dl_available(RECON_DL_MODEL))
+        else:
+            record("tabs_visible", window.tabs.isTabVisible(0) and window.tabs.isTabVisible(1))
+    except Exception as exc:
+        record("exception", False, repr(exc))
+    finally:
+        window._invalidate_running_ai()
+        window.close()
+
+    all_ok = bool(checks) and all(checks.values()) and not errors
+    payload = {
+        "edition_id": ed.edition_id,
+        "frozen": app_paths.is_frozen(),
+        "portable": app_paths.is_portable_mode(),
+        "user_data_root": str(app_paths.user_data_root()),
+        "checks": checks,
+        "errors": errors,
+        "ok": all_ok,
+    }
+    if out_path:
+        out_dir = os.path.dirname(os.path.abspath(out_path))
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+    print(f"SMOKE {ed.edition_id}: ok={all_ok} checks={checks}")
+    return 0 if all_ok else 1
 
 
 def main(argv=None):
@@ -1666,8 +1787,11 @@ def main(argv=None):
     app = QApplication(sys.argv[:1] + qt_args)
     window = MedicalViewer(
         data_dir=args.data,
-        restore_recent=(args.data is None and not args.no_restore),
+        restore_recent=(args.data is None and not args.no_restore and not args.smoke_test),
+        edition=args.edition,
     )
+    if args.smoke_test:
+        sys.exit(run_smoke_test(window, args.smoke_test_out))
     window.show()
     sys.exit(app.exec())
 

@@ -15,13 +15,14 @@ import csv
 import json
 import os
 
+import app_paths
+
 # 【产物读取的异常捕获为何这么宽】这些文件是实验产物，可能缺失、换过表头、或写到
 # 一半被中断。实测踩到两层：csv.DictReader 在列缺失时给出 None，float(None) 抛的是
 # **TypeError** 而非 ValueError；文件含 NUL 字节（截断写入的典型形态）时 csv 模块抛
 # 的是它自己的 **csv.Error**，不属于任何内置异常类型。少任何一项，用户点一下
 # 「模型说明卡」按钮就会崩——而这张卡片的全部意义正是在于可被信任。
-_HERE = os.path.dirname(os.path.abspath(__file__))
-_RESULTS = os.path.join(_HERE, "experiments", "results")
+_RESULTS = app_paths.model_card_results_dir()
 
 
 def _read_json(name, require=()):

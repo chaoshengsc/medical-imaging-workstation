@@ -66,6 +66,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+import app_paths
 import mesh3d
 import model_card
 import mpr_geometry
@@ -543,8 +544,7 @@ class AnnotationMixin(ObjectToolsMixin):
         layer = record.layers[record.active_layer_id]
         revision = doc.revision
         if not path:
-            ed = getattr(self, 'export_dir',
-                         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions'))
+            ed = getattr(self, 'export_dir', app_paths.default_exports_dir())
             os.makedirs(ed, exist_ok=True)
             tag = self._export_tag() if self.anonymize else self._safe_name(
                 str(getattr(self.dicom_datasets[0], 'PatientID', 'Unknown')))
@@ -616,8 +616,7 @@ class AnnotationMixin(ObjectToolsMixin):
         layer = record.layers[record.active_layer_id]
         revision = doc.revision
         if not path:
-            ed = getattr(self, 'export_dir',
-                         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions'))
+            ed = getattr(self, 'export_dir', app_paths.default_exports_dir())
             start_dir = ed if os.path.isdir(ed) else self._project_root()
             path, _ = QFileDialog.getOpenFileName(
                 self,
@@ -717,8 +716,7 @@ class AnnotationMixin(ObjectToolsMixin):
             return False
         card, request = identity
         if not path:
-            ed = getattr(self, 'export_dir',
-                         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions'))
+            ed = getattr(self, 'export_dir', app_paths.default_exports_dir())
             start_dir = ed if os.path.isdir(ed) else self._project_root()
             path, _ = QFileDialog.getOpenFileName(
                 self, 'Load candidate segmentation (.npz)' if e else '载入候选分割结果 (.npz)',
@@ -1343,9 +1341,7 @@ class AnnotationMixin(ObjectToolsMixin):
                 img = np.clip(hu, -1250, 250)
                 img = ((img + 1250) / 1500 * 255).astype(np.uint8)
                 fn = f"{self._export_tag()}_S{idx+1}_{datetime.now().strftime('%H%M%S')}.png"
-                ed = getattr(self, 'export_dir',
-                             os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                          "Exported_Lesions"))
+                ed = getattr(self, 'export_dir', app_paths.default_exports_dir())
                 os.makedirs(ed, exist_ok=True)
                 default_path = self._unique_export_path(ed, fn)
                 s_p, _ = QFileDialog.getSaveFileName(self, "Save", default_path, "PNG (*.png)")
@@ -1673,8 +1669,7 @@ class AnnotationMixin(ObjectToolsMixin):
     def _load_annotations_json(self, pid):
         """尝试加载同 PatientID 命名的注解 JSON 文件，恢复历史标注。
         不存在时跳过；无法转换的条目明确报告，原文件仅供读取。"""
-        ed = getattr(self, 'persistence_dir',
-                     os.path.join(os.path.dirname(os.path.abspath(__file__)), "Exported_Lesions"))
+        ed = getattr(self, 'persistence_dir', app_paths.default_exports_dir())
         af = os.path.join(ed, f"{self._safe_name(pid)}_annotations.json")
         if not os.path.exists(af):
             return
@@ -1746,8 +1741,7 @@ class AnnotationMixin(ObjectToolsMixin):
         fingerprint 时 fail closed。判定分在两个纯函数：mask_axis_contract_ok 与 mask_cache_matches（均无 Qt，可独立
         单测），避免同一患者的随访/复扫、切片重排或几何变化静默复用错误蒙版。
         """
-        ed = getattr(self, 'persistence_dir',
-                     os.path.join(os.path.dirname(os.path.abspath(__file__)), "Exported_Lesions"))
+        ed = getattr(self, 'persistence_dir', app_paths.default_exports_dir())
         fp = os.path.join(ed, f"{self._safe_name(pid)}_mask.npz")
         if not os.path.exists(fp):
             return False
@@ -1787,9 +1781,10 @@ class AnnotationMixin(ObjectToolsMixin):
 
     def _init_project_storage(self, project_dir, autosave):
         self.project_dir = os.path.abspath(project_dir) if project_dir else None
-        ini_override = os.environ.get('MUI_PROJECT_SETTINGS_INI', '').strip()
+        ini_override = app_paths.default_settings_ini()
         if ini_override:
-            self._project_settings = QSettings(os.path.abspath(ini_override), QSettings.IniFormat)
+            os.makedirs(os.path.dirname(ini_override), exist_ok=True)
+            self._project_settings = QSettings(ini_override, QSettings.IniFormat)
         else:
             self._project_settings = QSettings('MedicalImagingWorkstation', 'AnnotationProjects')
         self._autosave_enabled = bool(autosave)
@@ -2085,12 +2080,11 @@ class AnnotationMixin(ObjectToolsMixin):
     def _project_root(self):
         if self.project_dir:
             return self.project_dir
-        legacy_default = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Exported_Lesions')
+        legacy_default = app_paths.default_exports_dir()
         if self.persistence_dir != legacy_default:
             # 嵌入/测试重定向旧读取目录时，新工程也留在该隔离目录内。
             return os.path.join(self.persistence_dir, 'projects')
-        return str(self._project_settings.value('directory',
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Annotation_Projects')))
+        return str(self._project_settings.value('directory', app_paths.default_projects_dir()))
 
     def _project_path_for_study(self, study_uid):
         return os.path.join(self._project_root(), hashlib.sha256(study_uid.encode()).hexdigest() + '.miwproj')
@@ -2593,8 +2587,7 @@ class AnnotationMixin(ObjectToolsMixin):
     def _export_stl(self, nm, verts, faces):
         """把网格写为 ASCII STL 到 Exported_Lesions/（文件名经 _safe_name 净化）。"""
         e = self.is_english
-        ed = getattr(self, 'export_dir',
-                     os.path.join(os.path.dirname(os.path.abspath(__file__)), "Exported_Lesions"))
+        ed = getattr(self, 'export_dir', app_paths.default_exports_dir())
         try:
             os.makedirs(ed, exist_ok=True)
             tag = self._export_tag() if self.anonymize else self._safe_name(
@@ -2633,8 +2626,7 @@ class AnnotationMixin(ObjectToolsMixin):
             return
         tag = self._export_tag() if self.anonymize else self._safe_name(
             str(getattr(self.dicom_datasets[0], 'PatientID', 'Unknown')))
-        ed = getattr(self, 'export_dir',
-                     os.path.join(os.path.dirname(os.path.abspath(__file__)), "Exported_Lesions"))
+        ed = getattr(self, 'export_dir', app_paths.default_exports_dir())
         os.makedirs(ed, exist_ok=True)
         fp = self._unique_export_path(ed, f"{tag}_organ_stats.csv")
         try:
@@ -2739,6 +2731,12 @@ class AnnotationMixin(ObjectToolsMixin):
     def start_series_registration(self):
         if self._registration_worker is not None or self.study_document is None or self._leaving_document:
             return False
+        if not getattr(getattr(self, 'edition', None), 'enable_3d_registration', True):
+            QMessageBox.information(
+                self, 'Registration unavailable' if self.is_english else '无法配准',
+                '3-D rigid registration (SimpleITK) is not included in this edition.'
+                if self.is_english else '当前版本未包含三维刚性配准模块（SimpleITK）。')
+            return False
         sid = self.cb_reference_series.currentData(); doc = self.study_document
         try:
             moving, fixed = doc.series[sid].source, doc.series[self.active_series_uid].source
@@ -2799,11 +2797,17 @@ class AnnotationMixin(ObjectToolsMixin):
         spatial_pair = bool(moving and fixed and moving.source is not None
                             and fixed.source is not None and moving.source.affine is not None
                             and fixed.source.affine is not None)
+        reg_enabled = getattr(getattr(self, 'edition', None), 'enable_3d_registration', True)
         self.btn_series_registration.setEnabled(
-            spatial_pair and self._registration_worker is None and not self._leaving_document)
-        self.btn_series_registration.setToolTip('' if spatial_pair else (
-            'Current and reference series both need valid patient-space geometry' if e
-            else '当前和参考序列都需要有效的患者空间几何'))
+            reg_enabled and spatial_pair and self._registration_worker is None and not self._leaving_document)
+        if not reg_enabled:
+            self.btn_series_registration.setToolTip(
+                '3-D rigid registration (SimpleITK) is not included in this edition.' if e
+                else '当前版本未包含三维刚性配准模块（SimpleITK）。')
+        else:
+            self.btn_series_registration.setToolTip('' if spatial_pair else (
+                'Current and reference series both need valid patient-space geometry' if e
+                else '当前和参考序列都需要有效的患者空间几何'))
         try:
             if sid is None or self.active_series_uid is None:
                 raise ValueError('A second connected spatial series is required')

@@ -19,13 +19,15 @@ from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import Delaunay
 from skimage.transform import iradon, iradon_sart, radon
 
+import app_paths
+
 # -------------------------------------------------------------------------
 # 模块级缓存（顶部集中声明，便于阅读时一眼看清全局可变状态）
 # -------------------------------------------------------------------------
 
-# 系统矩阵磁盘缓存目录：放在本模块所在目录下的 .matrix_cache/，
-# 避免与项目根混淆；首次访问时按需创建。
-_MATRIX_CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".matrix_cache")
+# 系统矩阵磁盘缓存目录：放在可写数据目录下的 .matrix_cache/，
+# 避免打包后向只读安装目录写入；首次访问时按需创建。
+_MATRIX_CACHE_DIR = app_paths.default_matrix_cache_dir()
 
 # 圆形掩码缓存：{n: mask}。同 n 在多次重建中反复使用，避免重复 ogrid + 比较运算。
 # key 空间极小（≤ 4 种 n），无需淘汰策略。
@@ -71,11 +73,23 @@ def _matrix_worker(args: tuple) -> tuple[int, int, np.ndarray]:
     return start_j, end_j, cols
 
 
+_MATRIX_WORKER_REV = "radon-circle-f32-v1"
+
+
+def _compute_worker_hash() -> str:
+    """Compute cache-busting hash for _matrix_worker without crashing on frozen/compiled modules."""
+    try:
+        payload = inspect.getsource(_matrix_worker).encode("utf-8")
+    except (OSError, TypeError):
+        code = getattr(_matrix_worker, "__code__", None)
+        bytecode = code.co_code.hex() if code is not None else "compiled"
+        payload = f"{_MATRIX_WORKER_REV}:{bytecode}".encode()
+    return hashlib.sha1(payload).hexdigest()[:8]
+
+
 # _matrix_worker 源码的 SHA1 前 8 位——嵌入缓存文件名中，
 # worker 代码一改哈希就变，旧缓存自动失效，永远不需要手动清理 .matrix_cache/。
-_WORKER_HASH = hashlib.sha1(
-    inspect.getsource(_matrix_worker).encode('utf-8')
-).hexdigest()[:8]
+_WORKER_HASH = _compute_worker_hash()
 
 
 def _purge_stale_matrix_cache() -> None:

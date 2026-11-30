@@ -6,9 +6,9 @@
 #           让两侧都从中性模块导入，解开耦合。
 # =============================================================================
 
-import os as _os
-
 import numpy as _np
+
+import app_paths
 
 # 工具栏工具 ID 枚举（用整数而非 Enum 方便与 QButtonGroup.idClicked 直接对接）
 # 前 6 个为原有工具；6/7=分割修正（画笔/橡皮）；8=椭圆 ROI 密度测量
@@ -25,16 +25,15 @@ SAGITTAL = 2   # 矢状面：沿 X 轴切片，左右方向
 # =============================================================================
 # organs.onnx：25 类胸腹多器官分割模型（含 5 个肺叶类）。
 # 外部权重 organs.onnx.data 必须与 .onnx 同目录（ONNX 相对 onnx 文件路径解析）。
-MODEL_PATH = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "models", "organs.onnx")
+MODEL_PATH = app_paths.model_path("organs.onnx")
 # 器官名候选表（由真实数据解剖推断，可被官方标签表替换）
-LABELS_JSON = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "models", "organ_labels_candidate.json")
+LABELS_JSON = app_paths.resource_path("models", "organ_labels_candidate.json")
 
 # 学习式稀疏角重建模型（研究三产物）。文件不存在时重建实验室的对应按钮保持禁用，
 # 与 organs.onnx 缺权重时降级同一套处理方式——功能可缺，但绝不假装能用。
 # 【重要】该模型在 20 视角下训练，用于其他视角数时效果会打折（GUI 会据此提示）。
 RECON_DL_VIEWS = 20
-RECON_DL_MODEL = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)),
-                               "models", f"recon_dl_v{RECON_DL_VIEWS}.onnx")
+RECON_DL_MODEL = app_paths.model_path(f"recon_dl_v{RECON_DL_VIEWS}.onnx")
 
 # 手动 3D 追踪结果占用的专属标签值，避开 0-24 的模型类别，防止与器官语义冲突
 MANUAL_TRACK_LABEL = 255

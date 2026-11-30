@@ -1,0 +1,125 @@
+name: Build Windows Portable Editions
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Edition(s) to build
+        type: choice
+        default: all
+        options:
+          - all
+          - pro-offline
+          - clinical-lite
+          - recon-lab
+      cython_mode:
+        description: Cython .pyd compilation scope
+        type: choice
+        default: core
+        options:
+          - core
+          - all
+          - none
+      fetch_models:
+        description: Download and SHA-256 verify external ONNX weights from GitHub Releases
+        type: boolean
+        default: true
+      model_release_tag:
+        description: GitHub Release tag hosting external ONNX weights
+        type: string
+        default: models-v1.0
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Configure MSVC x64 compiler for Cython
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install runtime and build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-build-windows.txt
+
+      - name: Run editions and packaging unit tests on Windows
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m unittest tests/test_editions_and_packaging.py -v
+
+      - name: Build Windows portable editions
+        env:
+          MUI_MODEL_RELEASE_TAG: ${{ inputs.model_release_tag }}
+        run: |
+          $argsList = @(
+            "tools/build_windows.py",
+            "--edition", "${{ inputs.edition }}",
+            "--cython-mode", "${{ inputs.cython_mode }}",
+            "--output-dir", "dist/windows"
+          )
+          if ("${{ inputs.fetch_models }}" -eq "true") {
+            $argsList += "--fetch-models"
+          }
+          python @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke test built MUI.exe packages
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $pkgDirs = Get-ChildItem -Path "dist/windows" -Directory -Filter "MUI-*-win64"
+          if (-not $pkgDirs) {
+            throw "No built package directories found under dist/windows"
+          }
+          foreach ($dir in $pkgDirs) {
+            $exe = Join-Path $dir.FullName "MUI.exe"
+            if (-not (Test-Path $exe)) {
+              throw "Missing executable: $exe"
+            }
+            $smokeOut = Join-Path (Resolve-Path "dist/windows").Path ("smoke_" + $dir.Name + ".json")
+            Write-Host "Smoke testing $exe ..."
+            $proc = Start-Process -FilePath $exe `
+              -ArgumentList @("--smoke-test", "--no-restore", "--smoke-test-out", $smokeOut) `
+              -WorkingDirectory $dir.FullName `
+              -Wait -PassThru
+            if ($proc.ExitCode -ne 0) {
+              if (Test-Path $smokeOut) { Get-Content $smokeOut }
+              throw "Smoke test failed for $($dir.Name) with exit code $($proc.ExitCode)"
+            }
+            $receipt = Get-Content $smokeOut -Raw | ConvertFrom-Json
+            if (-not $receipt.ok) {
+              Get-Content $smokeOut
+              throw "Smoke receipt ok=false for $($dir.Name)"
+            }
+            if (-not (Test-Path (Join-Path $dir.FullName "user_data"))) {
+              throw "Portable user_data directory was not created for $($dir.Name)"
+            }
+            Write-Host "PASS $($dir.Name): $($smokeOut)"
+          }
+
+      - name: Upload Windows portable ZIPs and smoke receipts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mui-windows-${{ inputs.edition }}-${{ inputs.cython_mode }}
+          path: |
+            dist/windows/*.zip
+            dist/windows/SHA256SUMS.txt
+            dist/windows/smoke_*.json
+          retention-days: 30
+          if-no-files-found: error

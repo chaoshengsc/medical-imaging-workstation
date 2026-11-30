@@ -1,0 +1,5 @@
+# Windows 打包构建依赖（运行主程序本身不需要；在 Windows 构建机执行）
+# 安装示例: pip install -r requirements.txt -r requirements-build-windows.txt
+pyinstaller>=6.10
+Cython>=3.0
+setuptools>=68
