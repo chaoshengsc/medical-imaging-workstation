@@ -272,7 +272,8 @@ class WindowsBuildDryRunTests(unittest.TestCase):
             (pkg / "portable.flag").write_text("portable=1\n", encoding="utf-8")
             (pkg / "LICENSE").write_text("lic", encoding="utf-8")
             (pkg / "licenses").mkdir()
-            (pkg / "licenses" / "APACHE-2.0.txt").write_text("apache", encoding="utf-8")
+            for lic_name in ("APACHE-2.0.txt", "LGPL-3.0.txt", "GPL-3.0.txt", "LGPL-3.0-NOTICE.txt"):
+                (pkg / "licenses" / lic_name).write_text(lic_name, encoding="utf-8")
             recipe = build_windows.BUILD_RECIPES["clinical-lite"]
             # Whitelisted model-card summaries and pydicom's built-in palette/charset fixtures pass audit
             (pkg / "_internal" / "experiments" / "results").mkdir(parents=True)
@@ -280,11 +281,13 @@ class WindowsBuildDryRunTests(unittest.TestCase):
             (pkg / "_internal" / "pydicom" / "data" / "palettes").mkdir(parents=True)
             (pkg / "_internal" / "pydicom" / "data" / "palettes" / "pet.dcm").write_bytes(b"DICM")
             self.assertEqual(build_windows.audit_package_directory(pkg, recipe), [])
-            # Arbitrary experiments scripts or non-demo DICOMs still fail strictly
+            # Arbitrary experiments scripts, non-demo DICOMs, or commercial Qt license text fail strictly
+            (pkg / "licenses" / "LicenseRef-Qt-Commercial.txt").write_text("commercial", encoding="utf-8")
             (pkg / "_internal" / "experiments" / "leak.py").write_text("", encoding="utf-8")
             (pkg / "p5_leak.py").write_text("", encoding="utf-8")
             (pkg / "patient.dcm").write_bytes(b"DICM")
             errors = build_windows.audit_package_directory(pkg, recipe)
+            self.assertTrue(any("LicenseRef-Qt-Commercial.txt" in e for e in errors))
             self.assertTrue(any("forbidden directory" in e for e in errors))
             self.assertTrue(any("forbidden research script" in e for e in errors))
             self.assertTrue(any("non-demo DICOM" in e for e in errors))

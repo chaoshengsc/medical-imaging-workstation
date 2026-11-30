@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.metadata
 import json
 import os
 import shutil
@@ -278,22 +277,18 @@ def build_readme_text(
     return "\n".join(lines)
 
 
-def _find_lgpl_file() -> Path | None:
-    repo_lgpl = REPO_ROOT / "licenses" / "LGPL-3.0.txt"
-    if repo_lgpl.is_file():
-        return repo_lgpl
-    for pkg in ("PySide6", "PySide6-Essentials", "shiboken6"):
-        try:
-            dist = importlib.metadata.distribution(pkg)
-        except importlib.metadata.PackageNotFoundError:
-            continue
-        for rel in dist.files or ():
-            name = Path(str(rel)).name.lower()
-            if "lgpl" in name or name.startswith("license"):
-                candidate = Path(dist.locate_file(rel))
-                if candidate.is_file():
-                    return candidate
-    return None
+_LGPL_NOTICE_TEXT = (
+    "This Windows portable bundle dynamically links PySide6 and Qt6 under LGPL-3.0-only.\n"
+    "The full, unmodified texts of LGPL-3.0 and GPL-3.0 are included in licenses\\LGPL-3.0.txt\n"
+    "and licenses\\GPL-3.0.txt, and the Apache-2.0 text is in licenses\\APACHE-2.0.txt.\n\n"
+    "Library replaceability (LGPL-3.0 section 4(d)(1)):\n"
+    "  Qt6 / PySide6 / shiboken6 shared libraries are distributed as separate DLLs under\n"
+    "  _internal\\PySide6\\ and _internal\\shiboken6\\ and may be replaced with compatible\n"
+    "  versions by the recipient.\n\n"
+    "Corresponding upstream source code:\n"
+    "  Qt for Python (PySide6 / shiboken6): https://download.qt.io/official_releases/QtForPython/\n"
+    "  Qt6 libraries: https://download.qt.io/archive/qt/\n"
+)
 
 
 def _ensure_models_verified(
@@ -561,17 +556,9 @@ def _populate_package_extras(
     shutil.copy2(REPO_ROOT / "THIRD_PARTY_NOTICES.md", pkg_dir / "THIRD_PARTY_NOTICES.md")
     lic_dir = pkg_dir / "licenses"
     lic_dir.mkdir(exist_ok=True)
-    shutil.copy2(REPO_ROOT / "licenses" / "APACHE-2.0.txt", lic_dir / "APACHE-2.0.txt")
-    lgpl_file = _find_lgpl_file()
-    if lgpl_file is not None:
-        shutil.copy2(lgpl_file, lic_dir / lgpl_file.name)
-    else:
-        (lic_dir / "LGPL-3.0-NOTICE.txt").write_text(
-            "This bundle dynamically links PySide6 / Qt6 under LGPL-3.0-only.\n"
-            "Users may inspect or replace the Qt6 / PySide6 shared libraries in _internal/.\n"
-            "Official LGPL-3.0 text: https://www.gnu.org/licenses/lgpl-3.0.txt\n",
-            encoding="utf-8",
-        )
+    for lic_name in ("APACHE-2.0.txt", "LGPL-3.0.txt", "GPL-3.0.txt"):
+        shutil.copy2(REPO_ROOT / "licenses" / lic_name, lic_dir / lic_name)
+    (lic_dir / "LGPL-3.0-NOTICE.txt").write_bytes(_LGPL_NOTICE_TEXT.encode("utf-8"))
 
     all_models = recipe.required_models + recipe.required_weights + bundled_optional
     if all_models:
@@ -622,8 +609,16 @@ def audit_package_directory(pkg_dir: Path, recipe: BuildRecipe) -> list[str]:
         errors.append("missing portable.flag")
     if not (pkg_dir / "LICENSE").is_file():
         errors.append("missing LICENSE")
-    if not (pkg_dir / "licenses" / "APACHE-2.0.txt").is_file():
-        errors.append("missing licenses/APACHE-2.0.txt")
+    for lic_rel in (
+        "licenses/APACHE-2.0.txt",
+        "licenses/LGPL-3.0.txt",
+        "licenses/GPL-3.0.txt",
+        "licenses/LGPL-3.0-NOTICE.txt",
+    ):
+        if not (pkg_dir / lic_rel).is_file():
+            errors.append(f"missing {lic_rel}")
+    if (pkg_dir / "licenses" / "LicenseRef-Qt-Commercial.txt").exists():
+        errors.append("unexpected commercial Qt license file: licenses/LicenseRef-Qt-Commercial.txt")
 
     for rel in recipe.required_models + recipe.required_weights:
         target = pkg_dir / rel
@@ -793,7 +788,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.dry_run:
         sums = [f"{r['zip_sha256']}  {Path(r['zip_path']).name}" for r in results]
-        (out_dir / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+        (out_dir / "SHA256SUMS.txt").write_bytes(("\n".join(sums) + "\n").encode("utf-8"))
     return 0
 
 

@@ -105,24 +105,27 @@ question open and told the reader to settle it "before publishing the repository
 published, so leaving a pre-publication gate standing would misdescribe the situation. What can be stated as
 fact, and what remains a legal judgment, are separated here.
 
-*What is observable about the current publication form.* This repository distributes its own Python source only. It
+*What is observable about the source repository.* The Git source tree distributes its own Python source only. It
 `import`s PySide6 at runtime, and **contains no Qt or PySide6 binaries, no statically linked artefacts, and no
-bundled or frozen executable** — a reader obtains PySide6 themselves from PyPI under the licence of their
-choosing. LGPL-3.0 obligations attach to *conveying* the library or a combined work containing it; this
-repository conveys neither. **Our reading — this project's understanding, not legal advice — is therefore that
-publishing in this form triggers no LGPL distribution obligation**, and that is why no LGPL licence text is
-reproduced here, in contrast to `licenses/APACHE-2.0.txt`, which is reproduced because we read that obligation
-as attaching. Whether a licence obligation attaches is a question of legal application, not a fact this file can
-settle; only the sentence about what the repository does and does not contain is a matter of observation.
+frozen executable** — a reader running from source obtains PySide6 themselves from PyPI under the licence of their
+choosing. LGPL-3.0 obligations attach to *conveying* the library or a combined work containing it.
 
-*Open, and deliberately not answered here.* If this project were ever shipped as a bundle that includes Qt —
-a PyInstaller/py2app build, a wheel with binaries, an installer — then LGPL-3.0 §4 would apply to that bundle,
-and its requirements (notably that the recipient be able to relink or replace the Qt library, plus the
-accompanying notices and licence text) would have to be reconciled with this repository's `LICENSE`, which is
-review-only and proprietary in style. Our reading is that §4 is designed to permit exactly that combination —
-proprietary application code over a replaceable LGPL library — but **this is a legal question and nothing here
-is legal advice**; it would need counsel before any binary distribution. No such distribution exists or is
-planned, so the question is recorded as a known boundary of the current form, not as an unmet condition.
+*Binary / portable Windows bundles (added 2026-11-30).* The repository now includes a manual Windows packaging
+pipeline ([`tools/build_windows.py`](tools/build_windows.py) and
+[`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml)) that produces `--onedir` portable
+ZIP distributions bundling PySide6/Qt6 runtime DLLs. When a bundled executable is conveyed, LGPL-3.0 §4 applies
+to that combined distribution. Our engineering approach to discharging those obligations (recorded here as a
+technical description, **not legal advice** — confirm with counsel for commercial or external redistribution) is:
+- **Dynamic linking & library replaceability (§4(d)(1))**: Qt6 and PySide6 shared libraries remain unmerged as
+  replaceable DLLs under `_internal/PySide6/` and `_internal/shiboken6/` rather than statically linked.
+- **Accompanying licence texts & notices (§4(a)-(c))**: the repository and every built Windows package include the
+  complete, unmodified texts of [`licenses/LGPL-3.0.txt`](licenses/LGPL-3.0.txt),
+  [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt), and [`licenses/APACHE-2.0.txt`](licenses/APACHE-2.0.txt), together
+  with `licenses/LGPL-3.0-NOTICE.txt` and this `THIRD_PARTY_NOTICES.md`, noting that PySide6/Qt6 are used under
+  **LGPL-3.0-only** and that corresponding upstream source archives are available from
+  <https://download.qt.io/official_releases/QtForPython/> and <https://download.qt.io/archive/qt/>.
+- **Application code boundary**: project-owned code remains governed by [`LICENSE`](LICENSE); proprietary terms do
+  not restrict recipients from modifying or relinking the LGPL-3.0 Qt/PySide6 components for their own use.
 
 ---
 
