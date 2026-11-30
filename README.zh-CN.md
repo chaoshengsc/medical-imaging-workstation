@@ -5,9 +5,9 @@
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
 <p align="center">
-  <a href="https://github.com/sunce764/medical-imaging-workstation/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/sunce764/medical-imaging-workstation/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/sunce764/medical-imaging-workstation/tree/v1.1.0"><img alt="版本 v1.1.0" src="https://img.shields.io/badge/version-v1.1.0-2563eb"></a>
-  <a href="https://github.com/sunce764/medical-imaging-workstation/actions/runs/33156906344"><img alt="v1.1.0 exact-SHA CI：878 PASS，coverage 87%" src="https://img.shields.io/badge/v1.1.0_CI-878_PASS_%C2%B7_87%25_coverage-16a34a"></a>
+  <a href="https://github.com/chaoshengsc/medical-imaging-workstation/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/chaoshengsc/medical-imaging-workstation/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/chaoshengsc/medical-imaging-workstation/tree/v1.1.0"><img alt="版本 v1.1.0" src="https://img.shields.io/badge/version-v1.1.0-2563eb"></a>
+  <a href="https://github.com/chaoshengsc/medical-imaging-workstation/actions/runs/33156906344"><img alt="v1.1.0 exact-SHA CI：878 PASS，coverage 87%" src="https://img.shields.io/badge/v1.1.0_CI-878_PASS_%C2%B7_87%25_coverage-16a34a"></a>
   <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&amp;logoColor=white">
   <img alt="PySide6 / Qt6" src="https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41CD52?logo=qt&amp;logoColor=white">
   <a href="LICENSE"><img alt="专有许可" src="https://img.shields.io/badge/License-Proprietary-lightgrey"></a>
@@ -36,7 +36,7 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| **产品** | 已固化作品集版本 [`v1.1.0`](https://github.com/sunce764/medical-imaging-workstation/tree/v1.1.0)；19 个顶层产品模块，支持 classic single-frame CT，CPU-only |
+| **产品** | 已固化作品集版本 [`v1.1.0`](https://github.com/chaoshengsc/medical-imaging-workstation/tree/v1.1.0)；19 个顶层产品模块，支持 classic single-frame CT，CPU-only |
 | **研究** | 四条量化主线，覆盖 reconstruction、segmentation provenance、learned reconstruction 与 3-D student compression |
 | **验证** | `v1.1.0` exact-SHA CI：**878 PASS / 0 FAIL**、coverage **87%**、Ruff PASS；2026-08-30 本机：full **1013/0**、数据无关层 **902/0** |
 | **证据边界** | measured、inferred、historical、unmeasured 分开表达；未分发权重和未归档单机数字均明确点名 |
@@ -110,7 +110,7 @@ Python 3.10 · PySide6/Qt6 · **CPU-only，无需 GPU** · 合成模体与公开
 |---|---|
 | **临床阅片** | Classic single-frame CT/MR 读取、按检查管理多个序列；空间可证明时按患者坐标排序并显示 anatomical MPR，包含有效斜采集；空间不足但来源可靠时可原位编辑；HU、CT 器官模型、物理定量与 CT 随访各自门控；标准轴向序列的 slab MIP / MinIP / AIP、测量/ROI、PACS 信息及 Cine。Enhanced、多帧和其他模态拒绝；MR 真实病例验收待完成 |
 | **AI 分割** | 25 类后台滑窗 ONNX 推理（含 5 个肺叶）· 三平面彩色叠加与可点图例 · 光标 HUD · 器官统计与 CSV 导出 · marching cubes 三维表面预览、形状特征与 STL 导出 · 画笔/橡皮编辑和撤销 · 逐体素置信度 |
-| **标注工程（开发中）** | 独立器官/病灶工作层、只读原始 AI、单来源体素精修、跨次最近 20 步统一 Undo；全部保留序列与切片统一 `.miwproj` 保存、自动记录 JSON/NPZ/CSV；同检查元数据联动与人工复核后三维刚性对应。操作见[当前说明书](docs/manual_zh.md#十二标注工程持久化)，验收范围见[计划记录](docs/annotation_tumor_plan.md)，不代表 MRI 或肿瘤模型全部验证完成 |
+| **标注工程（开发中）** | 独立器官/病灶工作层、只读原始 AI、单来源体素精修、跨次最近 20 步统一 Undo；单层对象导出（NRRD/PNG/CSV）与文件夹续标、CT 脂肪与软组织脂肪分析及修订、肾脏单层跟踪预览与复核（教学科研范围，非临床诊断）；全部保留序列与切片统一 `.miwproj` 保存、自动记录 JSON/NPZ/CSV；同检查元数据联动与人工复核后三维刚性对应。操作见[当前说明书](docs/manual_zh.md#十二标注工程持久化)，验收范围见[计划记录](docs/annotation_tumor_plan.md)，不代表 MRI 或肿瘤模型全部验证完成 |
 | **重建实验室** | 内置解析 Shepp-Logan 模体 · Radon 投影 · BP / 含 5 种滤波器的 FBP / DFR · 从零实现的 DMR、ART、SIRT、ASD-POCS（TV 正则化）· 误差图与 RMSE · 学习式 CNN 后处理，并在界面展示训练视角和输入滤波器限制 |
 | **安全与审阅** | 屏幕身份固定替换为 `ANON`；显式导出文件名使用每次加载随机 `ANON-…` 别名并以 suffix 防覆盖 · 明示 DICOM tags、内部 project/cache identifiers 与 burned-in pixel text 不会被自动匿名化 · 常驻 AI 免责声明 · 模型说明卡（实测出处及未测边界）· 中英双语界面 |
 
@@ -132,18 +132,30 @@ Python 3.10 · PySide6/Qt6 · **CPU-only，无需 GPU** · 合成模体与公开
 
 ## 快速开始
 
+一键启动（自动复用当前 Python >= 3.10 环境或创建 `.venv` 安装依赖、缺失权重时尝试从 GitHub Releases 下载并校验、生成无 PHI 合成 CT 示例 DICOM 到 `demo_dicom/`，随后启动工作站）：
+
 ```bash
-conda env create -f environment.yml     # 创建 Python 3.10 环境
+git clone https://github.com/chaoshengsc/medical-imaging-workstation.git
+cd medical-imaging-workstation
+./start.sh --demo          # macOS / Linux（Windows 运行 start.bat --demo）
+```
+
+也可按需单独使用 conda/pip 与辅助工具：
+
+```bash
+conda env create -f environment.yml        # 或：pip install -r requirements.txt
 conda activate dicom_gui
-python main.py                           # 空载启动
-python main.py --data /path/to/dicom_dir # 或启动时加载 DICOM 目录
+python tools/fetch_models.py               # 从 Release models-v1.0 拉取并校验 ONNX 权重
+python tools/generate_demo_dicom.py        # 离线生成合成 CT 模体到 demo_dicom/
+python main.py                             # 空载启动
+python main.py --data /path/to/dicom_dir   # 或启动时加载 DICOM 目录
 ```
 
 - **CPU-only，无需 GPU。** 在参考机器上，本机那条 RIDER 序列（**不随仓库分发**，见下方数据说明）的整卷 AI 推理约需 **37 秒、峰值约 3.0GB**。证据表里的 **100s / 8.8GB** 是*修复前*的数字——spacing 消融把 nnU-Net 的重采样步骤补了回去，推理因此同时更准也更省。
-- **复现研究所需的依赖多于运行 App。** `environment.yml` 装的是工作站本身运行所需；实验另需 torch / matplotlib / nibabel / onnx / remotezip，锁版见 [`experiments/requirements-experiments.txt`](experiments/requirements-experiments.txt)。
-- **两份权重属于 `artifact not distributed`**，都无法由一次普通 `git clone` 得到。两者的 SHA-256 已记入 [`models/CHECKSUMS.sha256`](models/CHECKSUMS.sha256)，同时收录研究三、四训练出的 6 个 PyTorch checkpoint。该文件写明这些摘要能证明什么、不能证明什么——它能让你核对另处取得的文件是否同一份，但摘要是**现在**取的、不是结果产出时取的，因此**不是**追溯性的溯源记录。关于来源**哪些从未被记录**，见 [架构 → 获取权重](docs/ARCHITECTURE.md#getting-the-weights)：
-  - `models/organs.onnx.data`（119 MB）—— 第三方 TotalSegmentator v2 权重。不在此转载：本仓库的 `LICENSE` 是仅供审阅的专有许可，把 119 MB 的上游产物置于其下会模糊 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 划定的许可边界。重建方式见[架构说明 → 获取权重](docs/ARCHITECTURE.md#getting-the-weights)。缺失时分割自动降级为经典连通域算法，GUI 照常运行。
-  - `models/recon_dl_v20.onnx.data`（7.4 MB）—— 本项目自训，供研究三的学习式重建使用。不入库；重建需**两**步：`python experiments/recon_dl.py matrix` 训练并写出 `.pt`，再 `python experiments/recon_dl.py export` 转成 ONNX 外部权重。**重建结果从未与已提交产物做过比对**，因此不对二者有多接近作任何声称。模体生成一直有种子；PyTorch 侧的 RNG 此前没有，直到 `train_one` 加入 `torch.manual_seed(seed)`——那是一处只约束*今后*运行的前瞻性修复，晚于研究三的每一份已提交结果。缺失时重建实验室照常运行，只是 CNN 后处理那一视图不可用。
+- **复现研究所需的依赖多于运行 App。** `environment.yml` 与 `requirements.txt` 装的是工作站本身运行所需；实验另需 torch / matplotlib / nibabel / onnx / remotezip，锁版见 [`experiments/requirements-experiments.txt`](experiments/requirements-experiments.txt)。
+- **两份权重未纳入 Git 历史（`artifact not distributed`）**，仅 `git clone` 只含计算图本身。两者的 SHA-256 已记入 [`models/CHECKSUMS.sha256`](models/CHECKSUMS.sha256)，同时收录研究三、四训练出的 6 个 PyTorch checkpoint。可通过 `python tools/fetch_models.py`（或 `start.sh`）从 GitHub Releases（`models-v1.0`）拉取已发布权重并按 `CHECKSUMS.sha256` 校验，无需安装 PyTorch。`CHECKSUMS.sha256` 写明这些摘要能证明什么、不能证明什么——它能让你核对取得的文件是否同一份，但摘要是**现在**取的、不是结果产出时取的，因此**不是**追溯性的溯源记录。关于来源**哪些从未被记录**，见 [架构 → 获取权重](docs/ARCHITECTURE.md#getting-the-weights)：
+  - `models/organs.onnx.data`（119 MB）—— 第三方 TotalSegmentator v2 权重（Task 291，Apache-2.0，见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`licenses/APACHE-2.0.txt`](licenses/APACHE-2.0.txt)）。不进入 Git 历史：本仓库的 `LICENSE` 是仅供审阅的专有许可，把 119 MB 的上游产物提交入库会模糊这一许可边界。可通过 `python tools/fetch_models.py --only organs` 获取或按[架构说明 → 获取权重](docs/ARCHITECTURE.md#getting-the-weights)自行导出。缺失时分割自动降级为经典连通域算法，GUI 照常运行。
+  - `models/recon_dl_v20.onnx.data`（7.4 MB）—— 本项目自训，供研究三的学习式重建使用。不入 Git 历史；若对应 Release 资产未提供，重建需**两**步：`python experiments/recon_dl.py matrix` 训练并写出 `.pt`，再 `python experiments/recon_dl.py export` 转成 ONNX 外部权重。**重建结果从未与已提交产物做过比对**，因此不对二者有多接近作任何声称。模体生成一直有种子；PyTorch 侧的 RNG 此前没有，直到 `train_one` 加入 `torch.manual_seed(seed)`——那是一处只约束*今后*运行的前瞻性修复，晚于研究三的每一份已提交结果。缺失时重建实验室照常运行，只是 CNN 后处理那一视图不可用。
   - 两个 `.onnx` 计算图（44 KB 与 20 KB）**已入库**，所以即使没有权重，网络结构本身也是可查的——上文那两个参数量 31.2M 与 1.9M，正是从这两个文件重算出来的。
 
 ## 量化证据

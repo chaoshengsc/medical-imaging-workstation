@@ -5,9 +5,9 @@
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
-  <a href="https://github.com/sunce764/medical-imaging-workstation/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/sunce764/medical-imaging-workstation/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/sunce764/medical-imaging-workstation/tree/v1.1.0"><img alt="Version v1.1.0" src="https://img.shields.io/badge/version-v1.1.0-2563eb"></a>
-  <a href="https://github.com/sunce764/medical-imaging-workstation/actions/runs/33156906344"><img alt="v1.1.0 exact-SHA CI: 878 PASS, 87% coverage" src="https://img.shields.io/badge/v1.1.0_CI-878_PASS_%C2%B7_87%25_coverage-16a34a"></a>
+  <a href="https://github.com/chaoshengsc/medical-imaging-workstation/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/chaoshengsc/medical-imaging-workstation/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/chaoshengsc/medical-imaging-workstation/tree/v1.1.0"><img alt="Version v1.1.0" src="https://img.shields.io/badge/version-v1.1.0-2563eb"></a>
+  <a href="https://github.com/chaoshengsc/medical-imaging-workstation/actions/runs/33156906344"><img alt="v1.1.0 exact-SHA CI: 878 PASS, 87% coverage" src="https://img.shields.io/badge/v1.1.0_CI-878_PASS_%C2%B7_87%25_coverage-16a34a"></a>
   <img alt="Python 3.10" src="https://img.shields.io/badge/Python-3.10-3776AB?logo=python&amp;logoColor=white">
   <img alt="PySide6 / Qt6" src="https://img.shields.io/badge/GUI-PySide6%20%2F%20Qt6-41CD52?logo=qt&amp;logoColor=white">
   <a href="LICENSE"><img alt="Proprietary license" src="https://img.shields.io/badge/License-Proprietary-lightgrey"></a>
@@ -36,7 +36,7 @@
 
 | Surface | Current state |
 |---|---|
-| **Product** | Tagged portfolio version [`v1.1.0`](https://github.com/sunce764/medical-imaging-workstation/tree/v1.1.0); 19 top-level product modules, classic single-frame CT scope, CPU-only |
+| **Product** | Tagged portfolio version [`v1.1.0`](https://github.com/chaoshengsc/medical-imaging-workstation/tree/v1.1.0); 19 top-level product modules, classic single-frame CT scope, CPU-only |
 | **Research** | Four quantitative studies spanning reconstruction, segmentation provenance, learned reconstruction and 3-D student compression |
 | **Verification** | `v1.1.0` exact-SHA CI: **878 PASS / 0 FAIL**, **87% coverage**, Ruff PASS; 2026-08-30 local runs: **1013/0** full and **902/0** data-independent |
 | **Evidence boundary** | Measured, inferred, historical and unmeasured claims are separated; undistributed weights and unarchived single-machine measurements are named explicitly |
@@ -110,7 +110,7 @@ The **built-in Shepp-Logan phantom** makes the whole reconstruction pipeline usa
 |---|---|
 | **Clinical reading** | Classic single-frame CT/MR loading and per-Study series management · patient-space sorting and anatomical MPR, including valid oblique acquisitions · source-bound original-slice editing when spatial geometry is insufficient · independent gates for HU/CT organ AI, physical quantification and CT follow-up · canonical-series slab MIP / MinIP / AIP · measurement/ROI tools, PACS overlays and Cine. Enhanced/multi-frame and other modalities are rejected. MR real-case acceptance is pending |
 | **AI segmentation** | Background sliding-window ONNX inference for 25 classes, including 5 lung lobes · tri-planar colour overlay and clickable legend · cursor HUD · per-organ statistics and CSV export · 3-D marching-cubes surface preview, shape features and STL export · brush/eraser editing with undo · per-voxel confidence reporting |
-| **Annotation projects (development)** | Independent organ/lesion working layers and read-only AI versions · one-source-voxel editing · unified latest-20 Undo across reopening · all retained series and slices in one `.miwproj` with automatic saving and JSON/NPZ/CSV records · same-Study metadata navigation and reviewed 3-D rigid correspondence. See the [current manual](docs/manual_en.md#12-annotation-project-persistence) and [acceptance record](docs/annotation_tumor_plan.md); this is not a claim of complete MRI or tumour-model validation |
+| **Annotation projects (development)** | Independent organ/lesion working layers and read-only AI versions · one-source-voxel editing · unified latest-20 Undo across reopening · per-slice object export (NRRD/PNG/CSV) and folder resume · CT fat / soft-tissue fat analysis with slice review · single-slice renal tracking preview/review (teaching/research scope, non-clinical) · all retained series and slices in one `.miwproj` with automatic saving and JSON/NPZ/CSV records · same-Study metadata navigation and reviewed 3-D rigid correspondence. See the [current manual](docs/manual_en.md#12-annotation-project-persistence) and [acceptance record](docs/annotation_tumor_plan.md); this is not a claim of complete MRI or tumour-model validation |
 | **Reconstruction lab** | Built-in analytic Shepp-Logan phantom · Radon projection · BP / FBP with 5 filters / DFR · first-principles DMR, ART, SIRT and ASD-POCS (TV-regularised) solvers · error maps and RMSE · learned CNN post-processing with its training-view and input-filter constraints shown in the UI |
 | **Safety and review** | On-screen identity is replaced by `ANON`; explicit export filenames use a per-load random `ANON-…` alias and collision-safe suffixes · explicit warning that DICOM tags, internal project/cache identifiers, and burned-in pixel text are not anonymised · persistent AI disclaimer · model card covering measured provenance and unmeasured limits · bilingual EN / 中文 interface |
 
@@ -132,18 +132,30 @@ Stated explicitly, because "I built a CT reconstruction lab" means very differen
 
 ## Quick start
 
+One-step launch (auto-creates `.venv` or reuses an active Python >= 3.10 environment, downloads and verifies available release weights, generates a zero-PHI synthetic CT demo series into `demo_dicom/`, and launches the workstation):
+
 ```bash
-conda env create -f environment.yml     # create the Python 3.10 environment
+git clone https://github.com/chaoshengsc/medical-imaging-workstation.git
+cd medical-imaging-workstation
+./start.sh --demo          # macOS / Linux (on Windows: start.bat --demo)
+```
+
+Standalone setup and helper commands:
+
+```bash
+conda env create -f environment.yml        # or: pip install -r requirements.txt
 conda activate dicom_gui
-python main.py                           # start without loading data
-python main.py --data /path/to/dicom_dir # or load a DICOM directory at launch
+python tools/fetch_models.py               # download & SHA-256 verify weights from Release models-v1.0
+python tools/generate_demo_dicom.py        # generate offline synthetic CT phantom in demo_dicom/
+python main.py                             # start without loading data
+python main.py --data /path/to/dicom_dir   # or load a DICOM directory at launch
 ```
 
 - **CPU-only; no GPU is required.** Full-volume AI inference on the local RIDER series (not distributed — see the data note below) takes about **37 s at ≈3.0 GB peak** on the reference machine. The **100 s / 8.8 GB** quoted in the evidence table is the *pre-fix* figure — the spacing ablation put nnU-Net's resampling step back in, which made inference both more accurate and cheaper.
-- **Reproducing the studies needs more than the app does.** `environment.yml` installs what the workstation itself runs on; the experiments additionally need torch / matplotlib / nibabel / onnx / remotezip, pinned in [`experiments/requirements-experiments.txt`](experiments/requirements-experiments.txt).
-- **Two weight blobs are `artifact not distributed`**, and neither is recoverable from a plain `git clone`. Both are listed by SHA-256 in [`models/CHECKSUMS.sha256`](models/CHECKSUMS.sha256), together with the six PyTorch checkpoints Studies III and IV trained. Read that file for what the digests do and do not establish — they let you check that a blob you obtained elsewhere is the same file, but they were taken now, not when the results were produced, so they are not a retroactive provenance record. [Architecture → Getting the weights](docs/ARCHITECTURE.md#getting-the-weights) states what about the origin was never recorded at all:
-  - `models/organs.onnx.data` (119 MB) — third-party TotalSegmentator v2 weights. Not redistributed here: this repository's own `LICENSE` is review-only, and re-hosting a 119 MB upstream artefact under it would muddy the licence boundary that [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) draws. Rebuild it by exporting from upstream — see [Architecture → Getting the weights](docs/ARCHITECTURE.md#getting-the-weights). Without it, segmentation falls back to a classical connected-component algorithm and the GUI still runs.
-  - `models/recon_dl_v20.onnx.data` (7.4 MB) — trained here, for Study III's learned reconstruction. Not committed; rebuilding it takes **two** steps: `python experiments/recon_dl.py matrix` trains and writes the `.pt`, then `python experiments/recon_dl.py export` converts that into the ONNX external-data blob. **What a rebuild produces has never been compared against the committed artefacts**, so no claim is made about how close it lands. The phantom generation was always seeded; the PyTorch RNG was not, until `train_one` gained `torch.manual_seed(seed)` — a forward-looking fix that pins *future* runs and postdates every committed Study III result. Without the blob the reconstruction lab still runs; only the CNN post-processing view is unavailable.
+- **Reproducing the studies needs more than the app does.** `environment.yml` and `requirements.txt` install what the workstation itself runs on; the experiments additionally need torch / matplotlib / nibabel / onnx / remotezip, pinned in [`experiments/requirements-experiments.txt`](experiments/requirements-experiments.txt).
+- **Two weight blobs are not committed to Git history (`artifact not distributed`)**, so a plain `git clone` contains only their graphs. Both are listed by SHA-256 in [`models/CHECKSUMS.sha256`](models/CHECKSUMS.sha256), together with the six PyTorch checkpoints Studies III and IV trained. Use `python tools/fetch_models.py` (or `start.sh`) to fetch published blobs from GitHub Releases (`models-v1.0`) and verify them against `CHECKSUMS.sha256` without installing PyTorch. Read `CHECKSUMS.sha256` for what the digests do and do not establish — they let you check that a blob you obtained is the same file, but they were taken now, not when the results were produced, so they are not a retroactive provenance record. [Architecture → Getting the weights](docs/ARCHITECTURE.md#getting-the-weights) states what about the origin was never recorded at all:
+  - `models/organs.onnx.data` (119 MB) — third-party TotalSegmentator v2 weights (Task 291, Apache-2.0; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`licenses/APACHE-2.0.txt`](licenses/APACHE-2.0.txt)). Not committed to Git: this repository's own `LICENSE` is review-only, and committing a 119 MB upstream artefact into Git would muddy that licence boundary. Obtain it via `python tools/fetch_models.py --only organs` or export from upstream (see [Architecture → Getting the weights](docs/ARCHITECTURE.md#getting-the-weights)). Without it, segmentation falls back to a classical connected-component algorithm and the GUI still runs.
+  - `models/recon_dl_v20.onnx.data` (7.4 MB) — trained here, for Study III's learned reconstruction. Not committed to Git; if not published as a release asset, rebuilding it takes **two** steps: `python experiments/recon_dl.py matrix` trains and writes the `.pt`, then `python experiments/recon_dl.py export` converts that into the ONNX external-data blob. **What a rebuild produces has never been compared against the committed artefacts**, so no claim is made about how close it lands. The phantom generation was always seeded; the PyTorch RNG was not, until `train_one` gained `torch.manual_seed(seed)` — a forward-looking fix that pins *future* runs and postdates every committed Study III result. Without the blob the reconstruction lab still runs; only the CNN post-processing view is unavailable.
   - The committed `.onnx` graphs (44 KB and 20 KB) **are** in the repository, so the architectures are inspectable even when the weights are not — the 31.2 M and 1.9 M parameter counts quoted above were recomputed from exactly these two files.
 
 ## Measured evidence
