@@ -591,6 +591,28 @@ def _populate_package_extras(
         )
 
 
+def _is_allowed_bundled_experiments_path(rel: Path, *, is_dir: bool) -> bool:
+    """Allow only the 8 model-card result summaries under _internal/experiments/results/."""
+    if is_dir:
+        return rel.parts in {("_internal", "experiments"), ("_internal", "experiments", "results")}
+    return (
+        len(rel.parts) == 4
+        and rel.parts[:3] == ("_internal", "experiments", "results")
+        and rel.parts[3] in MODEL_CARD_FILES
+    )
+
+
+def _is_allowed_dicom_path(rel: Path) -> bool:
+    """Allow only synthetic demo_dicom/ files and pydicom's own charset/palette fixtures."""
+    if rel.parts and rel.parts[0] == "demo_dicom":
+        return True
+    return (
+        len(rel.parts) >= 4
+        and rel.parts[:3] == ("_internal", "pydicom", "data")
+        and rel.parts[3] in {"charset_files", "palettes"}
+    )
+
+
 def audit_package_directory(pkg_dir: Path, recipe: BuildRecipe) -> list[str]:
     """Audit built directory for forbidden research/patient artifacts and required files."""
     errors: list[str] = []
@@ -612,13 +634,17 @@ def audit_package_directory(pkg_dir: Path, recipe: BuildRecipe) -> list[str]:
         rel = path.relative_to(pkg_dir)
         parts = set(rel.parts)
         bad_dirs = parts & FORBIDDEN_DIR_NAMES
-        if bad_dirs and "experiments/results" not in rel.as_posix():
+        if bad_dirs:
+            if bad_dirs == {"experiments"} and _is_allowed_bundled_experiments_path(
+                rel, is_dir=path.is_dir()
+            ):
+                continue
             errors.append(f"forbidden directory in bundle: {rel}")
             continue
         name = path.name
         if name.startswith(("p5_", "vs_seg_t1_supervisor", "vs_seg_t1_p4_audit", "vs_seg_t1_research_adapter")):
             errors.append(f"forbidden research script in bundle: {rel}")
-        if path.suffix.lower() == ".dcm" and "demo_dicom" not in rel.parts:
+        if path.suffix.lower() == ".dcm" and not _is_allowed_dicom_path(rel):
             errors.append(f"unexpected non-demo DICOM file in bundle: {rel}")
         if path.suffix.lower() in {".nii", ".gz", ".pt"} and path.name.endswith((".nii", ".nii.gz", ".pt")):
             errors.append(f"unexpected external dataset/checkpoint in bundle: {rel}")
