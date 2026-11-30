@@ -295,6 +295,34 @@ class WindowsBuildDryRunTests(unittest.TestCase):
             for mod in ("scipy.sparse", "scipy.sparse.csgraph", "scipy.optimize"):
                 self.assertIn(mod, cmd)
 
+        # Optional recon_dl weights: missing optional weights pass audit and explain degradation;
+        # missing required organs.onnx.data in pro-offline still fails strictly when not dry_run.
+        recon_recipe = build_windows.BUILD_RECIPES["recon-lab"]
+        pro_recipe = build_windows.BUILD_RECIPES["pro-offline"]
+        self.assertIn("models/recon_dl_v20.onnx.data", recon_recipe.optional_weights)
+        self.assertEqual(recon_recipe.required_weights, ())
+        self.assertEqual(pro_recipe.required_weights, ("models/organs.onnx.data",))
+        readme_no_dl = build_windows.build_readme_text(recon_recipe, bundled_optional=())
+        self.assertIn("未随本包发布", readme_no_dl)
+        with tempfile.TemporaryDirectory() as td:
+            empty_models = Path(td) / "models"
+            empty_models.mkdir()
+            (empty_models / "CHECKSUMS.sha256").write_text(
+                (ROOT / "models" / "CHECKSUMS.sha256").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (empty_models / "organs.onnx").write_bytes((ROOT / "models" / "organs.onnx").read_bytes())
+            (empty_models / "recon_dl_v20.onnx").write_bytes((ROOT / "models" / "recon_dl_v20.onnx").read_bytes())
+            with self.assertRaises(FileNotFoundError):
+                build_windows._ensure_models_verified(
+                    pro_recipe, empty_models, fetch_models=False, dry_run=False
+                )
+            status, bundled = build_windows._ensure_models_verified(
+                recon_recipe, empty_models, fetch_models=False, dry_run=False
+            )
+            self.assertEqual(bundled, ())
+            self.assertTrue(status["models/recon_dl_v20.onnx.data"].startswith("OPTIONAL_MISSING"))
+
         wf_path = ROOT / ".github" / "workflows" / "build-windows.yml"
         self.assertTrue(wf_path.is_file(), "missing .github/workflows/build-windows.yml")
         wf_text = wf_path.read_text(encoding="utf-8")

@@ -1724,7 +1724,8 @@ def run_smoke_test(window: MedicalViewer, out_path: str | None = None) -> int:
             if app_paths.is_frozen():
                 record("organs_model_present", os.path.isfile(MODEL_PATH))
                 record("organs_weights_present", os.path.isfile(MODEL_PATH + ".data"))
-                record("dl_recon_ready", recon_lib.dl_available(RECON_DL_MODEL))
+                has_dl_weights = os.path.isfile(RECON_DL_MODEL + ".data")
+                record("dl_recon_consistent", recon_lib.dl_available(RECON_DL_MODEL) == has_dl_weights)
             phantom = recon_lib.simulation_phantom(64, 0)
             theta = np.linspace(0.0, 180.0, 60, endpoint=False)
             sino = recon_lib.compute_sinogram(phantom, theta)
@@ -1746,7 +1747,8 @@ def run_smoke_test(window: MedicalViewer, out_path: str | None = None) -> int:
             window.run_fbp()
             record("recon_pipeline", window.current_sinogram is not None and window._last_recon_img is not None)
             if app_paths.is_frozen():
-                record("dl_recon_ready", recon_lib.dl_available(RECON_DL_MODEL))
+                has_dl_weights = os.path.isfile(RECON_DL_MODEL + ".data")
+                record("dl_recon_consistent", recon_lib.dl_available(RECON_DL_MODEL) == has_dl_weights)
         else:
             record("tabs_visible", window.tabs.isTabVisible(0) and window.tabs.isTabVisible(1))
     except Exception as exc:

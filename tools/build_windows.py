@@ -159,6 +159,7 @@ class BuildRecipe:
     include_simpleitk: bool
     include_demo_dicom: bool
     excluded_modules: tuple[str, ...]
+    optional_weights: tuple[str, ...] = ()
 
 
 BUILD_RECIPES: dict[str, BuildRecipe] = {
@@ -166,7 +167,8 @@ BUILD_RECIPES: dict[str, BuildRecipe] = {
         edition_id="pro-offline",
         package_name="MUI-Pro-Offline-win64",
         required_models=("models/organs.onnx", "models/recon_dl_v20.onnx"),
-        required_weights=("models/organs.onnx.data", "models/recon_dl_v20.onnx.data"),
+        required_weights=("models/organs.onnx.data",),
+        optional_weights=("models/recon_dl_v20.onnx.data",),
         include_onnxruntime=True,
         include_simpleitk=True,
         include_demo_dicom=True,
@@ -190,7 +192,8 @@ BUILD_RECIPES: dict[str, BuildRecipe] = {
         edition_id="recon-lab",
         package_name="MUI-ReconLab-win64",
         required_models=("models/recon_dl_v20.onnx",),
-        required_weights=("models/recon_dl_v20.onnx.data",),
+        required_weights=(),
+        optional_weights=("models/recon_dl_v20.onnx.data",),
         include_onnxruntime=True,
         include_simpleitk=False,
         include_demo_dicom=False,
@@ -215,9 +218,14 @@ def compute_cython_targets(cython_mode: str) -> tuple[tuple[str, ...], tuple[str
     raise ValueError(f"Unsupported cython_mode: {cython_mode!r}")
 
 
-def build_readme_text(recipe: BuildRecipe) -> str:
+def build_readme_text(
+    recipe: BuildRecipe,
+    *,
+    bundled_optional: tuple[str, ...] = (),
+) -> str:
     """Render concise Chinese user instructions bundled next to MUI.exe."""
     spec = EDITIONS[recipe.edition_id]
+    has_recon_dl_weights = "models/recon_dl_v20.onnx.data" in bundled_optional
     lines = [
         f"{spec.title_zh} ({recipe.package_name})",
         "=" * 60,
@@ -234,19 +242,31 @@ def build_readme_text(recipe: BuildRecipe) -> str:
         lines.append("- 启动后可直接点击右侧「加载内置示例 CT」按钮打开纯合成示例 DICOM（不含真实患者数据）。")
     if recipe.edition_id == "pro-offline":
         lines.extend([
-            "- 已预置离线多器官分割模型与深度学习重建模型，全程无需联网。",
+            "- 已预置离线多器官分割模型（organs.onnx + organs.onnx.data），全程无需联网。",
             "- 注意：全卷 24 器官 AI 分割在 CPU 上运行，建议本机可用内存 >= 8 GB。",
         ])
+        if has_recon_dl_weights:
+            lines.append("- 已同时内置 20 视角深度学习重建后处理权重（recon_dl_v20.onnx.data）。")
+        else:
+            lines.append(
+                "- 深度学习重建后处理权重（recon_dl_v20.onnx.data）未随本包发布，对应按钮自动禁用；"
+                "若将已校验的 recon_dl_v20.onnx.data 放入 models\\ 目录即可启用。"
+            )
     elif recipe.edition_id == "clinical-lite":
         lines.extend([
             "- 本版本专注于临床多平面阅片、手工/连续标注、CT 脂肪评估与三维表面导出。",
             "- 为控制体积，已裁剪 ONNX AI 器官权重与 SimpleITK 三维配准；分割回退为经典肺算法，重建实验室已隐藏。",
         ])
     elif recipe.edition_id == "recon-lab":
-        lines.extend([
-            "- 本版本专注于 CT 断层重建教学与实验（FBP/DFR/DMR/ART/SIRT/SART/ASD-POCS + 20视角 DL 后处理）。",
-            "- 启动后自动载入内置模体，可直接生成弦图并对比不同重建算法。",
-        ])
+        if has_recon_dl_weights:
+            lines.append("- 本版本专注于 CT 断层重建教学与实验（FBP/DFR/DMR/ART/SIRT/SART/ASD-POCS + 20视角 DL 后处理）。")
+        else:
+            lines.extend([
+                "- 本版本专注于 CT 断层重建教学与实验（FBP/DFR/DMR/ART/SIRT/SART/ASD-POCS）。",
+                "- 深度学习后处理权重（recon_dl_v20.onnx.data）未随本包发布，对应按钮自动禁用；"
+                "若将已校验的 recon_dl_v20.onnx.data 放入 models\\ 目录即可启用。",
+            ])
+        lines.append("- 启动后自动载入内置模体，可直接生成弦图并对比不同重建算法。")
     lines.extend([
         "",
         "【Windows 提示与合规声明】",
@@ -282,31 +302,48 @@ def _ensure_models_verified(
     *,
     fetch_models: bool,
     dry_run: bool,
-) -> dict[str, str]:
-    """Verify required ONNX graphs and external weight blobs against models/CHECKSUMS.sha256."""
+) -> tuple[dict[str, str], tuple[str, ...]]:
+    """Verify required and optional ONNX files against models/CHECKSUMS.sha256."""
     checksums_file = models_dir / "CHECKSUMS.sha256"
     expected = load_expected_checksums(checksums_file)
     verified: dict[str, str] = {}
+    bundled_optional: list[str] = []
 
-    if fetch_models and recipe.required_weights and not dry_run:
+    if fetch_models and (recipe.required_weights or recipe.optional_weights) and not dry_run:
         from tools.fetch_models import DEFAULT_REPO, DEFAULT_TAG, fetch_model
 
         key_map = {
             "models/organs.onnx.data": "organs",
             "models/recon_dl_v20.onnx.data": "recon_dl",
         }
+        repo = os.environ.get("MUI_MODEL_REPO", DEFAULT_REPO)
+        tag = os.environ.get("MUI_MODEL_RELEASE_TAG", DEFAULT_TAG)
+        root_dir = models_dir.parent if models_dir.name == "models" else REPO_ROOT
+
         for rel in recipe.required_weights:
-            repo = os.environ.get("MUI_MODEL_REPO", DEFAULT_REPO)
-            tag = os.environ.get("MUI_MODEL_RELEASE_TAG", DEFAULT_TAG)
             ok, status = fetch_model(
                 key_map[rel],
-                root=models_dir.parent if models_dir.name == "models" else REPO_ROOT,
+                root=root_dir,
                 repo=repo,
                 tag=tag,
                 checksums_path=checksums_file,
             )
             if not ok:
-                raise RuntimeError(f"Failed to fetch {rel}: {status}")
+                raise RuntimeError(f"Failed to fetch required weight {rel}: {status}")
+
+        for rel in recipe.optional_weights:
+            ok, status = fetch_model(
+                key_map[rel],
+                root=root_dir,
+                repo=repo,
+                tag=tag,
+                checksums_path=checksums_file,
+            )
+            if not ok:
+                print(
+                    f"[WARN] Optional weight {rel} unavailable ({status}); continuing with DL button disabled.",
+                    file=sys.stderr,
+                )
 
     for rel in recipe.required_models + recipe.required_weights:
         rel_path = Path(rel)
@@ -327,7 +364,24 @@ def _ensure_models_verified(
                 f"SHA-256 mismatch for {target}: expected {expected[rel]}, got {actual}"
             )
         verified[rel] = actual
-    return verified
+
+    for rel in recipe.optional_weights:
+        rel_path = Path(rel)
+        target = models_dir / rel_path.name
+        if rel not in expected:
+            raise KeyError(f"Missing digest in {checksums_file}: {rel}")
+        if not target.is_file():
+            verified[rel] = f"OPTIONAL_MISSING (expected {expected[rel][:12]}...)"
+            continue
+        actual = sha256_file(target)
+        if actual != expected[rel]:
+            raise ValueError(
+                f"SHA-256 mismatch for optional {target}: expected {expected[rel]}, got {actual}"
+            )
+        verified[rel] = actual
+        bundled_optional.append(rel)
+
+    return verified, tuple(bundled_optional)
 
 
 def _stage_sources_with_cython(
@@ -489,6 +543,8 @@ def _populate_package_extras(
     pkg_dir: Path,
     recipe: BuildRecipe,
     models_dir: Path,
+    *,
+    bundled_optional: tuple[str, ...] = (),
 ) -> None:
     (pkg_dir / "edition.json").write_text(
         json.dumps({"edition": recipe.edition_id}, ensure_ascii=False, indent=2) + "\n",
@@ -498,7 +554,7 @@ def _populate_package_extras(
         "portable=1\n", encoding="utf-8"
     )
     (pkg_dir / "使用说明.txt").write_text(
-        build_readme_text(recipe), encoding="utf-8"
+        build_readme_text(recipe, bundled_optional=bundled_optional), encoding="utf-8"
     )
 
     shutil.copy2(REPO_ROOT / "LICENSE", pkg_dir / "LICENSE")
@@ -517,12 +573,13 @@ def _populate_package_extras(
             encoding="utf-8",
         )
 
-    if recipe.required_models or recipe.required_weights:
+    all_models = recipe.required_models + recipe.required_weights + bundled_optional
+    if all_models:
         dst_models = pkg_dir / "models"
         dst_models.mkdir(exist_ok=True)
         shutil.copy2(models_dir / "organ_labels_candidate.json", dst_models / "organ_labels_candidate.json")
         shutil.copy2(models_dir / "CHECKSUMS.sha256", dst_models / "CHECKSUMS.sha256")
-        for rel in recipe.required_models + recipe.required_weights:
+        for rel in all_models:
             name = Path(rel).name
             shutil.copy2(models_dir / name, dst_models / name)
 
@@ -592,7 +649,7 @@ def build_edition(
 ) -> dict:
     """Build or dry-run validate one Windows portable edition package."""
     recipe = BUILD_RECIPES[edition_id]
-    model_status = _ensure_models_verified(
+    model_status, bundled_optional = _ensure_models_verified(
         recipe, models_dir, fetch_models=fetch_models, dry_run=dry_run
     )
     cy_top, cy_ui = compute_cython_targets(cython_mode)
@@ -610,6 +667,7 @@ def build_edition(
         "include_simpleitk": recipe.include_simpleitk,
         "include_demo_dicom": recipe.include_demo_dicom,
         "model_verification": model_status,
+        "bundled_optional_weights": list(bundled_optional),
         "dry_run": dry_run,
     }
     if dry_run:
@@ -639,7 +697,7 @@ def build_edition(
     if pkg_dir.exists():
         shutil.rmtree(pkg_dir)
     shutil.move(str(built_dir), str(pkg_dir))
-    _populate_package_extras(pkg_dir, recipe, models_dir)
+    _populate_package_extras(pkg_dir, recipe, models_dir, bundled_optional=bundled_optional)
 
     audit_errors = audit_package_directory(pkg_dir, recipe)
     if audit_errors:
